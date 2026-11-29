@@ -68,10 +68,13 @@ export default function FarmBoundaryMap({ center, selectedPoint, points, drawing
       const streets = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      }).addTo(map);
+      });
       const layers: Record<string, any> = { Streets: streets };
       if (satelliteUrl) {
-        layers['Satellite imagery'] = L.tileLayer(satelliteUrl, { maxZoom: 20, attribution: satelliteAttribution });
+        const satellite = L.tileLayer(satelliteUrl, { maxZoom: 20, attribution: satelliteAttribution }).addTo(map);
+        layers['Satellite imagery'] = satellite;
+      } else {
+        streets.addTo(map);
       }
       L.control.layers(layers, {}, { position: 'topright', collapsed: true }).addTo(map);
       map.on('click', (event: any) => clickRef.current({
