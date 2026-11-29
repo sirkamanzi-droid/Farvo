@@ -111,6 +111,8 @@ export default function FarmPlotsManager({ userId, farmId, farmLatitude, farmLon
   };
 
   const startWalk = () => {
+    setManualDrawing(false);
+    setManualPoints([]);
     if (!navigator.geolocation) { setError('This device does not support GPS boundary recording.'); return; }
     if (!point) { setError('Capture the plot location first, then start the boundary walk.'); return; }
     if (point.accuracyM < 0) { setError('Capture the actual plot GPS location before recording its boundary.'); return; }
@@ -236,7 +238,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLatitude, farmLon
         id: plot.id, label: label.trim(), boundary_status: boundary ? 'mapped' : 'needs_boundary',
         mapping_method: boundary?.mappingMethod ?? 'point',
         centroid_latitude: latitude, centroid_longitude: longitude,
-        centroid_source: boundary ? 'gps_walk' : point.accuracyM >= 0 ? 'phone_gps' : 'farm_point',
+        centroid_source: boundary ? boundary.mappingMethod : point.accuracyM >= 0 ? 'phone_gps' : 'farm_point',
         centroid_accuracy_m: boundary || point.accuracyM < 0 ? null : point.accuracyM,
         area_acres: boundary?.areaAcres ?? null, area_hectares: boundary?.areaHectares ?? null,
         created_at: new Date().toISOString(),
