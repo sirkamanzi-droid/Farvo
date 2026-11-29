@@ -38,12 +38,10 @@ export default function FarmPlotsManager({ userId, farmId, farmLatitude, farmLon
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [label, setLabel] = useState('');
-  const [cropName, setCropName] = useState(SUPPORTED_CROP_NAMES[0] || 'Maize');
-  const [variety, setVariety] = useState('');
-  const [plantingDate, setPlantingDate] = useState('');
-  const [areaSharePercent, setAreaSharePercent] = useState('');
-  const [inputSource, setInputSource] = useState('unknown');
-  const [fertiliserManureApplied, setFertiliserManureApplied] = useState('');
+  const [selectedCropNames, setSelectedCropNames] = useState<string[]>([SUPPORTED_CROP_NAMES[0] || 'Maize']);
+  const [cropDetails, setCropDetails] = useState<Record<string, { variety: string; plantingDate: string; plantingDateType: 'actual' | 'planned'; inputSource: string; fertiliserManureApplied: string }>>({});
+  const updateCropDetail = (name: string, field: string, value: string) => setCropDetails(current => ({ ...current, [name]: { variety: '', plantingDate: '', plantingDateType: 'actual', inputSource: 'unknown', fertiliserManureApplied: '', ...current[name], [field]: value } }));
+  const toggleCrop = (name: string) => setSelectedCropNames(current => current.includes(name) ? current.filter(item => item !== name) : [...current, name]);
   const [point, setPoint] = useState<BoundaryPoint | null>(null);
   const [boundaryPoints, setBoundaryPoints] = useState<BoundaryPoint[]>([]);
   const [boundary, setBoundary] = useState<FarmPlotBoundary | null>(null);
@@ -149,8 +147,8 @@ export default function FarmPlotsManager({ userId, farmId, farmLatitude, farmLon
   const resetForm = () => {
     stopWatch();
     setLabel('');
-    setCropName(SUPPORTED_CROP_NAMES[0] || 'Maize');
-    setVariety(''); setPlantingDate(''); setAreaSharePercent(''); setInputSource('unknown'); setFertiliserManureApplied('');
+    setSelectedCropNames([SUPPORTED_CROP_NAMES[0] || 'Maize']);
+    setCropDetails({});
     setPoint(null);
     setBoundaryPoints([]);
     setBoundary(null);
@@ -162,6 +160,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLatitude, farmLon
   const savePlot = async () => {
     if (!label.trim()) { setError('Give this plot a name.'); return; }
     if (!point) { setError('Capture this plot location or use the farm location as an approximate point.'); return; }
+    if (selectedCropNames.length === 0) { setError('Select at least one crop for this plot.'); return; }
     if (saving) return;
     setSaving(true);
     setError('');
@@ -184,23 +183,20 @@ export default function FarmPlotsManager({ userId, farmId, farmLatitude, farmLon
       }).select('id').single();
       if (plotError || !plot) throw plotError || new Error('Could not create this plot.');
 
-      const { data: crop, error: cropError } = await supabase.from('farm_crops').insert({
-        user_id: userId, farm_id: farmId, plot_id: plot.id, crop_name: cropName, is_active: true,
-        variety: variety.trim() || null,
-        planting_date: plantingDate || null,
-        area_share_percent: areaSharePercent.trim() && Number.isFinite(Number(areaSharePercent)) ? Math.min(100, Math.max(0, Number(areaSharePercent))) : null,
-        input_source: inputSource || 'unknown',
-        fertiliser_manure_applied: fertiliserManureApplied.trim() || null,
-      }).select('id').single();
-      if (cropError || !crop) {
+      const cropRows = selectedCropNames.map(name => {
+        const detail = cropDetails[name] || { variety: '', plantingDate: '', plantingDateType: 'actual' as const, inputSource: 'unknown', fertiliserManureApplied: '' };
+        return { user_id: userId, farm_id: farmId, plot_id: plot.id, crop_name: name, is_active: true, variety: detail.variety.trim() || null, planting_date: detail.plantingDate || null, planting_date_type: detail.plantingDateType, input_source: detail.inputSource || 'unknown', fertiliser_manure_applied: detail.fertiliserManureApplied.trim() || null };
+      });
+      const { data: savedCrops, error: cropError } = await supabase.from('farm_crops').insert(cropRows).select('id,crop_name');
+      if (cropError || !savedCrops || savedCrops.length !== cropRows.length) {
         await supabase.from('farm_plots').delete().eq('id', plot.id).eq('farm_id', farmId).eq('user_id', userId);
-        throw cropError || new Error('Could not register this plot’s crop.');
+        throw cropError || new Error('Could not register all crops for this plot.');
       }
 
       await recordFarmEvent({
         userId, farmId, plotId: plot.id, eventType: 'crop_update', source: 'farmer',
-        sourceRecordType: 'farm_crops', sourceRecordId: crop.id,
-        payload: { action: 'plot_and_crop_registered', plot_label: label.trim(), crop_name: cropName, boundary_status: boundary ? 'mapped' : 'needs_boundary' },
+        sourceRecordType: 'farm_crops', sourceRecordId: savedCrops[0]?.id,
+        payload: { action: 'plot_and_crops_registered', plot_label: label.trim(), crop_names: selectedCropNames, boundary_status: boundary ? 'mapped' : 'needs_boundary' },
       });
       setNotice('Plot and crop saved.');
       await load();
@@ -212,7 +208,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLatitude, farmLon
         centroid_accuracy_m: boundary || point.accuracyM < 0 ? null : point.accuracyM,
         area_acres: boundary?.areaAcres ?? null, area_hectares: boundary?.areaHectares ?? null,
         created_at: new Date().toISOString(),
-      }, cropName);
+      }, selectedCropNames[0] || '');
       resetForm();
       setNotice('Plot and crop saved.');
     } catch (cause) {
@@ -265,20 +261,30 @@ export default function FarmPlotsManager({ userId, farmId, farmLatitude, farmLon
           <h2 className="font-semibold text-[#1d2d27]">New plot</h2>
           <label className="mt-3 block text-xs font-semibold text-[#52645a]">Plot name</label>
           <input value={label} onChange={event => setLabel(event.target.value)} maxLength={80} placeholder="e.g. Upper field" className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm text-[#1d2d27]"/>
-          <label className="mt-3 block text-xs font-semibold text-[#52645a]">Crop grown on this plot</label>
-          <select value={cropName} onChange={event => setCropName(event.target.value)} className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm text-[#1d2d27]">
-            {SUPPORTED_CROP_NAMES.map(name => <option key={name} value={name}>{name}</option>)}
-          </select>
-          <label className="mt-3 block text-xs font-semibold text-[#52645a]">Variety (if known)</label>
-          <input value={variety} onChange={event=>setVariety(event.target.value)} placeholder="Variety or leave blank" className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-2.5 text-sm"/>
-          <label className="mt-3 block text-xs font-semibold text-[#52645a]">Planting date (actual or planned)</label>
-          <input type="date" value={plantingDate} onChange={event=>setPlantingDate(event.target.value)} className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-2.5 text-sm"/>
-          <label className="mt-3 block text-xs font-semibold text-[#52645a]">Share of this farm under this crop (%)</label>
-          <input type="number" min="0" max="100" step="1" value={areaSharePercent} onChange={event=>setAreaSharePercent(event.target.value)} placeholder="I don't know / skip" className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-2.5 text-sm"/>
-          <label className="mt-3 block text-xs font-semibold text-[#52645a]">Where do you get seed and inputs?</label>
-          <select value={inputSource} onChange={event=>setInputSource(event.target.value)} className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-2.5 text-sm"><option value="unknown">I don't know / skip</option><option value="shop">Shop</option><option value="cooperative">Cooperative</option><option value="saved_seed">Saved seed</option><option value="other">Other</option></select>
-          <label className="mt-3 block text-xs font-semibold text-[#52645a]">Fertiliser or manure applied this season?</label>
-          <input value={fertiliserManureApplied} onChange={event=>setFertiliserManureApplied(event.target.value)} placeholder="Name it, or leave blank" className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-2.5 text-sm"/>
+          <fieldset className="mt-3">
+            <legend className="block text-xs font-semibold text-[#52645a]">What crops grow on this plot? Select all that apply.</legend>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {SUPPORTED_CROP_NAMES.map(name => <label key={name} className="flex items-center gap-2 rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm text-[#1d2d27]"><input type="checkbox" checked={selectedCropNames.includes(name)} onChange={() => toggleCrop(name)} className="h-4 w-4 accent-[#174432]"/><span>{name}</span></label>)}
+            </div>
+          </fieldset>
+          {selectedCropNames.map(name => {
+            const detail = cropDetails[name] || { variety: '', plantingDate: '', plantingDateType: 'actual' as const, inputSource: 'unknown', fertiliserManureApplied: '' };
+            return <div key={name} className="mt-4 rounded-xl border border-[#e6dcc8] bg-white p-3">
+              <h3 className="text-sm font-semibold text-[#174432]">{name} details</h3>
+              <label className="mt-3 block text-xs font-semibold text-[#52645a]">Variety (if known)</label>
+              <input value={detail.variety} onChange={event => updateCropDetail(name, 'variety', event.target.value)} placeholder="Variety or leave blank" className="mt-1 w-full rounded-xl border border-[#e6dcc8] px-3 py-2.5 text-sm"/>
+              <label className="mt-3 block text-xs font-semibold text-[#52645a]">Planting date</label>
+              <input type="date" value={detail.plantingDate} onChange={event => updateCropDetail(name, 'plantingDate', event.target.value)} className="mt-1 w-full rounded-xl border border-[#e6dcc8] px-3 py-2.5 text-sm"/>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => updateCropDetail(name, 'plantingDateType', 'actual')} className={detail.plantingDateType === 'actual' ? 'rounded-lg bg-[#174432] px-3 py-2 text-xs font-semibold text-white' : 'rounded-lg border border-[#e6dcc8] px-3 py-2 text-xs'}>Already planted</button>
+                <button type="button" onClick={() => updateCropDetail(name, 'plantingDateType', 'planned')} className={detail.plantingDateType === 'planned' ? 'rounded-lg bg-[#174432] px-3 py-2 text-xs font-semibold text-white' : 'rounded-lg border border-[#e6dcc8] px-3 py-2 text-xs'}>Planning to plant</button>
+              </div>
+              <label className="mt-3 block text-xs font-semibold text-[#52645a]">Where do you get {name.toLowerCase()} seed/seedlings?</label>
+              <select value={detail.inputSource} onChange={event => updateCropDetail(name, 'inputSource', event.target.value)} className="mt-1 w-full rounded-xl border border-[#e6dcc8] px-3 py-2.5 text-sm"><option value="unknown">Not sure / skip</option><option value="shop">Agro-input shop</option><option value="cooperative">Cooperative</option><option value="nursery">Nursery / seedling supplier</option><option value="saved_seed">My own saved seed</option><option value="other">Other source</option></select>
+              <label className="mt-3 block text-xs font-semibold text-[#52645a]">Fertiliser or manure used (optional)</label>
+              <input value={detail.fertiliserManureApplied} onChange={event => updateCropDetail(name, 'fertiliserManureApplied', event.target.value)} placeholder="Name it, or leave blank" className="mt-1 w-full rounded-xl border border-[#e6dcc8] px-3 py-2.5 text-sm"/>
+            </div>;
+          })}
           <div className="mt-4 grid grid-cols-2 gap-2">
             <button type="button" onClick={capturePoint} className="rounded-xl border border-[#285b40] bg-white px-3 py-3 text-xs font-semibold text-[#174432]"><MapPin className="mr-1 inline h-4 w-4"/>Capture GPS</button>
             <button type="button" onClick={useFarmPoint} className="rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-xs font-semibold text-[#52645a]">Use farm point</button>
