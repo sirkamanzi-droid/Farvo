@@ -16,6 +16,8 @@ type Props = {
 
 const LEAFLET_CSS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
 const LEAFLET_JS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+const SATELLITE_2016_URL = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg';
+const SATELLITE_2016_ATTRIBUTION = 'EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017)';
 
 function loadLeaflet(): Promise<any> {
   if (window.L) return Promise.resolve(window.L);
@@ -51,9 +53,10 @@ export default function FarmBoundaryMap({ center, selectedPoint, points, drawing
   const clickRef = useRef(onMapClick);
   const [mapError, setMapError] = useState('');
   const [ready, setReady] = useState(false);
+  const [satelliteVisible, setSatelliteVisible] = useState(true);
   const env = (import.meta as ImportMeta & { env: { VITE_SATELLITE_TILE_URL?: string; VITE_SATELLITE_ATTRIBUTION?: string } }).env;
-  const satelliteUrl = env.VITE_SATELLITE_TILE_URL;
-  const satelliteAttribution = env.VITE_SATELLITE_ATTRIBUTION || 'Satellite imagery provider';
+  const customSatelliteUrl = env.VITE_SATELLITE_TILE_URL;
+  const customSatelliteAttribution = env.VITE_SATELLITE_ATTRIBUTION || 'Satellite imagery provider';
 
   useEffect(() => { clickRef.current = onMapClick; }, [onMapClick]);
 
@@ -62,21 +65,29 @@ export default function FarmBoundaryMap({ center, selectedPoint, points, drawing
     let map: any;
     loadLeaflet().then(L => {
       if (disposed || !elementRef.current) return;
-      map = L.map(elementRef.current, { zoomControl: false }).setView(center, 17);
+      map = L.map(elementRef.current, { zoomControl: false }).setView(center, 14);
       mapRef.current = map;
       L.control.zoom({ position: 'bottomright' }).addTo(map);
+
       const streets = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       });
-      const layers: Record<string, any> = { Streets: streets };
-      if (satelliteUrl) {
-        const satellite = L.tileLayer(satelliteUrl, { maxZoom: 20, attribution: satelliteAttribution }).addTo(map);
-        layers['Satellite imagery'] = satellite;
-      } else {
-        streets.addTo(map);
-      }
-      L.control.layers(layers, {}, { position: 'topright', collapsed: true }).addTo(map);
+      const satellite = L.tileLayer(customSatelliteUrl || SATELLITE_2016_URL, {
+        maxZoom: 19,
+        maxNativeZoom: customSatelliteUrl ? 18 : 14,
+        attribution: customSatelliteUrl
+          ? customSatelliteAttribution
+          : '<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH · modified Copernicus Sentinel data 2016 &amp; 2017',
+      });
+
+      const layers: Record<string, any> = {
+        'Satellite imagery (2016–17)': satellite,
+        Streets: streets,
+      };
+      satellite.addTo(map);
+      L.control.layers(layers, {}, { position: 'topright', collapsed: false }).addTo(map);
+      map.on('baselayerchange', (event: any) => setSatelliteVisible(event.layer === satellite));
       map.on('click', (event: any) => clickRef.current({
         latitude: event.latlng.lat,
         longitude: event.latlng.lng,
@@ -97,7 +108,7 @@ export default function FarmBoundaryMap({ center, selectedPoint, points, drawing
 
   useEffect(() => {
     if (!mapRef.current) return;
-    mapRef.current.setView(center, mapRef.current.getZoom() < 14 ? 17 : mapRef.current.getZoom(), { animate: false });
+    mapRef.current.setView(center, mapRef.current.getZoom() < 10 ? 14 : mapRef.current.getZoom(), { animate: false });
   }, [center[0], center[1]]);
 
   useEffect(() => {
@@ -119,14 +130,14 @@ export default function FarmBoundaryMap({ center, selectedPoint, points, drawing
   return <section className="overflow-hidden rounded-2xl border border-[#e6dcc8] bg-white">
     <div className="flex items-center justify-between gap-3 bg-[#faf7ef] px-3 py-3">
       <div className="flex items-center gap-2 text-sm font-semibold text-[#1d2d27]">
-        {satelliteUrl ? <Satellite className="h-4 w-4 text-[#285b40]"/> : <Layers className="h-4 w-4 text-[#285b40]"/>}
+        {satelliteVisible ? <Satellite className="h-4 w-4 text-[#285b40]"/> : <Layers className="h-4 w-4 text-[#285b40]"/>}
         Farm map
       </div>
-      <span className="text-[10px] font-medium text-[#66746b]">{satelliteUrl ? 'Satellite available' : 'Street map'}</span>
+      <span className="text-[10px] font-medium text-[#66746b]">{satelliteVisible ? 'Satellite · 2016–17 imagery' : 'Street map'}</span>
     </div>
     <div ref={elementRef} className="h-[300px] w-full bg-[#e7eddf]" aria-label="Interactive farm map"/>
     {mapError && <p role="alert" className="px-3 py-2 text-xs text-rose-700">{mapError}</p>}
-    {!satelliteUrl && <p className="px-3 py-2 text-[11px] leading-5 text-[#66746b]">Satellite imagery needs a licensed imagery provider. The map is ready for boundary drawing; no unlicensed imagery is used.</p>}
+    {satelliteVisible && <p className="px-3 py-2 text-[11px] leading-5 text-[#66746b]">Satellite image: 2016–17 mosaic, about 10 m resolution. It shows the landscape, but may not reflect recent changes on the farm. Attribution: EOxCloudless / modified Copernicus Sentinel data.</p>}
     {ready && <p className="flex items-center gap-1 px-3 pb-3 text-[11px] text-[#66746b]"><MapPin className="h-3 w-3"/> {drawing ? 'Tap the map to add boundary corners.' : 'Tap the map to set the plot location.'}</p>}
   </section>;
 }
