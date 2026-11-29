@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Layers3, Loader2, MapPin, Plus, Route, Sprout, X } from 'lucide-react';
+import { CheckCircle2, Layers3, Loader2, MapPin, Plus, Route, Sprout, X, Pencil, Check } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { SUPPORTED_CROP_NAMES } from '../data/supportedCrops';
-import { buildGpsBoundary, distanceMetres, type BoundaryPoint } from '../utils/farmBoundary';
+import { buildGpsBoundary, buildManualBoundary, distanceMetres, type BoundaryPoint } from '../utils/farmBoundary';
+import FarmBoundaryMap from './FarmBoundaryMap';
 import type { FarmPlotBoundary } from '../data/farms';
 import { recordFarmEvent } from '../lib/farmEvents';
 
@@ -45,6 +46,8 @@ export default function FarmPlotsManager({ userId, farmId, farmLatitude, farmLon
   const [point, setPoint] = useState<BoundaryPoint | null>(null);
   const [boundaryPoints, setBoundaryPoints] = useState<BoundaryPoint[]>([]);
   const [boundary, setBoundary] = useState<FarmPlotBoundary | null>(null);
+  const [manualDrawing, setManualDrawing] = useState(false);
+  const [manualPoints, setManualPoints] = useState<BoundaryPoint[]>([]);
   const [recording, setRecording] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -144,6 +147,33 @@ export default function FarmPlotsManager({ userId, farmId, farmLatitude, farmLon
     }
   };
 
+  const handleMapClick = (mappedPoint: BoundaryPoint) => {
+    if (manualDrawing) {
+      setManualPoints(current => [...current, mappedPoint]);
+      setPoint(current => current || mappedPoint);
+      setBoundary(null);
+      setError('');
+      return;
+    }
+    setPoint(mappedPoint);
+    setBoundary(null);
+    setNotice('Plot location selected from the map. Check it before saving.');
+    setError('');
+  };
+
+  const finishManualDrawing = () => {
+    try {
+      const result = buildManualBoundary(manualPoints);
+      setBoundary(result);
+      setPoint({ latitude: result.centroidLatitude, longitude: result.centroidLongitude, accuracyM: -1, capturedAt: new Date().toISOString() });
+      setManualDrawing(false);
+      setNotice('Map boundary ready. Review the estimated area before saving.');
+      setError('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Add at least three boundary corners.');
+    }
+  };
+
   const resetForm = () => {
     stopWatch();
     setLabel('');
@@ -152,6 +182,8 @@ export default function FarmPlotsManager({ userId, farmId, farmLatitude, farmLon
     setPoint(null);
     setBoundaryPoints([]);
     setBoundary(null);
+    setManualDrawing(false);
+    setManualPoints([]);
     setShowAdd(false);
     setError('');
     setNotice('');
@@ -176,7 +208,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLatitude, farmLon
         mapping_method: boundary?.mappingMethod ?? 'point',
         centroid_latitude: latitude,
         centroid_longitude: longitude,
-        centroid_source: boundary ? 'gps_walk' : point.accuracyM >= 0 ? 'phone_gps' : 'farm_point',
+        centroid_source: boundary ? boundary.mappingMethod : point.accuracyM >= 0 ? 'phone_gps' : 'farm_point',
         centroid_accuracy_m: boundary || point.accuracyM < 0 ? null : point.accuracyM,
         area_acres: boundary?.areaAcres ?? null,
         area_hectares: boundary?.areaHectares ?? null,
@@ -244,7 +276,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLatitude, farmLon
               <div className="min-w-0 flex-1">
                 <h2 className="font-semibold text-[#1d2d27]">{plot.label}</h2>
                 <p className="mt-1 text-xs text-[#66746b]">{cropNamesFor(plot.id).join(', ') || 'No crop linked yet'}</p>
-                <p className="mt-1 text-[11px] text-[#879188]">{plot.boundary_status === 'mapped' ? 'Boundary mapped by GPS walk' : plot.centroid_source === 'phone_gps' ? `GPS point only · accuracy ±${Math.round(plot.centroid_accuracy_m ?? 0)} m` : 'Approximate farm point · boundary not mapped'}</p>
+                <p className="mt-1 text-[11px] text-[#879188]">{plot.boundary_status === 'mapped' ? (plot.mapping_method === 'manual_draw' ? 'Boundary drawn on map' : 'Boundary mapped by GPS walk') : plot.centroid_source === 'phone_gps' ? `GPS point only · accuracy ±${Math.round(plot.centroid_accuracy_m ?? 0)} m` : 'Approximate farm point · boundary not mapped'}</p>
                 {plot.area_acres !== null && <p className="mt-1 text-xs text-[#52645a]">Approx. {Number(plot.area_acres).toFixed(2)} acres · {Number(plot.area_hectares || 0).toFixed(2)} hectares</p>}
                 <button type="button" onClick={()=>onSelectPlot(plot,cropNamesFor(plot.id)[0] || '')} className={activePlotId===plot.id ? 'mt-2 rounded-lg bg-[#174432] px-3 py-2 text-[11px] font-semibold text-white' : 'mt-2 rounded-lg border border-[#c6d4c0] bg-white px-3 py-2 text-[11px] font-semibold text-[#285b40]'}>{activePlotId===plot.id ? 'Currently selected' : 'Select this plot'}</button>
               </div>
@@ -285,6 +317,23 @@ export default function FarmPlotsManager({ userId, farmId, farmLatitude, farmLon
               <input value={detail.fertiliserManureApplied} onChange={event => updateCropDetail(name, 'fertiliserManureApplied', event.target.value)} placeholder="Name it, or leave blank" className="mt-1 w-full rounded-xl border border-[#e6dcc8] px-3 py-2.5 text-sm"/>
             </div>;
           })}
+          <div className="mt-4">
+            <FarmBoundaryMap
+              center={[farmLatitude, farmLongitude]}
+              selectedPoint={point}
+              points={manualDrawing ? manualPoints : boundaryPoints}
+              drawing={manualDrawing}
+              onMapClick={handleMapClick}
+            />
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {!manualDrawing ? (
+              <button type="button" onClick={() => { setManualPoints([]); setManualDrawing(true); setBoundary(null); setNotice('Tap at least three corners around the plot.'); }} className="flex items-center justify-center gap-2 rounded-xl border border-[#285b40] bg-white px-3 py-3 text-xs font-semibold text-[#174432]"><Pencil className="h-4 w-4"/>Draw on map</button>
+            ) : (
+              <button type="button" onClick={finishManualDrawing} disabled={manualPoints.length < 3} className="flex items-center justify-center gap-2 rounded-xl bg-[#174432] px-3 py-3 text-xs font-semibold text-white disabled:opacity-50"><Check className="h-4 w-4"/>Finish drawing ({manualPoints.length})</button>
+            )}
+            <button type="button" onClick={() => { setManualDrawing(false); setManualPoints([]); }} className="rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-xs font-semibold text-[#52645a]">Clear map drawing</button>
+          </div>
           <div className="mt-4 grid grid-cols-2 gap-2">
             <button type="button" onClick={capturePoint} className="rounded-xl border border-[#285b40] bg-white px-3 py-3 text-xs font-semibold text-[#174432]"><MapPin className="mr-1 inline h-4 w-4"/>Capture GPS</button>
             <button type="button" onClick={useFarmPoint} className="rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-xs font-semibold text-[#52645a]">Use farm point</button>
