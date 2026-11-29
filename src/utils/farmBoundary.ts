@@ -66,3 +66,9 @@ export function buildGpsBoundary(points: BoundaryPoint[]): FarmPlotBoundary {
   }
   return { coordinates: ring, centroidLatitude, centroidLongitude, areaAcres, areaHectares, mappingMethod: 'gps_walk' };
 }
+
+
+export function buildManualBoundary(points: BoundaryPoint[]): FarmPlotBoundary {
+  const boundary = buildGpsBoundary(points);
+  return { ...boundary, mappingMethod: 'manual_draw' };
+}
