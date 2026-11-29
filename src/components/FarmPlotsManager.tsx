@@ -357,7 +357,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLatitude, farmLon
             <button type="button" onClick={() => void savePlot()} disabled={saving || !point || !label.trim()} className="rounded-xl bg-[#174432] px-3 py-3 text-sm font-semibold text-white disabled:opacity-50">{saving ? <Loader2 className="mx-auto h-4 w-4 animate-spin"/> : <><CheckCircle2 className="mr-1 inline h-4 w-4"/>Save plot</>}</button>
           </div>
         </section>}
-      <p className="mt-5 text-[11px] leading-relaxed text-[#879188]">GPS walking works without mobile data while location services are available. Satellite-map drawing is not enabled yet; mapped areas are approximate and should be checked on the ground.</p>
+      <p className="mt-5 text-[11px] leading-relaxed text-[#879188]">GPS walking can record a boundary without mobile data while location services are available. Map-tap boundaries use the displayed imagery and are estimates; check the outline on the ground before relying on its area.</p>
     </div>
   </div>;
 }
