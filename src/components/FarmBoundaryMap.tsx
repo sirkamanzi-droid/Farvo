@@ -58,10 +58,10 @@ export default function FarmBoundaryMap({ center, selectedPoint, points, drawing
   const [mapError, setMapError] = useState('');
   const [ready, setReady] = useState(false);
   const [activeBaseLayer, setActiveBaseLayer] = useState('');
-  const env = (import.meta as ImportMeta & { env: { VITE_SATELLITE_TILE_URL?: string; VITE_SATELLITE_ATTRIBUTION?: string; VITE_MAPTILER_API_KEY?: string } }).env;
+  const env = (import.meta as ImportMeta & { env: { VITE_SATELLITE_TILE_URL?: string; VITE_SATELLITE_ATTRIBUTION?: string; VITE_MAPTILER_API_KEY?: string; vite_maptiler_api_key?: string } }).env;
   const customSatelliteUrl = env.VITE_SATELLITE_TILE_URL;
   const customSatelliteAttribution = env.VITE_SATELLITE_ATTRIBUTION || 'Satellite imagery provider';
-  const mapTilerKey = env.VITE_MAPTILER_API_KEY;
+  const mapTilerKey = env.VITE_MAPTILER_API_KEY || env.vite_maptiler_api_key;
 
   useEffect(() => { clickRef.current = onMapClick; }, [onMapClick]);
 
@@ -168,7 +168,7 @@ export default function FarmBoundaryMap({ center, selectedPoint, points, drawing
     <div ref={elementRef} className="h-[300px] w-full bg-[#e7eddf]" aria-label="Interactive farm satellite imagery comparison map"/>
     {mapError && <p role="alert" className="px-3 py-2 text-xs text-rose-700">{mapError}</p>}
     {isLegacyImagery && <p className="px-3 py-2 text-[11px] leading-5 text-[#66746b]">This is the older 2016–17, approximately 10 m mosaic. Use it only as a comparison layer; it may not reflect current farm conditions.</p>}
-    {!mapTilerKey && <p className="px-3 py-2 text-[11px] leading-5 text-[#8b6531]">MapTiler test layer is ready but needs a restricted API key. Add <code>VITE_MAPTILER_API_KEY</code> to the Vercel environment to enable it. The older imagery remains available meanwhile.</p>}
+    {!mapTilerKey && <p className="px-3 py-2 text-[11px] leading-5 text-[#8b6531]">MapTiler test layer is ready but needs a restricted API key. Add <code>VITE_MAPTILER_API_KEY</code> or <code>vite_maptiler_api_key</code> to the Vercel environment to enable it. The older imagery remains available meanwhile.</p>}
     {ready && <p className="flex items-center gap-1 px-3 pb-3 text-[11px] text-[#66746b]"><MapPin className="h-3 w-3"/> {drawing ? 'Tap the map to add boundary corners.' : 'Tap the map to set the plot location.'}</p>}
   </section>;
 }
