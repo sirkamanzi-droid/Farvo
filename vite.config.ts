@@ -6,6 +6,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
+    // Expose only the exact lowercase MapTiler key for compatibility; keep the standard VITE_ prefix too.
+    envPrefix: ['VITE_', 'vite_maptiler_api_key'],
     plugins: [
       react(),
       tailwindcss(),
