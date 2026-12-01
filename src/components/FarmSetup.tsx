@@ -35,15 +35,32 @@ type Props = {
   initialLivestock?: FarmLivestockInput[];
   initialFarmQuestionnaire?: FarmQuestionnaireInput;
   initialCropDetails?: FarmCropDetailsInput[];
+  initialLocation?: {
+    latitude: number;
+    longitude: number;
+    accuracyM: number | null;
+    capturedAt: string | null;
+    locationSource: 'phone_gps' | 'legacy_district';
+    locationLabel: string | null;
+    village: string | null;
+    parish: string | null;
+    subcounty: string | null;
+    district: District;
+  };
   onSave: (result: FarmSetupResult) => Promise<void>;
 };
 
 const LIVESTOCK_OPTIONS = ['Cattle', 'Goats', 'Sheep', 'Pigs', 'Chicken', 'Ducks', 'Turkeys', 'Rabbits', 'Fish'];
 
-export default function FarmSetup({ title = 'Set up your farm', onCancel, initialCrops = [], initialLabel = 'My farm', initialLivestock = [], initialFarmQuestionnaire, initialCropDetails = [], onSave }: Props) {
+export default function FarmSetup({ title = 'Set up your farm', onCancel, initialCrops = [], initialLabel = 'My farm', initialLivestock = [], initialFarmQuestionnaire, initialCropDetails = [], initialLocation, onSave }: Props) {
   const [stage, setStage] = useState(0);
-  const [position, setPosition] = useState<{ latitude: number; longitude: number; accuracyM: number | null; capturedAt: string | null } | null>(null);
-  const [locationSource, setLocationSource] = useState<'phone_gps' | 'legacy_district' | null>(null);
+  const [position, setPosition] = useState<{ latitude: number; longitude: number; accuracyM: number | null; capturedAt: string | null } | null>(() => initialLocation ? ({
+    latitude: initialLocation.latitude,
+    longitude: initialLocation.longitude,
+    accuracyM: initialLocation.accuracyM,
+    capturedAt: initialLocation.capturedAt,
+  }) : null);
+  const [locationSource, setLocationSource] = useState<'phone_gps' | 'legacy_district' | null>(initialLocation?.locationSource ?? null);
   const [approximateDistrictId, setApproximateDistrictId] = useState('');
   const [boundaryPoints, setBoundaryPoints] = useState<BoundaryPoint[]>([]);
   const [boundary, setBoundary] = useState<FarmPlotBoundary | null>(null);
@@ -53,7 +70,14 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
   const [locationStatus, setLocationStatus] = useState<LocationStatus>('idle');
   const [locationError, setLocationError] = useState('');
   const [geocoding, setGeocoding] = useState(false);
-  const [area, setArea] = useState<{ displayName: string | null; village: string | null; parish: string | null; subcounty: string | null; district: string | null; region: string | null } | null>(null);
+  const [area, setArea] = useState<{ displayName: string | null; village: string | null; parish: string | null; subcounty: string | null; district: string | null; region: string | null } | null>(() => initialLocation ? ({
+    displayName: initialLocation.locationLabel,
+    village: initialLocation.village,
+    parish: initialLocation.parish,
+    subcounty: initialLocation.subcounty,
+    district: initialLocation.district.name,
+    region: initialLocation.district.region,
+  }) : null);
   const [farmName, setFarmName] = useState(initialLabel);
   const [crops, setCrops] = useState<string[]>(initialCrops);
   const [yearsFarmedLand, setYearsFarmedLand] = useState(initialFarmQuestionnaire?.yearsFarmedLand || 'unknown');
