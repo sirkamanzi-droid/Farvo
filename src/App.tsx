@@ -116,6 +116,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   const [farmSetupInitialLivestock, setFarmSetupInitialLivestock] = useState<FarmLivestockInput[]>([]);
   const [farmSetupInitialQuestionnaire, setFarmSetupInitialQuestionnaire] = useState<FarmQuestionnaireInput | undefined>(undefined);
   const [farmSetupInitialCropDetails, setFarmSetupInitialCropDetails] = useState<FarmCropDetailsInput[]>([]);
+  const [farmSetupInitialBoundarySummary, setFarmSetupInitialBoundarySummary] = useState<string | null>(null);
   const [showFarmPlotsManager, setShowFarmPlotsManager] = useState(false);
   const [activePlot, setActivePlot] = useState<ActiveFarmPlot | null>(null);
   const [activeFarmId, setActiveFarmId] = useState<string | null>(null);
@@ -367,6 +368,13 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   const handleCaptureFarmLocation=async()=>{
     try {
       const plotId=await getMainFarmPlotId(userId,activeFarm.id);
+      const {data:mainPlot,error:mainPlotError}=await supabase.from('farm_plots')
+        .select('boundary_status,area_acres')
+        .eq('id',plotId).eq('farm_id',activeFarm.id).eq('user_id',userId).maybeSingle();
+      if(mainPlotError) throw mainPlotError;
+      setFarmSetupInitialBoundarySummary(mainPlot?.boundary_status==='mapped'
+        ? (mainPlot.area_acres===null ? 'Existing mapped boundary will be retained' : 'Existing mapped boundary · '+Number(mainPlot.area_acres).toFixed(2)+' acres')
+        : 'Not mapped yet');
       const { data, error } = await supabase.from('farm_crops')
         .select('crop_name')
         .eq('farm_id',activeFarm.id)
@@ -487,7 +495,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       {pinCheckError && !requiresPinSetup && <div role="status" className="fixed bottom-24 left-4 right-4 z-30 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">We could not check your farmer PIN. Your account is still available; open Account and try again later.</div>}
       {showFarmPlotsManager&&<FarmPlotsManager userId={userId} farmId={activeFarm.id} farmLatitude={activeFarm.latitude ?? activeFarm.district.latitude} farmLongitude={activeFarm.longitude ?? activeFarm.district.longitude} activePlotId={selectedActivePlot?.id ?? null} onSelectPlot={(plot,cropName)=>{setActivePlot({...plot,farmId:activeFarm.id,cropName:cropName||activeFarm.crop});setShowFarmPlotsManager(false);}} onClose={()=>setShowFarmPlotsManager(false)}/>}
       {farmSetupMode==='add'&&<FarmSetup title="Add another farm" initialLabel={`Farm ${farms.length + 1}`} onCancel={()=>setFarmSetupMode(null)} onSave={handleSaveFarmSetup}/>}
-      {farmSetupMode==='recapture'&&<FarmSetup title="Review your farm details" initialLabel={activeFarm.label} initialFarmerRole={activeFarm.farmerRole ?? 'unknown'} initialCrops={farmSetupInitialCrops} initialLivestock={farmSetupInitialLivestock} initialFarmQuestionnaire={farmSetupInitialQuestionnaire} initialCropDetails={farmSetupInitialCropDetails} initialLocation={{
+      {farmSetupMode==='recapture'&&<FarmSetup title="Review your farm details" initialLabel={activeFarm.label} initialFarmerRole={activeFarm.farmerRole ?? 'unknown'} initialBoundarySummary={farmSetupInitialBoundarySummary} initialCrops={farmSetupInitialCrops} initialLivestock={farmSetupInitialLivestock} initialFarmQuestionnaire={farmSetupInitialQuestionnaire} initialCropDetails={farmSetupInitialCropDetails} initialLocation={{
         latitude:activeFarm.latitude ?? activeFarm.district.latitude,
         longitude:activeFarm.longitude ?? activeFarm.district.longitude,
         accuracyM:activeFarm.locationAccuracyM ?? null,
