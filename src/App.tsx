@@ -96,13 +96,13 @@ async function generateKatoCareGuidance(input: { farmId: string; cropName: strin
 }
 
 function BrandHeader({ userId }: { userId: string }) { return (<header className="sticky top-0 z-20 flex h-14 items-center bg-[#f2ecdf]/95 px-4 backdrop-blur-md sm:px-6"><div className="mx-auto flex w-full max-w-3xl items-center gap-2.5"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e4eadc]"><Sprout className="h-5 w-5 text-[#174432]"/></div><span className="text-xl font-bold tracking-tight text-[#1d2d27]" style={{fontFamily:'Fraunces, Georgia, serif'}}>Omulimi</span><div className="ml-auto flex items-center gap-3"><NotificationCenter userId={userId}/><span className="hidden rounded-full bg-[#e4eadc] px-3 py-1 text-[11px] font-semibold text-[#285b40] sm:inline-flex">Your farm companion</span></div></div></header>); }
-function HomeDashboard({farm, farmerName, weather, loading, onOpenWeather, onOpenDisease, onOpenSoil, onOpenKnowledge, onOpenComingSoon, onOpenDistrict, onCaptureLocation}: { farm: Farm; farmerName: string; weather: WeatherData | null; loading: boolean; onOpenWeather: () => void; onOpenDisease: () => void; onOpenSoil: () => void; onOpenKnowledge: () => void; onOpenComingSoon: (title: string, description: string) => void; onOpenDistrict: () => void; onCaptureLocation: () => void; }) {
+function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading, onOpenWeather, onOpenDisease, onOpenSoil, onOpenKnowledge, onOpenComingSoon, onOpenDistrict, onCaptureLocation}: { farm: Farm; farmerName: string; weather: WeatherData | null; weatherLocationLabel: string | null; loading: boolean; onOpenWeather: () => void; onOpenDisease: () => void; onOpenSoil: () => void; onOpenKnowledge: () => void; onOpenComingSoon: (title: string, description: string) => void; onOpenDistrict: () => void; onCaptureLocation: () => void; }) {
   const hour = new Date().getHours(); const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   return (<div className="px-4 pb-8 pt-5 sm:px-6"><section className="mb-5"><h1 className="text-[30px] font-semibold leading-tight text-[#1d2d27]">{greeting}, {farmerName || 'farmer'}.</h1></section>
     <button onClick={onOpenDistrict} className="mb-4 flex w-full items-center justify-between rounded-2xl bg-[#faf7ef] px-4 py-3.5 text-left"><span className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e7eddf]"><MapPin className="h-5 w-5 text-[#285b40]"/></span><span className="min-w-0"><span className="block text-[11px] text-[#879188]">MANAGE YOUR FARM</span><span className="mt-0.5 block truncate text-sm font-semibold text-[#1d2d27]">{[farm.village, farm.parish, farm.subcounty, farm.district.name].filter(Boolean).join(' · ')} · {farm.crop}</span></span></span><ChevronRight className="h-4 w-4 shrink-0 text-[#879188]"/></button>
 
     {farm.locationSource!=='phone_gps'&&<button onClick={onCaptureLocation} className="mb-4 flex w-full items-center gap-2 rounded-xl border border-[#d9cba9] bg-[#fff6df] px-4 py-3 text-left text-xs font-semibold text-[#735523]"><MapPin className="h-4 w-4"/> Capture this farm’s GPS location</button>}
-    <button onClick={onOpenWeather} className="mb-7 w-full rounded-[26px] bg-[#174432] p-5 text-left text-white shadow-sm"><div className="flex items-center justify-between"><span className="text-sm font-medium text-white/75">Today’s weather</span><ChevronRight className="h-5 w-5 text-white/65"/></div><div className="mt-4 flex items-center gap-4">{weather ? <WeatherGlyph code={weather.current.weatherCode} size="md"/> : <CloudSun className="h-11 w-11 text-[#e8d6a8]"/>}<div><p className="text-4xl font-semibold tracking-tight">{loading ? '—' : weather ? Math.round(weather.current.temperature) + '°' : '—'}</p><p className="mt-1 text-xs text-white/70">{loading ? 'Getting forecast…' : weather ? (farm.village || farm.parish || farm.subcounty || farm.district.name) : 'Forecast unavailable'}</p></div><div className="ml-auto text-right"><Droplets className="ml-auto h-4 w-4 text-[#e8d6a8]"/><p className="mt-1 text-lg font-semibold">{weather ? weather.current.rainfall.toFixed(1) + ' mm' : '—'}</p><p className="text-[11px] text-white/65">Rainfall</p></div></div></button>
+    <button onClick={onOpenWeather} className="mb-7 w-full rounded-[26px] bg-[#174432] p-5 text-left text-white shadow-sm"><div className="flex items-center justify-between"><span className="text-sm font-medium text-white/75">Today’s weather</span><ChevronRight className="h-5 w-5 text-white/65"/></div><div className="mt-4 flex items-center gap-4">{weather ? <WeatherGlyph code={weather.current.weatherCode} size="md"/> : <CloudSun className="h-11 w-11 text-[#e8d6a8]"/>}<div><p className="text-4xl font-semibold tracking-tight">{loading ? '—' : weather ? Math.round(weather.current.temperature) + '°' : '—'}</p><p className="mt-1 text-xs text-white/70">{loading ? 'Getting forecast…' : weather ? (weatherLocationLabel || farm.district.name) : 'Forecast unavailable'}</p></div><div className="ml-auto text-right"><Droplets className="ml-auto h-4 w-4 text-[#e8d6a8]"/><p className="mt-1 text-lg font-semibold">{weather ? weather.current.rainfall.toFixed(1) + ' mm' : '—'}</p><p className="text-[11px] text-white/65">Rainfall</p></div></div></button>
     <section><div className="mb-3 flex items-end justify-between"><h2 className="text-xl font-semibold text-[#1d2d27]">Your farm tools</h2><span className="text-xs text-[#879188]">Made for your crops</span></div><div className="grid grid-cols-2 gap-3">
       <button onClick={onOpenDisease} className="flex min-h-[142px] flex-col justify-between rounded-[22px] bg-[#e7eddf] p-4 text-left"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/75"><Leaf className="h-5 w-5 text-[#285b40]"/></span><span><span className="block text-[15px] font-semibold text-[#1d2d27]">Crop health</span><span className="mt-1 block text-xs text-[#52645a]">Check a crop for disease</span></span></button>
       <button onClick={onOpenSoil} className="flex min-h-[142px] flex-col justify-between rounded-[22px] bg-[#f5ebd2] p-4 text-left"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/75"><Sprout className="h-5 w-5 text-[#8b6531]"/></span><span><span className="block text-[15px] font-semibold text-[#1d2d27]">Soil Intelligence</span><span className="mt-1 block text-xs text-[#6f624d]">Understand your soil and weather</span></span></button>
@@ -125,6 +125,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   const [pendingKatoQuestion, setPendingKatoQuestion] = useState<string | null>(null);
   const [weatherData, setWeatherData] = useState<WeatherData | null>(null);
   const [weatherDistrictId, setWeatherDistrictId] = useState<string | null>(null);
+  const [weatherLocationLabel, setWeatherLocationLabel] = useState<string | null>(null);
   const weatherRequestId = useRef(0);
   const [loadingWeather, setLoadingWeather] = useState(false);
   const [weatherError, setWeatherError] = useState<string | null>(null);
@@ -274,7 +275,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   const fetchWeather=async(farm:Farm,plot:ActiveFarmPlot|null=selectedActivePlot)=>{
     const selectedPlot=plot?.farmId===farm.id ? plot : null;
     const requestId=++weatherRequestId.current;
-    setLoadingWeather(true); setWeatherError(null); setWeatherData(null); setWeatherDistrictId(null);
+    setLoadingWeather(true); setWeatherError(null); setWeatherData(null); setWeatherDistrictId(null); setWeatherLocationLabel(null);
     try {
       const {data:{session},error:sessionError}=await supabase.auth.getSession();
       if(sessionError||!session) throw new Error('Please sign in again to view weather.');
@@ -282,16 +283,32 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       const contextResponse=await fetch(`/api/farm-context?farmId=${encodeURIComponent(farm.id)}`,{headers,cache:'no-store'});
       if(contextResponse.status===401) throw new Error('Your session has expired. Please sign in again.');
       if(!contextResponse.ok) throw new Error('Could not load this farm’s saved location.');
-      const context=await contextResponse.json() as {farm?:{latitude?:number;longitude?:number;location_source?:string}};
+      const context=await contextResponse.json() as {farm?:{latitude?:number;longitude?:number;location_source?:string;location_accuracy_m?:number|null}};
       const savedFarm=context.farm;
-      const useMappedBoundary=selectedPlot?.boundary_status==='mapped';
-      const useVerifiedPoint=selectedPlot?.mapping_method==='point'&&selectedPlot.centroid_source==='phone_gps'&&selectedPlot.centroid_accuracy_m!==null&&selectedPlot.centroid_accuracy_m<=100;
-      if(!useMappedBoundary&&!useVerifiedPoint){
-        throw new Error('Map this plot boundary or capture its GPS point before requesting field-specific weather.');
+      const validCoordinates=(lat:unknown,lon:unknown)=>typeof lat==='number'&&Number.isFinite(lat)&&lat>=-90&&lat<=90&&typeof lon==='number'&&Number.isFinite(lon)&&lon>=-180&&lon<=180;
+      let latitude:number;
+      let longitude:number;
+      let locationLabel:string;
+      const useMappedBoundary=selectedPlot?.boundary_status==='mapped'&&validCoordinates(selectedPlot.centroid_latitude,selectedPlot.centroid_longitude);
+      const useVerifiedPlotPoint=selectedPlot?.mapping_method==='point'&&selectedPlot.centroid_source==='phone_gps'&&selectedPlot.centroid_accuracy_m!==null&&selectedPlot.centroid_accuracy_m<=100&&validCoordinates(selectedPlot.centroid_latitude,selectedPlot.centroid_longitude);
+      const useVerifiedFarmGps=savedFarm?.location_source==='phone_gps'&&typeof savedFarm.location_accuracy_m==='number'&&savedFarm.location_accuracy_m<=100&&validCoordinates(savedFarm.latitude,savedFarm.longitude);
+      const useManualFarmPin=savedFarm?.location_source==='manual_pin'&&validCoordinates(savedFarm.latitude,savedFarm.longitude);
+      if(useMappedBoundary||useVerifiedPlotPoint){
+        latitude=selectedPlot!.centroid_latitude; longitude=selectedPlot!.centroid_longitude;
+        locationLabel=useMappedBoundary?'Mapped plot forecast':'GPS plot-point forecast';
+      } else if(useVerifiedFarmGps){
+        latitude=savedFarm!.latitude!; longitude=savedFarm!.longitude!;
+        locationLabel='Farm GPS forecast';
+      } else if(useManualFarmPin){
+        latitude=savedFarm!.latitude!; longitude=savedFarm!.longitude!;
+        locationLabel='Approximate farm-pin forecast';
+      } else {
+        // A district selection is sufficient for a district-level forecast.
+        // Do not block farmers just because they have not mapped a plot yet.
+        latitude=farm.district.latitude; longitude=farm.district.longitude;
+        locationLabel='District-centre estimate';
       }
-      const latitude=selectedPlot ? selectedPlot.centroid_latitude : Number(savedFarm?.latitude);
-      const longitude=selectedPlot ? selectedPlot.centroid_longitude : Number(savedFarm?.longitude);
-      if(!Number.isFinite(latitude)||!Number.isFinite(longitude)) throw new Error('This plot does not have a usable location yet.');
+      if(!validCoordinates(latitude,longitude)) throw new Error('This farm or district does not have valid weather coordinates yet.');
       const response=await fetch(`/api/weather?latitude=${latitude}&longitude=${longitude}`,{headers});
       if(response.status===401) throw new Error('Your session has expired. Please sign in again.');
       if(!response.ok) throw new Error('Failed to retrieve weather forecast.');
@@ -299,6 +316,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       if(requestId!==weatherRequestId.current) return;
       setWeatherData(result);
       setWeatherDistrictId(farm.district.id);
+      setWeatherLocationLabel(locationLabel);
     } catch(err:unknown) {
       if(requestId!==weatherRequestId.current) return;
       console.error('Weather fetch error:',err);
@@ -474,7 +492,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       {announcement && <div role="status" className="mx-auto mt-3 w-full max-w-3xl px-4 sm:px-6"><div className="rounded-xl border border-[#ead7a8] bg-[#fff3d5] px-4 py-3 text-sm text-soil-900">{announcement}</div></div>}
       <main className="flex-1 w-full max-w-3xl mx-auto">
         {farmSyncError&&<div className="mx-4 sm:mx-6 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{farmSyncError}</div>}
-        {activeTab==='home' && <HomeDashboard farm={activeFarm} farmerName={farmerName} weather={weatherData} loading={loadingWeather} onOpenWeather={()=>setActiveTab('weather')} onOpenDisease={()=>setActiveTab('disease')} onOpenSoil={()=>activeFarm.locationSource==='phone_gps'?setShowSoilCalculator(true):setComingSoon({title:'Set farm location first',description:'Capture this farm’s GPS location before using Soil Intelligence. This keeps soil estimates tied to the actual farm, not a district centre.'})} onOpenKnowledge={()=>setShowKnowledgeCentre(true)} onOpenComingSoon={(title,description)=>setComingSoon({title,description})} onOpenDistrict={()=>{setFarmSaveNotice('');setShowFarmManager(true);}} onCaptureLocation={handleCaptureFarmLocation}/>}
+        {activeTab==='home' && <HomeDashboard farm={activeFarm} farmerName={farmerName} weather={weatherData} weatherLocationLabel={weatherLocationLabel} loading={loadingWeather} onOpenWeather={()=>setActiveTab('weather')} onOpenDisease={()=>setActiveTab('disease')} onOpenSoil={()=>activeFarm.locationSource==='phone_gps'?setShowSoilCalculator(true):setComingSoon({title:'Set farm location first',description:'Capture this farm’s GPS location before using Soil Intelligence. This keeps soil estimates tied to the actual farm, not a district centre.'})} onOpenKnowledge={()=>setShowKnowledgeCentre(true)} onOpenComingSoon={(title,description)=>setComingSoon({title,description})} onOpenDistrict={()=>{setFarmSaveNotice('');setShowFarmManager(true);}} onCaptureLocation={handleCaptureFarmLocation}/>}
         {activeTab==='weather' && <div className="flex flex-col gap-4">
           <SkyHero farms={farms} activeFarm={activeFarm} onSelectFarm={handleSelectFarm} onAddFarm={handleAddFarm} onOpenDistrictPicker={handleCaptureFarmLocation} onSelectCrop={c=>handleUpdateActiveFarm(activeFarm.district,c)} onDeleteFarm={handleDeleteActiveFarm} weatherCode={weatherData?.current.weatherCode??1} temperature={weatherData?.current.temperature??0} wasGeoDetected={activeFarm.locationSource==='phone_gps'}/>
           <div className="px-0 sm:px-0 flex flex-col gap-0 pb-4">
