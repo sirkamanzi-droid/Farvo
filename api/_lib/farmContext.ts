@@ -76,7 +76,7 @@ export async function loadFarmContext(
   if (failed.length) throw new Error(`Could not load complete farm context (${failed.join('; ')}).`);
 
   const normalise = (value: unknown) => typeof value === 'string'
-    ? value.trim().toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+    ? value.trim().toLocaleLowerCase().replace(/[^a-z0-9]+/g, ' ')
     : '';
   const cropKey = (value: unknown) => normalise(value)
     .replace(/banana matooke/g, 'banana')
@@ -87,7 +87,7 @@ export async function loadFarmContext(
     if (key === 'cow' || key === 'cows' || key === 'beef cattle' || key === 'dairy cattle') return 'cattle';
     return key;
   };
-  const farmCropNames = (cropsResult.data || []).map(row => cropKey(row.crop_name));
+  const farmCropNames = (cropsResult.data?.length ? cropsResult.data.map(row => cropKey(row.crop_name)) : [cropKey(farm.crop)]);
   const farmLivestockNames = (livestockResult.data || []).map(row => livestockKey(row.species));
   const localNames = [farm.village, farm.parish, farm.subcounty].map(normalise).filter(Boolean);
   const intelligenceItems = (intelligenceResult.data || []).filter(item => {
