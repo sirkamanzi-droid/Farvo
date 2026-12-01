@@ -442,7 +442,10 @@ function AuthenticatedApp({ userId }: { userId: string }) {
     return <div className="min-h-screen flex items-center justify-center bg-[#f1ebdc] px-5"><div className="w-full max-w-md rounded-3xl border border-[#e6dcc8] bg-[#faf7ef] p-6 text-center"><Sprout className="mx-auto h-8 w-8 text-[#285b40]"/><h1 className="mt-3 text-xl font-semibold text-[#1d2d27]">Farmer identity check</h1><p className="mt-2 text-sm text-[#66746b]">{identityCheckError}</p><button type="button" onClick={() => void checkFarmerIdentity()} className="mt-5 w-full rounded-xl bg-[#174432] px-4 py-3 text-sm font-semibold text-white">Try again</button></div></div>;
   }
   if (identityStatus === 'review') {
-    return <FarmerIdentityReview onComplete={() => setIdentityStatus('confirmed')}/>;
+    return <FarmerIdentityReview onComplete={async () => {
+      setIdentityStatus('confirmed');
+      if (activeFarm) await handleCaptureFarmLocation();
+    }}/>;
   }
 
   if(!activeFarm) {
@@ -483,7 +486,18 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       {pinCheckError && !requiresPinSetup && <div role="status" className="fixed bottom-24 left-4 right-4 z-30 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">We could not check your farmer PIN. Your account is still available; open Account and try again later.</div>}
       {showFarmPlotsManager&&<FarmPlotsManager userId={userId} farmId={activeFarm.id} farmLatitude={activeFarm.latitude ?? activeFarm.district.latitude} farmLongitude={activeFarm.longitude ?? activeFarm.district.longitude} activePlotId={selectedActivePlot?.id ?? null} onSelectPlot={(plot,cropName)=>{setActivePlot({...plot,farmId:activeFarm.id,cropName:cropName||activeFarm.crop});setShowFarmPlotsManager(false);}} onClose={()=>setShowFarmPlotsManager(false)}/>}
       {farmSetupMode==='add'&&<FarmSetup title="Add another farm" initialLabel={`Farm ${farms.length + 1}`} onCancel={()=>setFarmSetupMode(null)} onSave={handleSaveFarmSetup}/>}
-      {farmSetupMode==='recapture'&&<FarmSetup title="Update this farm’s details" initialLabel={activeFarm.label} initialCrops={farmSetupInitialCrops} initialLivestock={farmSetupInitialLivestock} initialFarmQuestionnaire={farmSetupInitialQuestionnaire} initialCropDetails={farmSetupInitialCropDetails} onCancel={()=>{setFarmSetupMode(null);setFarmSetupTargetId(null);}} onSave={handleSaveFarmSetup}/>}
+      {farmSetupMode==='recapture'&&<FarmSetup title="Review your farm details" initialLabel={activeFarm.label} initialCrops={farmSetupInitialCrops} initialLivestock={farmSetupInitialLivestock} initialFarmQuestionnaire={farmSetupInitialQuestionnaire} initialCropDetails={farmSetupInitialCropDetails} initialLocation={{
+        latitude:activeFarm.latitude ?? activeFarm.district.latitude,
+        longitude:activeFarm.longitude ?? activeFarm.district.longitude,
+        accuracyM:activeFarm.locationAccuracyM ?? null,
+        capturedAt:activeFarm.locationCapturedAt ?? null,
+        locationSource:activeFarm.locationSource ?? 'legacy_district',
+        locationLabel:activeFarm.locationLabel ?? null,
+        village:activeFarm.village ?? null,
+        parish:activeFarm.parish ?? null,
+        subcounty:activeFarm.subcounty ?? null,
+        district:activeFarm.district,
+      }} onCancel={()=>{setFarmSetupMode(null);setFarmSetupTargetId(null);}} onSave={handleSaveFarmSetup}/>} 
       {comingSoon&&<div className="fixed inset-0 z-40 bg-soil-900/50 flex items-center justify-center p-4"><div className="w-full max-w-sm rounded-3xl bg-[#f8f4eb] border border-[#e6dcc8] p-6 text-center shadow-xl"><div className="h-14 w-14 rounded-2xl bg-leaf-100 flex items-center justify-center mx-auto"><Wrench className="h-7 w-7 text-leaf-700"/></div><p className="text-xs font-bold text-leaf-700 mt-4">COMING SOON</p><h2 className="text-xl font-bold text-soil-900 mt-1">{comingSoon.title}</h2><p className="text-sm text-soil-600 mt-2">{comingSoon.description}</p><button onClick={()=>setComingSoon(null)} className="mt-5 w-full rounded-xl bg-leaf-700 text-white py-3 text-sm font-bold">Got it</button></div></div>}
       {!showSoilCalculator&&!showKnowledgeCentre&&<BottomNav active={activeTab} onChange={setActiveTab}/>} 
       {showSoilCalculator&&<div className="fixed inset-0 z-40 overflow-y-auto bg-[#f1ebdc]"><div className="mx-auto min-h-full w-full max-w-3xl"><SoilCalculator userId={userId} farmId={activeFarm.id} plotId={selectedActivePlot?.id ?? null} initialCrop={selectedActivePlot?.cropName ?? activeFarm.crop} initialLatitude={selectedActivePlot?.centroid_latitude ?? activeFarm.latitude ?? 0} initialLongitude={selectedActivePlot?.centroid_longitude ?? activeFarm.longitude ?? 0} initialLocation={`${selectedActivePlot?.label ?? activeFarm.district.name} · ${activeFarm.district.name} District, Uganda`} onBack={()=>setShowSoilCalculator(false)}/></div></div>}
