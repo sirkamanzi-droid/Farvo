@@ -30,9 +30,10 @@ type Props = {
   onClose: () => void;
   activePlotId: string | null;
   onSelectPlot: (plot: PlotRow, cropName: string) => void;
+  embedded?: boolean;
 };
 
-export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocation, farmLatitude, farmLongitude, onClose, activePlotId, onSelectPlot }: Props) {
+export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocation, farmLatitude, farmLongitude, onClose, activePlotId, onSelectPlot, embedded = false }: Props) {
   const [plots, setPlots] = useState<PlotRow[]>([]);
   const [crops, setCrops] = useState<CropRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -140,19 +141,19 @@ export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocati
 
   const cropNamesFor = (plotId: string) => crops.filter(crop => crop.plot_id === plotId).map(crop => crop.crop_name);
 
-  return <div className="fixed inset-0 z-50 overflow-y-auto bg-[#f1ebdc]">
-    <div className="mx-auto min-h-full w-full max-w-xl px-4 py-6 sm:px-6">
+  return <div className={embedded ? "w-full" : "fixed inset-0 z-50 overflow-y-auto bg-[#f1ebdc]"}>
+    <div className={embedded ? "w-full" : "mx-auto min-h-full w-full max-w-xl px-4 py-6 sm:px-6"}>
       <header className="mb-5 flex items-start gap-3">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#e7eddf]"><Layers3 className="h-5 w-5 text-[#285b40]"/></span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#56715f]">Farm profile · {farmLabel}</p>
-          <h1 className="mt-1 text-2xl font-semibold text-[#1d2d27]">Manage plots</h1>
-          <p className="mt-1 text-xs leading-5 text-[#66746b]">A farm can contain several plots. Each plot keeps its own crops and growing history.</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#56715f]">Inside {farmLabel}</p>
+          <h1 className="mt-1 text-xl font-semibold text-[#1d2d27]">Plots on this farm</h1>
+          <p className="mt-1 text-xs leading-5 text-[#66746b]">Each plot keeps its own crops and growing history.</p>
         </div>
-        <button onClick={onClose} aria-label="Close plots" className="rounded-full p-2 text-[#66746b]"><X className="h-5 w-5"/></button>
+        {!embedded && <button onClick={onClose} aria-label="Close plots" className="rounded-full p-2 text-[#66746b]"><X className="h-5 w-5"/></button> }
       </header>
 
-      <section className="mb-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
+      {!embedded && <section className="mb-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
         <div className="flex items-start gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white"><MapPin className="h-4 w-4 text-[#285b40]"/></span>
           <div className="min-w-0">
@@ -161,7 +162,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocati
             <p className="mt-1 text-[11px] leading-5 text-[#66746b]">Plots belong to this farm and inherit this location as a starting reference. You do not need to enter the farm location again.</p>
           </div>
         </div>
-      </section>
+      </section>}
 
       {notice && <p role="status" className="mb-3 rounded-xl bg-[#e7eddf] p-3 text-xs text-[#285b40]">{notice}</p>}
       {error && <p role="alert" className="mb-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{error}</p>}
