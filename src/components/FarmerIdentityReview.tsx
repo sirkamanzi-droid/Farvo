@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import { Loader2, Sprout, ShieldCheck } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
@@ -67,7 +68,7 @@ export default function FarmerIdentityReview({ onComplete }: Props) {
 
   useEffect(() => { void loadIdentity(); }, []);
 
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
     if (!confirmAccuracy) {
