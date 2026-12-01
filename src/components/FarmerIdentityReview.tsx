@@ -138,7 +138,7 @@ export default function FarmerIdentityReview({ onComplete }: Props) {
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#e4eadc]"><ShieldCheck className="h-6 w-6 text-[#285b40]"/></div>
           <div><p className="text-xs font-semibold uppercase tracking-wide text-[#56715f]">Omulimi · Farmer identity</p><h1 className="text-xl font-semibold text-[#1d2d27]">Let's confirm your details</h1></div>
         </div>
-        <p className="mt-4 text-sm leading-6 text-[#52645a]">We have improved how Omulimi organises each cooperative farmer's information. Review your details in three short steps. You can correct anything that has changed.</p>
+        <p className="mt-4 text-sm leading-6 text-[#52645a]">We have improved how Omulimi organises each cooperative farmer's information. Review your details in three short steps. You can correct anything that has changed, then check the farm information Omulimi already has saved.</p>
 
         <div className="mt-6" aria-label={'Step ' + (stage + 1) + ' of ' + STEPS.length}>
           <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#56715f]"><span>STEP {stage + 1} OF {STEPS.length}</span><span>{STEPS[stage].title}</span></div>
@@ -170,7 +170,7 @@ export default function FarmerIdentityReview({ onComplete }: Props) {
             </div>
             <div className="rounded-2xl border border-[#e6dcc8] bg-[#f5f1e7] p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-[#56715f]">What stays as it is</p>
-              <p className="mt-2 text-sm leading-6 text-[#52645a]">Your existing farms, plots, crop and livestock records, soil assessments, disease scans, care plans and Kato conversations remain in place. This step updates your farmer contact and preference details only.</p>
+              <p className="mt-2 text-sm leading-6 text-[#52645a]">Your existing plots, soil assessments, disease scans, care plans and Kato conversations remain in place. After confirming, Omulimi opens your saved farm details with the location, crops, land answers and livestock prefilled so you can review or correct them separately.</p>
             </div>
             <label className="flex items-start gap-3 rounded-xl border border-[#d8e2d0] bg-white p-3 text-sm leading-5 text-[#405148]"><input type="checkbox" required checked={confirmAccuracy} onChange={event => setConfirmAccuracy(event.target.checked)} className="mt-1 h-4 w-4 accent-[#285b40]"/><span>I have reviewed these details and confirm they are accurate. I agree that Omulimi may use my account and farm information to provide farm guidance.</span></label>
           </>}
@@ -180,7 +180,7 @@ export default function FarmerIdentityReview({ onComplete }: Props) {
             {stage > 0 && <button type="button" disabled={saving} onClick={() => {setError('');setStage(current => current - 1);}} className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#d9d1c1] bg-white px-4 py-3 text-sm font-semibold text-[#405148] disabled:opacity-60"><ArrowLeft className="h-4 w-4"/>Back</button>}
             {stage < 2
               ? <button type="button" onClick={continueStage} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#174432] px-4 py-3 text-sm font-semibold text-white">Continue<ArrowRight className="h-4 w-4"/></button>
-              : <button type="submit" disabled={saving || !confirmAccuracy} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#174432] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-60">{saving ? <><Loader2 className="h-4 w-4 animate-spin"/>Saving confirmation…</> : 'Confirm my farmer identity'}</button>}
+              : <button type="submit" disabled={saving || !confirmAccuracy} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#174432] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-60">{saving ? <><Loader2 className="h-4 w-4 animate-spin"/>Saving confirmation…</> : 'Confirm & review my farm'}</button>}
           </div>
         </form>
       </div>
