@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
 import AuthScreen from './components/AuthScreen';
+import FarmerIdentityReview from './components/FarmerIdentityReview';
 import AccountScreen from './components/AccountScreen';
 import React, { useState, useEffect, useRef } from 'react';
 import { DEFAULT_CROP, SUPPORTED_CROP_NAMES } from './data/supportedCrops';
@@ -133,6 +134,32 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   const [pinCheckComplete, setPinCheckComplete] = useState(false);
   const [requiresPinSetup, setRequiresPinSetup] = useState(false);
   const [pinCheckError, setPinCheckError] = useState(false);
+  const [identityStatus, setIdentityStatus] = useState<'loading' | 'review' | 'confirmed' | 'error'>('loading');
+  const [identityCheckError, setIdentityCheckError] = useState('');
+
+  const checkFarmerIdentity = async () => {
+    setIdentityStatus('loading');
+    setIdentityCheckError('');
+    const { data, error } = await supabase.rpc('get_my_farmer_identity');
+    if (error) {
+      console.error('Could not check farmer identity confirmation:', error);
+      setIdentityCheckError('We could not verify your farmer identity status. Your existing farm records have not been changed. Please try again.');
+      setIdentityStatus('error');
+      return;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) {
+      setIdentityCheckError('We could not find a farmer profile linked to this account. Please contact your cooperative for help.');
+      setIdentityStatus('error');
+      return;
+    }
+    setIdentityStatus(row.identity_confirmed_at ? 'confirmed' : 'review');
+  };
+
+  useEffect(() => {
+    void checkFarmerIdentity();
+  }, [userId]);
+
 
   useEffect(() => {
     let cancelled = false;
@@ -408,6 +435,16 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       setFarmSyncError('Your farm changes could not be fully saved. Please try again.');
     }
   };
+  if (identityStatus === 'loading') {
+    return <div className="min-h-screen flex items-center justify-center bg-[#f1ebdc] px-6"><div className="text-center"><Loader2 className="mx-auto h-7 w-7 animate-spin text-[#285b40]"/><p className="mt-3 text-sm text-[#52645a]">Checking your farmer identity…</p></div></div>;
+  }
+  if (identityStatus === 'error') {
+    return <div className="min-h-screen flex items-center justify-center bg-[#f1ebdc] px-5"><div className="w-full max-w-md rounded-3xl border border-[#e6dcc8] bg-[#faf7ef] p-6 text-center"><Sprout className="mx-auto h-8 w-8 text-[#285b40]"/><h1 className="mt-3 text-xl font-semibold text-[#1d2d27]">Farmer identity check</h1><p className="mt-2 text-sm text-[#66746b]">{identityCheckError}</p><button type="button" onClick={() => void checkFarmerIdentity()} className="mt-5 w-full rounded-xl bg-[#174432] px-4 py-3 text-sm font-semibold text-white">Try again</button></div></div>;
+  }
+  if (identityStatus === 'review') {
+    return <FarmerIdentityReview onComplete={() => setIdentityStatus('confirmed')}/>;
+  }
+
   if(!activeFarm) {
     if(farmSetupMode==='initial') return <FarmSetup title="Create your first farm" initialLabel="My farm" onSave={handleSaveFarmSetup}/>;
     return <div className="min-h-screen bg-parchment-100 flex items-center justify-center px-6 text-center text-sm text-soil-700">{farmSyncError || 'Loading your farm…'}</div>;
