@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
 import AuthScreen from './components/AuthScreen';
+import FarmerIdentityReview from './components/FarmerIdentityReview';
 import AccountScreen from './components/AccountScreen';
 import React, { useState, useEffect, useRef } from 'react';
 import { DEFAULT_CROP, SUPPORTED_CROP_NAMES } from './data/supportedCrops';
@@ -115,6 +116,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   const [farmSetupInitialLivestock, setFarmSetupInitialLivestock] = useState<FarmLivestockInput[]>([]);
   const [farmSetupInitialQuestionnaire, setFarmSetupInitialQuestionnaire] = useState<FarmQuestionnaireInput | undefined>(undefined);
   const [farmSetupInitialCropDetails, setFarmSetupInitialCropDetails] = useState<FarmCropDetailsInput[]>([]);
+  const [farmSetupInitialBoundarySummary, setFarmSetupInitialBoundarySummary] = useState<string | null>(null);
   const [showFarmPlotsManager, setShowFarmPlotsManager] = useState(false);
   const [activePlot, setActivePlot] = useState<ActiveFarmPlot | null>(null);
   const [activeFarmId, setActiveFarmId] = useState<string | null>(null);
@@ -133,6 +135,32 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   const [pinCheckComplete, setPinCheckComplete] = useState(false);
   const [requiresPinSetup, setRequiresPinSetup] = useState(false);
   const [pinCheckError, setPinCheckError] = useState(false);
+  const [identityStatus, setIdentityStatus] = useState<'loading' | 'review' | 'confirmed' | 'error'>('loading');
+  const [identityCheckError, setIdentityCheckError] = useState('');
+
+  const checkFarmerIdentity = async () => {
+    setIdentityStatus('loading');
+    setIdentityCheckError('');
+    const { data, error } = await supabase.rpc('get_my_farmer_identity');
+    if (error) {
+      console.error('Could not check farmer identity confirmation:', error);
+      setIdentityCheckError('We could not verify your farmer identity status. Your existing farm records have not been changed. Please try again.');
+      setIdentityStatus('error');
+      return;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) {
+      setIdentityCheckError('We could not find a farmer profile linked to this account. Please contact your cooperative for help.');
+      setIdentityStatus('error');
+      return;
+    }
+    setIdentityStatus(row.identity_confirmed_at ? 'confirmed' : 'review');
+  };
+
+  useEffect(() => {
+    void checkFarmerIdentity();
+  }, [userId]);
+
 
   useEffect(() => {
     let cancelled = false;
@@ -288,10 +316,11 @@ function AuthenticatedApp({ userId }: { userId: string }) {
     const farm:Farm={
       ...createFarm(result.district,crop,farms.length),
       label:result.label,
+      farmerRole:result.farmerRole,
       latitude,
       longitude,
       locationAccuracyM:result.accuracyM,
-      locationSource:'phone_gps',
+      locationSource:result.locationSource,
       locationCapturedAt:result.capturedAt,
       locationLabel:result.locationLabel,
       village:result.village,
@@ -318,7 +347,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       savedFarm=await updateFarm(userId,{
         ...target,label:result.label,district:result.district,crop,
         latitude,longitude,
-        locationAccuracyM:result.accuracyM,locationSource:'phone_gps',locationCapturedAt:result.capturedAt,
+        locationAccuracyM:result.accuracyM,locationSource:result.locationSource,locationCapturedAt:result.capturedAt,
         locationLabel:result.locationLabel,village:result.village,parish:result.parish,subcounty:result.subcounty,
       });
       const plotId=await getMainFarmPlotId(userId,savedFarm.id);
@@ -339,6 +368,13 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   const handleCaptureFarmLocation=async()=>{
     try {
       const plotId=await getMainFarmPlotId(userId,activeFarm.id);
+      const {data:mainPlot,error:mainPlotError}=await supabase.from('farm_plots')
+        .select('boundary_status,area_acres')
+        .eq('id',plotId).eq('farm_id',activeFarm.id).eq('user_id',userId).maybeSingle();
+      if(mainPlotError) throw mainPlotError;
+      setFarmSetupInitialBoundarySummary(mainPlot?.boundary_status==='mapped'
+        ? (mainPlot.area_acres===null ? 'Existing mapped boundary will be retained' : 'Existing mapped boundary · '+Number(mainPlot.area_acres).toFixed(2)+' acres')
+        : 'Not mapped yet');
       const { data, error } = await supabase.from('farm_crops')
         .select('crop_name')
         .eq('farm_id',activeFarm.id)
@@ -408,6 +444,19 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       setFarmSyncError('Your farm changes could not be fully saved. Please try again.');
     }
   };
+  if (identityStatus === 'loading') {
+    return <div className="min-h-screen flex items-center justify-center bg-[#f1ebdc] px-6"><div className="text-center"><Loader2 className="mx-auto h-7 w-7 animate-spin text-[#285b40]"/><p className="mt-3 text-sm text-[#52645a]">Checking your farmer identity…</p></div></div>;
+  }
+  if (identityStatus === 'error') {
+    return <div className="min-h-screen flex items-center justify-center bg-[#f1ebdc] px-5"><div className="w-full max-w-md rounded-3xl border border-[#e6dcc8] bg-[#faf7ef] p-6 text-center"><Sprout className="mx-auto h-8 w-8 text-[#285b40]"/><h1 className="mt-3 text-xl font-semibold text-[#1d2d27]">Farmer identity check</h1><p className="mt-2 text-sm text-[#66746b]">{identityCheckError}</p><button type="button" onClick={() => void checkFarmerIdentity()} className="mt-5 w-full rounded-xl bg-[#174432] px-4 py-3 text-sm font-semibold text-white">Try again</button></div></div>;
+  }
+  if (identityStatus === 'review') {
+    return <FarmerIdentityReview onComplete={async () => {
+      setIdentityStatus('confirmed');
+      if (activeFarm) await handleCaptureFarmLocation();
+    }}/>;
+  }
+
   if(!activeFarm) {
     if(farmSetupMode==='initial') return <FarmSetup title="Create your first farm" initialLabel="My farm" onSave={handleSaveFarmSetup}/>;
     return <div className="min-h-screen bg-parchment-100 flex items-center justify-center px-6 text-center text-sm text-soil-700">{farmSyncError || 'Loading your farm…'}</div>;
@@ -446,7 +495,18 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       {pinCheckError && !requiresPinSetup && <div role="status" className="fixed bottom-24 left-4 right-4 z-30 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">We could not check your farmer PIN. Your account is still available; open Account and try again later.</div>}
       {showFarmPlotsManager&&<FarmPlotsManager userId={userId} farmId={activeFarm.id} farmLatitude={activeFarm.latitude ?? activeFarm.district.latitude} farmLongitude={activeFarm.longitude ?? activeFarm.district.longitude} activePlotId={selectedActivePlot?.id ?? null} onSelectPlot={(plot,cropName)=>{setActivePlot({...plot,farmId:activeFarm.id,cropName:cropName||activeFarm.crop});setShowFarmPlotsManager(false);}} onClose={()=>setShowFarmPlotsManager(false)}/>}
       {farmSetupMode==='add'&&<FarmSetup title="Add another farm" initialLabel={`Farm ${farms.length + 1}`} onCancel={()=>setFarmSetupMode(null)} onSave={handleSaveFarmSetup}/>}
-      {farmSetupMode==='recapture'&&<FarmSetup title="Update this farm’s details" initialLabel={activeFarm.label} initialCrops={farmSetupInitialCrops} initialLivestock={farmSetupInitialLivestock} initialFarmQuestionnaire={farmSetupInitialQuestionnaire} initialCropDetails={farmSetupInitialCropDetails} onCancel={()=>{setFarmSetupMode(null);setFarmSetupTargetId(null);}} onSave={handleSaveFarmSetup}/>}
+      {farmSetupMode==='recapture'&&<FarmSetup title="Review your farm details" initialLabel={activeFarm.label} initialFarmerRole={activeFarm.farmerRole ?? 'unknown'} initialBoundarySummary={farmSetupInitialBoundarySummary} initialCrops={farmSetupInitialCrops} initialLivestock={farmSetupInitialLivestock} initialFarmQuestionnaire={farmSetupInitialQuestionnaire} initialCropDetails={farmSetupInitialCropDetails} initialLocation={{
+        latitude:activeFarm.latitude ?? activeFarm.district.latitude,
+        longitude:activeFarm.longitude ?? activeFarm.district.longitude,
+        accuracyM:activeFarm.locationAccuracyM ?? null,
+        capturedAt:activeFarm.locationCapturedAt ?? null,
+        locationSource:activeFarm.locationSource ?? 'legacy_district',
+        locationLabel:activeFarm.locationLabel ?? null,
+        village:activeFarm.village ?? null,
+        parish:activeFarm.parish ?? null,
+        subcounty:activeFarm.subcounty ?? null,
+        district:activeFarm.district,
+      }} onCancel={()=>{setFarmSetupMode(null);setFarmSetupTargetId(null);}} onSave={handleSaveFarmSetup}/>} 
       {comingSoon&&<div className="fixed inset-0 z-40 bg-soil-900/50 flex items-center justify-center p-4"><div className="w-full max-w-sm rounded-3xl bg-[#f8f4eb] border border-[#e6dcc8] p-6 text-center shadow-xl"><div className="h-14 w-14 rounded-2xl bg-leaf-100 flex items-center justify-center mx-auto"><Wrench className="h-7 w-7 text-leaf-700"/></div><p className="text-xs font-bold text-leaf-700 mt-4">COMING SOON</p><h2 className="text-xl font-bold text-soil-900 mt-1">{comingSoon.title}</h2><p className="text-sm text-soil-600 mt-2">{comingSoon.description}</p><button onClick={()=>setComingSoon(null)} className="mt-5 w-full rounded-xl bg-leaf-700 text-white py-3 text-sm font-bold">Got it</button></div></div>}
       {!showSoilCalculator&&!showKnowledgeCentre&&<BottomNav active={activeTab} onChange={setActiveTab}/>} 
       {showSoilCalculator&&<div className="fixed inset-0 z-40 overflow-y-auto bg-[#f1ebdc]"><div className="mx-auto min-h-full w-full max-w-3xl"><SoilCalculator userId={userId} farmId={activeFarm.id} plotId={selectedActivePlot?.id ?? null} initialCrop={selectedActivePlot?.cropName ?? activeFarm.crop} initialLatitude={selectedActivePlot?.centroid_latitude ?? activeFarm.latitude ?? 0} initialLongitude={selectedActivePlot?.centroid_longitude ?? activeFarm.longitude ?? 0} initialLocation={`${selectedActivePlot?.label ?? activeFarm.district.name} · ${activeFarm.district.name} District, Uganda`} onBack={()=>setShowSoilCalculator(false)}/></div></div>}

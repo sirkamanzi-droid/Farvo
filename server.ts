@@ -2,7 +2,18 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
-import { createClient } from '@supabase/supabase-js';
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import chatHandler from './api/chat';
+import commandHandler from './api/command';
+import diseaseHandler from './api/disease';
+import farmContextHandler from './api/farm-context';
+import geocodeHandler from './api/geocode';
+import plantHandler from './api/plant';
+import sentinelTileHandler from './api/sentinel-tile';
+import soilImageHandler from './api/soil-image';
+import soilHandler from './api/soil';
+import watchdogHandler from './api/watchdog/[action]';
+import weatherHandler from './api/weather';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -10,7 +21,45 @@ dotenv.config();
 const app = express();
 const PORT = 3000;
 
-app.use(express.json());
+app.use(express.json({ limit: '6mb' }));
+
+type ServerlessHandler = (req: VercelRequest, res: VercelResponse) => unknown;
+
+function mountServerlessHandler(route: string, handler: ServerlessHandler) {
+  app.all(route, async (req: Request, res: Response, next) => {
+    try {
+      await handler(req as unknown as VercelRequest, res as unknown as VercelResponse);
+    } catch (error) {
+      next(error);
+    }
+  });
+}
+
+// Run the same API handlers locally and on Vercel so local testing exercises
+// the production request validation, authentication, and response behaviour.
+mountServerlessHandler('/api/chat', chatHandler);
+mountServerlessHandler('/api/command', commandHandler);
+mountServerlessHandler('/api/disease', diseaseHandler);
+mountServerlessHandler('/api/farm-context', farmContextHandler);
+mountServerlessHandler('/api/geocode', geocodeHandler);
+mountServerlessHandler('/api/plant', plantHandler);
+mountServerlessHandler('/api/sentinel-tile', sentinelTileHandler);
+mountServerlessHandler('/api/soil-image', soilImageHandler);
+mountServerlessHandler('/api/soil', soilHandler);
+mountServerlessHandler('/api/weather', weatherHandler);
+
+app.all('/api/watchdog/:action', async (req: Request, res: Response, next) => {
+  try {
+    const apiRequest = Object.create(req) as Request & { query: Record<string, unknown> };
+    Object.defineProperty(apiRequest, 'query', {
+      value: { ...req.query, action: req.params.action },
+      enumerable: true,
+    });
+    await watchdogHandler(apiRequest as unknown as VercelRequest, res as unknown as VercelResponse);
+  } catch (error) {
+    next(error);
+  }
+});
 
 // Initialize Gemini SDK with User-Agent header for telemetry
 const ai = new GoogleGenAI({
@@ -20,68 +69,6 @@ const ai = new GoogleGenAI({
       'User-Agent': 'aistudio-build',
     },
   },
-});
-
-// Proxy Open-Meteo weather endpoint to handle CORS and provide localized agronomy metrics
-app.get('/api/weather', async (req: Request, res: Response) => {
-  try {
-    const { latitude, longitude } = req.query;
-    if (!latitude || !longitude) {
-       res.status(400).json({ error: 'Latitude and Longitude are required parameters.' });
-       return;
-    }
-
-    const lat = parseFloat(latitude as string);
-    const lon = parseFloat(longitude as string);
-
-    // Call free Open-Meteo API with standard and agricultural agronomy parameters
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,weather_code,wind_speed_10m,wind_direction_10m,soil_temperature_6cm,soil_moisture_3_9cm,evapotranspiration&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,et0_fao_evapotranspiration&timezone=Africa/Kampala`;
-
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Open-Meteo API responded with status ${response.status}`);
-    }
-
-    const data = await response.json();
-
-    // Transform and map to a clean, reliable WeatherData structure for the frontend
-    const current = data.current;
-    const daily = data.daily;
-
-    const weatherData = {
-      elevation: data.elevation,
-      timezone: data.timezone,
-      current: {
-        temperature: current.temperature_2m,
-        apparentTemperature: current.apparent_temperature,
-        rainfall: current.precipitation || current.rain || 0,
-        relativeHumidity: current.relative_humidity_2m,
-        windSpeed: current.wind_speed_10m,
-        windDirection: current.wind_direction_10m,
-        weatherCode: current.weather_code,
-        soilTemperature: current.soil_temperature_6cm ?? 25, // default safe temp if not available
-        soilMoisture: current.soil_moisture_3_9cm ?? 0.25, // default safe moisture if not available
-        evapotranspiration: current.evapotranspiration ?? 0,
-        time: current.time,
-      },
-      daily: daily.time.map((dateString: string, index: number) => ({
-        date: dateString,
-        maxTemp: daily.temperature_2m_max[index],
-        minTemp: daily.temperature_2m_min[index],
-        precipitation: daily.precipitation_sum[index] || 0,
-        precipitationProbability: daily.precipitation_probability_max[index] || 0,
-        windSpeedMax: daily.wind_speed_10m_max[index] || 0,
-        weatherCode: daily.weather_code[index],
-        soilTempAvg: (daily.temperature_2m_max[index] + daily.temperature_2m_min[index]) / 2 - 2, // approximation for average soil temp at root
-        evapotranspiration: daily.et0_fao_evapotranspiration[index] || 0,
-      })),
-    };
-
-    res.json(weatherData);
-  } catch (error: any) {
-    console.error('Error in /api/weather proxy:', error);
-    res.status(500).json({ error: error.message || 'Failed to fetch weather data' });
-  }
 });
 
 // AI Predictor endpoint for Gemini-powered agricultural recommendations
@@ -206,57 +193,6 @@ Based on these exact conditions, return a JSON response summarizing the agricult
   } catch (error: any) {
     console.error('Error in /api/predict:', error);
     res.status(500).json({ error: error.message || 'AI Prediction failed' });
-  }
-});
-
-// Interactive AI Agronomist Chatbot endpoint
-app.post('/api/chat', async (req: Request, res: Response) => {
-  try {
-    const authorization = req.headers.authorization || '';
-    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
-    const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-    const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
-    if (!token || !supabaseUrl || !supabaseKey) {
-      res.status(401).json({ error: 'Please sign in to use Kato.' });
-      return;
-    }
-    const authClient = createClient(supabaseUrl, supabaseKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: authData, error: authError } = await authClient.auth.getUser(token);
-    if (authError || !authData.user) {
-      res.status(401).json({ error: 'Your session is invalid. Please sign in again.' });
-      return;
-    }
-    const { messages, districtName, cropName } = req.body;
-    if (!messages || !Array.isArray(messages)) {
-       res.status(400).json({ error: 'Messages array is required.' });
-       return;
-    }
-
-    const systemInstruction = `You are "Kato", a friendly and highly knowledgeable Ugandan AI Agronomist and farming counselor.
-    You help smallholder farmers in Uganda maximize yields and protect crops based on local weather conditions.
-    The farmer is currently asking about ${cropName || 'general farming'} in ${districtName || 'their local'} district.
-    Keep your answers highly practical, action-oriented, and customized to Uganda\'s climate (two wet seasons, dry spells, soil types, local terminology like "Matooke", "Simsim", "G-nuts").
-    Structure your response with bullet points if explaining steps, and maintain a friendly, supportive tone.`;
-
-    // Map conversation history to the format required by the GoogleGenAI SDK
-    const contents = messages.map((m: any) => ({
-      role: m.role === 'user' ? 'user' : 'model',
-      parts: [{ text: m.content }]
-    }));
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: contents,
-      config: {
-        systemInstruction,
-        temperature: 0.7,
-      }
-    });
-
-    res.json({ content: response.text });
-  } catch (error: any) {
-    console.error('Error in /api/chat:', error);
-    res.status(500).json({ error: error.message || 'Chat generation failed' });
   }
 });
 

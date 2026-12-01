@@ -9,6 +9,7 @@ export type FarmContext = {
   livestock: Record<string, any>[];
   soilAssessments: Record<string, any>[];
   cropCarePlans: Record<string, any>[];
+  intelligenceItems: Record<string, any>[];
 };
 
 export async function loadFarmContext(
@@ -20,7 +21,7 @@ export async function loadFarmContext(
 ): Promise<FarmContext | null> {
   const { data: farm, error: farmError } = await supabase
     .from('farms')
-    .select('id,user_id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,farm_size_value,farm_size_unit,years_farmed_land,previous_season_crops,season_before_previous_crops,water_pools_after_rain,water_access,biggest_challenge,selling_habit,last_season_harvest_kg,last_season_income_ugx,previous_farming_service,previous_farming_service_feedback')
+    .select('id,user_id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,farmer_role,farm_size_value,farm_size_unit,years_farmed_land,previous_season_crops,season_before_previous_crops,water_pools_after_rain,water_access,biggest_challenge,selling_habit,last_season_harvest_kg,last_season_income_ugx,previous_farming_service,previous_farming_service_feedback')
     .eq('id', farmId)
     .eq('user_id', userId)
     .maybeSingle();
@@ -28,7 +29,7 @@ export async function loadFarmContext(
   if (farmError) throw new Error(`Could not load farm: ${farmError.message}`);
   if (!farm) return null;
 
-  const [profileResult, plotsResult, cropsResult, livestockResult, soilResult, carePlansResult, eventsResult] = await Promise.all([
+  const [profileResult, plotsResult, cropsResult, livestockResult, soilResult, carePlansResult, eventsResult, intelligenceResult] = await Promise.all([
     supabase.from('profiles').select('full_name,preferred_language,decision_style').eq('id', userId).maybeSingle(),
     supabase.from('farm_plots')
       .select('id,label,boundary_status,mapping_method,centroid_latitude,centroid_longitude,centroid_source,centroid_accuracy_m,area_acres,area_hectares,created_at')
@@ -53,6 +54,12 @@ export async function loadFarmContext(
       .select('id,event_type,source,occurred_at,plot_id,payload,related_event_id')
       .eq('user_id', userId).eq('farm_id', farmId)
       .order('occurred_at', { ascending: false }).limit(40),
+    supabase.from('agri_intelligence_items')
+      .select('id,source_name,title,summary,canonical_url,category,geography_scope,country_code,region,district,affected_crops,affected_livestock,published_at,expires_at,confidence,evidence_type,metadata')
+      .eq('is_published', true).eq('verification_status', 'verified')
+      .gt('expires_at', new Date().toISOString())
+      .or('country_code.eq.UG,country_code.is.null')
+      .order('published_at', { ascending: false, nullsFirst: false }).limit(60),
   ]);
 
   const failed = [
@@ -67,6 +74,41 @@ export async function loadFarmContext(
 
   if (failed.length) throw new Error(`Could not load complete farm context (${failed.join('; ')}).`);
 
+  const normalise = (value: unknown) => typeof value === 'string'
+    ? value.trim().toLocaleLowerCase().replace(/[^a-z0-9]+/g, ' ')
+    : '';
+  const cropKey = (value: unknown) => normalise(value)
+    .replace(/banana matooke/g, 'banana')
+    .replace(/irish potato/g, 'potato');
+  const livestockKey = (value: unknown) => {
+    const key = normalise(value);
+    if (key === 'chicken' || key === 'chickens') return 'poultry';
+    if (key === 'cow' || key === 'cows' || key === 'beef cattle' || key === 'dairy cattle') return 'cattle';
+    return key;
+  };
+  const farmCropNames = (cropsResult.data?.length ? cropsResult.data.map(row => cropKey(row.crop_name)) : [cropKey(farm.crop)]);
+  const farmLivestockNames = (livestockResult.data || []).map(row => livestockKey(row.species));
+  const localNames = [farm.village, farm.parish, farm.subcounty].map(normalise).filter(Boolean);
+  if (intelligenceResult.error) console.warn('Could not load optional farm-matched agricultural intelligence:', intelligenceResult.error.message);
+  const intelligenceItems = (intelligenceResult.data || []).filter(item => {
+    const scope = item.geography_scope;
+    if (scope === 'region' && normalise(farm.region) !== normalise(item.region)) return false;
+    if (scope === 'district' && normalise(farm.district_name) !== normalise(item.district)) return false;
+    if (scope === 'local') {
+      if (item.district && normalise(farm.district_name) !== normalise(item.district)) return false;
+      const area = normalise(item.metadata?.local_area);
+      if (!area || !localNames.includes(area)) return false;
+    }
+    const taggedCrops = Array.isArray(item.affected_crops) ? item.affected_crops.map(cropKey) : [];
+    const taggedLivestock = Array.isArray(item.affected_livestock) ? item.affected_livestock.map(livestockKey) : [];
+    if (taggedCrops.length || taggedLivestock.length) {
+      const cropMatch = taggedCrops.some(tag => farmCropNames.some(name => name === tag || name.includes(tag) || tag.includes(name)));
+      const livestockMatch = taggedLivestock.some(tag => farmLivestockNames.some(name => name === tag || name.includes(tag) || tag.includes(name)));
+      if (!cropMatch && !livestockMatch) return false;
+    }
+    return true;
+  }).slice(0, 12);
+
   return {
     farm,
     profile: profileResult.data || null,
@@ -76,5 +118,6 @@ export async function loadFarmContext(
     livestock: livestockResult.data || [],
     soilAssessments: soilResult.data || [],
     cropCarePlans: carePlansResult.data || [],
+    intelligenceItems,
   };
 }

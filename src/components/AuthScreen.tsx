@@ -6,6 +6,7 @@ import { Sprout, Loader2, Eye, EyeOff } from 'lucide-react';
 
 export default function AuthScreen() {
   const [mode, setMode] = useState<'login' | 'register'>('register');
+  const [stage, setStage] = useState(0);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -130,8 +131,12 @@ export default function AuthScreen() {
             : 'Sign in to open your farm.'}
         </p>
 
+        {mode === 'register' && <div className="mb-5">
+          <div className="mb-2 flex items-center justify-between text-xs font-semibold text-leaf-700"><span>STEP {stage + 1} OF 4</span><span>{['Farmer identity','Contact & language','Communication consent','Account security'][stage]}</span></div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-leaf-100"><div className="h-full rounded-full bg-leaf-600 transition-all" style={{ width: `${((stage + 1) / 4) * 100}%` }}/></div>
+        </div>}
         <form onSubmit={handleSubmit} className="space-y-4">
-          {mode === 'register' && (
+          {mode === 'register' && stage === 0 && (
             <>
               <div>
                 <label htmlFor="fullName" className="block text-sm font-medium text-soil-800 mb-1">
@@ -165,9 +170,8 @@ export default function AuthScreen() {
             </>
           )}
 
-          {mode === 'register' && (
+          {mode === 'register' && stage === 1 && (
             <>
-
               <div>
                 <label htmlFor="phoneNumber" className="block text-sm font-medium text-soil-800 mb-1">
                   Phone number (optional)
@@ -225,6 +229,10 @@ export default function AuthScreen() {
                 </select>
               </div>
 
+            </>
+          )}
+          {mode === 'register' && stage === 2 && (
+            <>
               <div>
                 <label htmlFor="preferredChannel" className="block text-sm font-medium text-soil-800 mb-1">
                   How should Omulimi contact you?
@@ -287,6 +295,7 @@ export default function AuthScreen() {
             </>
           )}
 
+          {(mode === 'login' || stage === 3) && <>
           <div>
             <label htmlFor="email" className="block text-sm font-medium text-soil-800 mb-1">
               Email
@@ -329,6 +338,7 @@ export default function AuthScreen() {
               </button>
             </div>
           </div>
+          </>}
 
           {error && (
             <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">
@@ -342,18 +352,38 @@ export default function AuthScreen() {
             </p>
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full flex items-center justify-center gap-2 rounded-xl bg-leaf-600 hover:bg-leaf-700 disabled:opacity-60 text-white font-bold py-3 transition"
-          >
-            {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-            {loading
-              ? 'Please wait…'
-              : mode === 'register'
-                ? 'Create account'
-                : 'Sign in'}
-          </button>
+          {mode === 'register' && stage < 3 ? (
+            <div className="flex gap-3">
+              {stage > 0 && <button type="button" onClick={() => { setError(''); setStage(current => current - 1); }} className="flex-1 rounded-xl border border-leaf-200 bg-white py-3 font-semibold text-leaf-700">Back</button>}
+              <button type="button" onClick={() => {
+                setError('');
+                if (stage === 0 && (!fullName.trim() || !cooperativeCode.trim())) {
+                  setError('Enter your name and cooperative code to continue.');
+                  return;
+                }
+                if (stage === 2) {
+                  if (!privacyConsent) { setError('Please agree to the account and farm information notice.'); return; }
+                  if (preferredChannel === 'whatsapp' && (!phoneNumber.trim() || !/^[+][1-9][0-9]{7,14}$/.test(phoneNumber.trim()) || !proactiveContactConsent)) {
+                    setError('WhatsApp updates need a valid international phone number and your permission.');
+                    return;
+                  }
+                }
+                setStage(current => Math.min(3, current + 1));
+              }} className="flex-1 rounded-xl bg-leaf-600 py-3 font-bold text-white">Continue</button>
+            </div>
+          ) : (
+            <div className="flex gap-3">
+              {mode === 'register' && <button type="button" onClick={() => { setError(''); setStage(2); }} className="rounded-xl border border-leaf-200 bg-white px-4 py-3 font-semibold text-leaf-700">Back</button>}
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full flex items-center justify-center gap-2 rounded-xl bg-leaf-600 hover:bg-leaf-700 disabled:opacity-60 text-white font-bold py-3 transition"
+              >
+                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                {loading ? 'Please wait…' : mode === 'register' ? 'Create account' : 'Sign in'}
+              </button>
+            </div>
+          )}
         </form>
 
         <p className="text-center text-sm text-soil-600 mt-6">
@@ -362,6 +392,7 @@ export default function AuthScreen() {
             type="button"
             onClick={() => {
               setMode(mode === 'register' ? 'login' : 'register');
+              setStage(0);
               setError('');
               setMessage('');
             }}

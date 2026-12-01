@@ -11,10 +11,12 @@ import { buildGpsBoundary, distanceMetres, type BoundaryPoint } from '../utils/f
 export type FarmSetupResult = {
   latitude: number;
   longitude: number;
-  accuracyM: number;
-  capturedAt: string;
+  accuracyM: number | null;
+  capturedAt: string | null;
+  locationSource: 'phone_gps' | 'manual_pin' | 'legacy_district';
   district: District;
   label: string;
+  farmerRole: NonNullable<import('../types').Farm['farmerRole']>;
   crops: string[];
   livestock: FarmLivestockInput[];
   farmQuestionnaire: FarmQuestionnaireInput;
@@ -31,16 +33,38 @@ type Props = {
   onCancel?: () => void;
   initialCrops?: string[];
   initialLabel?: string;
+  initialFarmerRole?: NonNullable<import('../types').Farm['farmerRole']>;
+  initialBoundarySummary?: string | null;
   initialLivestock?: FarmLivestockInput[];
   initialFarmQuestionnaire?: FarmQuestionnaireInput;
   initialCropDetails?: FarmCropDetailsInput[];
+  initialLocation?: {
+    latitude: number;
+    longitude: number;
+    accuracyM: number | null;
+    capturedAt: string | null;
+    locationSource: 'phone_gps' | 'manual_pin' | 'legacy_district';
+    locationLabel: string | null;
+    village: string | null;
+    parish: string | null;
+    subcounty: string | null;
+    district: District;
+  };
   onSave: (result: FarmSetupResult) => Promise<void>;
 };
 
 const LIVESTOCK_OPTIONS = ['Cattle', 'Goats', 'Sheep', 'Pigs', 'Chicken', 'Ducks', 'Turkeys', 'Rabbits', 'Fish'];
 
-export default function FarmSetup({ title = 'Set up your farm', onCancel, initialCrops = [], initialLabel = 'My farm', initialLivestock = [], initialFarmQuestionnaire, initialCropDetails = [], onSave }: Props) {
-  const [position, setPosition] = useState<{ latitude: number; longitude: number; accuracyM: number; capturedAt: string } | null>(null);
+export default function FarmSetup({ title = 'Set up your farm', onCancel, initialCrops = [], initialLabel = 'My farm', initialFarmerRole = 'unknown', initialLivestock = [], initialFarmQuestionnaire, initialCropDetails = [], initialLocation, initialBoundarySummary, onSave }: Props) {
+  const [stage, setStage] = useState(0);
+  const [position, setPosition] = useState<{ latitude: number; longitude: number; accuracyM: number | null; capturedAt: string | null } | null>(() => initialLocation ? ({
+    latitude: initialLocation.latitude,
+    longitude: initialLocation.longitude,
+    accuracyM: initialLocation.accuracyM,
+    capturedAt: initialLocation.capturedAt,
+  }) : null);
+  const [locationSource, setLocationSource] = useState<'phone_gps' | 'manual_pin' | 'legacy_district' | null>(initialLocation?.locationSource ?? null);
+  const [approximateDistrictId, setApproximateDistrictId] = useState('');
   const [boundaryPoints, setBoundaryPoints] = useState<BoundaryPoint[]>([]);
   const [boundary, setBoundary] = useState<FarmPlotBoundary | null>(null);
   const [recordingBoundary, setRecordingBoundary] = useState(false);
@@ -49,8 +73,16 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
   const [locationStatus, setLocationStatus] = useState<LocationStatus>('idle');
   const [locationError, setLocationError] = useState('');
   const [geocoding, setGeocoding] = useState(false);
-  const [area, setArea] = useState<{ displayName: string | null; village: string | null; parish: string | null; subcounty: string | null; district: string | null; region: string | null } | null>(null);
+  const [area, setArea] = useState<{ displayName: string | null; village: string | null; parish: string | null; subcounty: string | null; district: string | null; region: string | null } | null>(() => initialLocation ? ({
+    displayName: initialLocation.locationLabel,
+    village: initialLocation.village,
+    parish: initialLocation.parish,
+    subcounty: initialLocation.subcounty,
+    district: initialLocation.district.name,
+    region: initialLocation.district.region,
+  }) : null);
   const [farmName, setFarmName] = useState(initialLabel);
+  const [farmerRole, setFarmerRole] = useState<NonNullable<import('../types').Farm['farmerRole']>>(initialFarmerRole);
   const [crops, setCrops] = useState<string[]>(initialCrops);
   const [yearsFarmedLand, setYearsFarmedLand] = useState(initialFarmQuestionnaire?.yearsFarmedLand || 'unknown');
   const [previousSeasonCrops, setPreviousSeasonCrops] = useState<string[]>(initialFarmQuestionnaire?.previousSeasonCrops || []);
@@ -85,8 +117,8 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
       setBoundaryError('This device cannot record a GPS boundary.');
       return;
     }
-    if (!position) {
-      setBoundaryError('Capture the farm GPS location first, then start walking its boundary.');
+    if (!position || locationSource !== 'phone_gps' || position.accuracyM === null || !position.capturedAt) {
+      setBoundaryError('Capture a precise farm GPS location before walking its boundary. A district estimate is not accurate enough.');
       return;
     }
     setBoundary(null);
@@ -148,6 +180,35 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
     setBoundaryError('');
   };
 
+  const useDistrictEstimate = () => {
+    const district = DISTRICTS.find(item => item.id === approximateDistrictId);
+    if (!district) {
+      setLocationError('Select the district where this farm is located.');
+      return;
+    }
+    stopBoundaryWatch();
+    setBoundary(null);
+    setBoundaryPoints([]);
+    setBoundaryError('');
+    setPosition({
+      latitude: district.latitude,
+      longitude: district.longitude,
+      accuracyM: null,
+      capturedAt: null,
+    });
+    setLocationSource('legacy_district');
+    setArea({
+      displayName: `${district.name} District centre (approximate)`,
+      village: null,
+      parish: null,
+      subcounty: null,
+      district: district.name,
+      region: district.region,
+    });
+    setLocationError('');
+    setLocationStatus('success');
+  };
+
   const captureLocation = () => {
     if (!navigator.geolocation) {
       setLocationStatus('unsupported');
@@ -165,6 +226,7 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
           capturedAt: new Date().toISOString(),
         };
         setPosition(captured);
+        setLocationSource('phone_gps');
         setArea(null);
         setLocationStatus('success');
         setGeocoding(true);
@@ -247,8 +309,10 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
       const district = mappedDistrict ?? findNearestDistrict(position.latitude, position.longitude, DISTRICTS);
       await onSave({
         ...position,
+        locationSource: locationSource ?? 'legacy_district',
         district,
         label: farmName.trim().slice(0, 60),
+        farmerRole,
         crops,
         locationLabel: area?.displayName ?? null,
         village: area?.village ?? null,
@@ -294,10 +358,27 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
           {onCancel && <button onClick={onCancel} aria-label="Close" className="rounded-full p-2 text-[#66746b]"><X className="h-5 w-5"/></button>}
         </div>
 
+        <div className="mb-5">
+          <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#56715f]"><span>STEP {stage + 1} OF 4</span><span>{['Farm identity','Location & mapping','Crops & land','Livestock & review'][stage]}</span></div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-[#e2dac9]"><div className="h-full rounded-full bg-[#285b40] transition-all" style={{ width: `${((stage + 1) / 4) * 100}%` }}/></div>
+        </div>
+        {stage === 0 && <>
         <section className="mb-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
           <label htmlFor="farm-name" className="block text-sm font-semibold text-[#1d2d27]">Farm name</label>
           <p className="mt-1 text-xs text-[#66746b]">Give this farm a name you will recognise.</p>
           <input id="farm-name" type="text" maxLength={60} value={farmName} onChange={event => setFarmName(event.target.value)} placeholder="e.g. Home Farm" className="mt-3 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm text-[#1d2d27] outline-none focus:border-[#285b40]" />
+          <label htmlFor="farm-role" className="mt-4 block text-sm font-semibold text-[#1d2d27]">What is your role on this farm?</label>
+          <p className="mt-1 text-xs leading-5 text-[#66746b]">This helps Kato tailor guidance to the decisions and work you can do on this farm.</p>
+          <select id="farm-role" value={farmerRole} onChange={event => setFarmerRole(event.target.value as NonNullable<import('../types').Farm['farmerRole']>)} className="mt-2 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm text-[#1d2d27]">
+            <option value="unknown">Not sure / skip</option>
+            <option value="owner">I own this farm</option>
+            <option value="manager">I manage this farm</option>
+            <option value="tenant">I rent or lease this farm</option>
+            <option value="worker">I work on this farm</option>
+            <option value="family_member">I help manage a family farm</option>
+            <option value="shared">We manage this farm together</option>
+            <option value="other">Another arrangement</option>
+          </select>
         </section>
 
         <section className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
@@ -312,10 +393,12 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
             {locationStatus === 'detecting' ? <><Loader2 className="h-4 w-4 animate-spin"/>Getting GPS location…</> : geocoding ? <><Loader2 className="h-4 w-4 animate-spin"/>Looking up area…</> : <><LocateFixed className="h-4 w-4"/> {position ? 'Capture location again' : 'Capture farm GPS location'}</>}
           </button>
           {position && <div className="mt-3 rounded-xl bg-[#e7eddf] p-3 text-xs text-[#285b40]">
-            <p className="font-semibold">GPS location captured</p>
-            <p className="mt-1">Accuracy reported: ±{Math.round(position.accuracyM)} metres</p>
+            <p className="font-semibold">{locationSource === 'phone_gps' ? 'GPS location captured' : locationSource === 'manual_pin' ? 'Saved manual map pin' : 'Approximate district location selected'}</p>
+            {position.accuracyM !== null && <p className="mt-1">Accuracy reported: ±{Math.round(position.accuracyM)} metres</p>}
             <p className="mt-1 break-all">Coordinates: {position.latitude.toFixed(6)}, {position.longitude.toFixed(6)}</p>
-            {position.accuracyM > 100 && <p className="mt-1">This reading is not very precise. Try again in a more open area if possible.</p>}
+            {position.accuracyM !== null && position.accuracyM > 100 && <p className="mt-1">This reading is not very precise. Try again in a more open area if possible.</p>}
+            {locationSource === 'legacy_district' && <p className="mt-1">This point represents the district centre, not your farm boundary or exact location.</p>}
+            {locationSource === 'manual_pin' && <p className="mt-1">This point was placed manually on a map. It is not a GPS accuracy reading.</p>}
           </div>}
           {geocoding && <p className="mt-2 text-xs text-[#66746b]">Looking up nearby area names…</p>}
           {area && <div className="mt-3 rounded-xl border border-[#d8e2d0] bg-white p-3 text-xs text-[#405148]">
@@ -323,9 +406,20 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
             <p className="mt-1">{[area.village, area.parish, area.subcounty, area.district, area.region].filter(Boolean).join(' · ') || area.displayName || 'No administrative labels found'}</p>
             <p className="mt-1 text-[11px] text-[#7b867d]">Area names come from OpenStreetMap and may be incomplete. GPS coordinates remain the location reference. © OpenStreetMap contributors.</p>
           </div>}
+          <div className="mt-4 border-t border-[#e6dcc8] pt-4">
+            <p className="text-xs font-semibold text-[#405148]">GPS unavailable?</p>
+            <p className="mt-1 text-xs leading-5 text-[#66746b]">Choose the farm's district to save an approximate district-centre location. This is not the farm's exact position; precise soil tools and boundary mapping remain unavailable until GPS is captured.</p>
+            <select value={approximateDistrictId} onChange={event => setApproximateDistrictId(event.target.value)} className="mt-2 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm">
+              <option value="">Select district</option>
+              {DISTRICTS.map(district => <option key={district.id} value={district.id}>{district.name} · {district.region}</option>)}
+            </select>
+            <button type="button" onClick={useDistrictEstimate} disabled={!approximateDistrictId} className="mt-2 w-full rounded-xl border border-[#285b40] bg-white px-4 py-3 text-sm font-semibold text-[#174432] disabled:opacity-50">Use district-level estimate</button>
+          </div>
           {locationError && <p role="alert" className="mt-3 text-xs text-rose-700">{locationError}</p>}
         </section>
 
+        </>}
+        {stage === 1 && <>
         <section className="mt-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e7eddf]"><MapPin className="h-5 w-5 text-[#285b40]"/></span>
@@ -334,7 +428,7 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
               <p className="mt-1 text-xs leading-5 text-[#66746b]">Walk around the edge of this plot while GPS records its shape. You can add or map more plots later. If you skip this, Omulimi keeps the farm point and marks the boundary as not yet mapped.</p>
             </div>
           </div>
-          {!recordingBoundary && !boundary && <button type="button" onClick={startBoundaryWalk} disabled={!position} className="mt-3 w-full rounded-xl border border-[#285b40] bg-white px-4 py-3 text-sm font-semibold text-[#174432] disabled:opacity-50">Start GPS boundary walk</button>}
+          {!recordingBoundary && !boundary && <button type="button" onClick={startBoundaryWalk} disabled={!position || locationSource !== 'phone_gps'} className="mt-3 w-full rounded-xl border border-[#285b40] bg-white px-4 py-3 text-sm font-semibold text-[#174432] disabled:opacity-50">Start GPS boundary walk</button>}
           {recordingBoundary && <div className="mt-3 rounded-xl bg-[#e7eddf] p-3">
             <p className="text-sm font-semibold text-[#174432]">Recording boundary · {boundaryPoints.length} points</p>
             <p className="mt-1 text-xs leading-5 text-[#52645a]">Keep Omulimi open and walk along the plot edge. GPS points are collected on this device; a data connection is not required for recording.</p>
@@ -347,9 +441,11 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
             <button type="button" onClick={removeBoundary} className="mt-2 text-xs font-semibold text-[#8b4b35]">Remove boundary and use farm point</button>
           </div>}
           {boundaryError && <p role="alert" className="mt-2 text-xs text-rose-700">{boundaryError}</p>}
-          {!position && <p className="mt-2 text-xs text-[#879188]">Capture the farm GPS location above to enable boundary walking.</p>}
+          {(!position || locationSource !== 'phone_gps') && <p className="mt-2 text-xs text-[#879188]">Boundary walking needs a precise GPS location. A district estimate cannot be used for mapping.</p>}
         </section>
 
+        </>}
+        {stage === 2 && <>
         <section className="mt-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
           <h2 className="font-semibold text-[#1d2d27]">About this land</h2>
           <p className="mt-1 text-xs text-[#66746b]">Answer what you know. Every question can be skipped.</p>
@@ -397,6 +493,8 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
           </div>)}
         </section>}
 
+        </>}
+        {stage === 3 && <>
         <section className="mt-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
           <h2 className="font-semibold text-[#1d2d27]">Do you keep livestock here?</h2>
           <p className="mt-1 text-xs text-[#66746b]">Choose any that apply. Animal counts are optional.</p>
@@ -417,10 +515,33 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
           </div>)}
         </section>
 
+        <section className="mt-4 rounded-2xl border border-[#d8e2d0] bg-white p-4">
+          <h2 className="font-semibold text-[#174432]">Review this farm</h2>
+          <p className="mt-1 text-xs text-[#66746b]">Check the details before saving. You can go back to make changes.</p>
+          <dl className="mt-3 space-y-3 text-sm">
+            <div><dt className="text-xs font-medium text-[#7b867d]">Farm name</dt><dd className="mt-0.5 font-semibold text-[#1d2d27]">{farmName.trim() || 'Not entered'}</dd></div>
+            <div><dt className="text-xs font-medium text-[#7b867d]">Your role</dt><dd className="mt-0.5 text-[#405148]">{{owner:'Owner',manager:'Farm manager',tenant:'Tenant / renter',worker:'Farm worker',family_member:'Family farm member',shared:'Shared management',other:'Other arrangement',unknown:'Not recorded'}[farmerRole]}</dd></div>
+            <div><dt className="text-xs font-medium text-[#7b867d]">Location</dt><dd className="mt-0.5 text-[#405148]">{locationSource === 'legacy_district' ? `${area?.district ?? 'Selected district'} · approximate district centre` : area ? [area.village, area.parish, area.subcounty, area.district].filter(Boolean).join(' · ') : position ? 'GPS captured; area name unavailable' : 'Not captured yet'}</dd></div>
+            <div><dt className="text-xs font-medium text-[#7b867d]">Crops</dt><dd className="mt-0.5 text-[#405148]">{crops.length ? crops.join(', ') : 'None selected'}</dd></div>
+            <div><dt className="text-xs font-medium text-[#7b867d]">Livestock</dt><dd className="mt-0.5 text-[#405148]">{livestock.length ? livestock.map(item => item.species).join(', ') : 'None selected'}</dd></div>
+            <div><dt className="text-xs font-medium text-[#7b867d]">Boundary</dt><dd className="mt-0.5 text-[#405148]">{boundary ? `${boundary.areaAcres.toFixed(2)} acres mapped` : initialBoundarySummary || 'Not mapped yet'}</dd></div>
+          </dl>
+        </section>
+
+        </>}
         {saveError && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{saveError}</p>}
-        <button onClick={submit} disabled={saving || !position || crops.length === 0} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#174432] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-50">
-          {saving ? <><Loader2 className="h-4 w-4 animate-spin"/>Saving farm…</> : <><Sprout className="h-4 w-4"/>Save farm profile</>}
-        </button>
+        <div className="mt-5 flex gap-3">
+          {stage > 0 && <button type="button" onClick={() => setStage(current => Math.max(0, current - 1))} className="flex-1 rounded-xl border border-[#b9c8b8] bg-white px-4 py-3.5 text-sm font-semibold text-[#285b40]">Back</button>}
+          {stage < 3 ? <button type="button" onClick={() => {
+            if (stage === 0 && !farmName.trim()) { setSaveError('Enter a name for this farm before continuing.'); return; }
+            if (stage === 2 && crops.length === 0) { setSaveError('Select at least one crop grown on this farm.'); return; }
+            setSaveError('');
+            setStage(current => Math.min(3, current + 1));
+          }} className="flex-1 rounded-xl bg-[#174432] px-4 py-3.5 text-sm font-semibold text-white">Continue</button>
+          : <button onClick={submit} disabled={saving || !position || crops.length === 0} className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-[#174432] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-50">
+            {saving ? <><Loader2 className="h-4 w-4 animate-spin"/>Saving farm…</> : <><Sprout className="h-4 w-4"/>Save farm profile</>}
+          </button>}
+        </div>
         {onCancel && <button onClick={onCancel} className="mt-3 w-full py-2 text-sm text-[#66746b]">Cancel</button>}
       </div>
     </div>

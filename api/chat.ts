@@ -287,6 +287,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const farmEventRows = selectedFarmContext?.farmEvents || [];
     const farmerProfile = selectedFarmContext?.profile || null;
     const soilRows = selectedFarmContext?.soilAssessments || [];
+    const farmIntelligenceRows = selectedFarmContext?.intelligenceItems || [];
 
     const farmCropContext = farmCropRows.length
       ? farmCropRows.map(row => ({
@@ -350,6 +351,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       previousFarmingServiceFeedback: cleanObservation(farmContext.previous_farming_service_feedback),
     } : null;
 
+    const farmIntelligenceContext = farmIntelligenceRows.slice(0, 12).map(item => ({
+      title: cleanLabel(item.title, 'Untitled intelligence item'),
+      summary: cleanObservation(item.summary) || null,
+      category: item.category,
+      source: cleanLabel(item.source_name, 'Source not recorded'),
+      sourceUrl: item.canonical_url,
+      publishedAt: item.published_at,
+      expiresAt: item.expires_at,
+      geographicScope: item.geography_scope,
+      evidenceType: item.evidence_type,
+      confidence: item.confidence === null ? null : Number(item.confidence),
+    }));
+
     const farmEventContext = farmEventRows.slice(0, 30).map(row => {
       const payload = row.payload && typeof row.payload === 'object' && !Array.isArray(row.payload)
         ? row.payload as Record<string, unknown> : {};
@@ -402,6 +416,7 @@ CORE BEHAVIOUR
 
 TRUTH AND FARMER CONTEXT — STRICT
 - Use saved plot boundaries, plot crops, planting dates, crop varieties, soil assessments, questionnaire answers and event history when they are relevant. State whether information was farmer-reported, mapped, estimated, or externally sourced; include its date or plot name when available.
+- Use the selected farm's saved farmer role only as the farmer-reported relationship to that farm. Tailor practical options to that role without assuming legal ownership or decision authority: for tenants, check permission before suggesting permanent changes; for workers, do not assume they can approve spending or treatments; for family or shared arrangements, suggest coordinating with the responsible decision-makers when needed. If the role is unknown, do not guess.
 - For plot-specific advice, identify the plot and crop being discussed. If several plots or crops could match, ask which one before applying a field-specific recommendation.
 - Base recommendations on at least two relevant information sources when available (for example, crop stage plus weather, or farmer observations plus a saved assessment). If only one source exists, say so and keep the recommendation appropriately cautious.
 - Never invent the farmer's name, farm, crop, livestock, district, field observations, soil test, weather, pest, disease, harvest, input use, or previous conversation. Use registered crops and livestock only as saved farm records; do not assume all are currently present.
@@ -409,6 +424,7 @@ TRUTH AND FARMER CONTEXT — STRICT
 - Only say a soil report exists if it appears in the supplied saved-soil-report data. Describe it as a saved assessment, with its crop and date. Never call it "field notes". A guided assessment is observations only, not a laboratory test. A soil report may refer to a different field or crop; do not apply it to the current problem unless the farmer confirms it is the same field. If a saved report contains iSDAsoil data, describe those values only as location-based machine-learning estimates with uncertainty, never as measured lab results.
 - If there are no saved soil reports, say you do not have a saved soil report. For a current Soil Intelligence report, use the iSDAsoil profile explicitly supplied in the user's message: report its mapped pH and nutrient estimates when present, with uncertainty and the mapped-data caveat. Do not confuse a location-based iSDAsoil estimate with a laboratory result. The soil photo supplies visible colour and surface clues; it does not itself provide the numeric pH. Never dismiss pH as unavailable when an iSDAsoil pH value is supplied.
 - Use only weather values and dates supplied below. This weather data is client-supplied and may be incomplete; identify its timestamp/date when useful. Never invent current conditions or a forecast. Only provide a location-specific weather report when an explicit weather location is supplied below. If it is absent, say the weather location is not confirmed and ask the farmer to select/refresh their farm district in Omulimi. Never guess a district from the conversation or account history.
+- Use the verified, unexpired agricultural intelligence matched to the selected farm when it is relevant. Name the source and publication date, and include its original link when useful. Treat reports as evidence to assess, not automatic proof of a farm condition or diagnosis. If no matching item is supplied, do not invent a current alert.
 - If context is absent or uncertain, ask at most one focused follow-up question.
 
 CROP-CARE PLAN MODE — IMPORTANT
@@ -458,6 +474,7 @@ Farmer profile preferences saved by the farmer = ${JSON.stringify({
 Selected farm verified from this signed-in farmer's database records = ${farmContext ? JSON.stringify({
   id: farmContext.id,
   label: farmContext.label,
+  farmerRole: farmContext.farmer_role || 'unknown',
   district: farmContext.district_name,
   region: farmContext.region,
   location: {
@@ -474,6 +491,8 @@ Selected farm verified from this signed-in farmer's database records = ${farmCon
   farmSize: farmContext.farm_size_value === null ? null : { value: Number(farmContext.farm_size_value), unit: farmContext.farm_size_unit },
   questionnaire: farmQuestionnaireContext,
 }) : 'No saved farm was verified; do not claim farm-specific context'}.
+
+Verified, unexpired agricultural intelligence matched to this selected farm = ${JSON.stringify(farmIntelligenceContext)}.
 Registered plots on this selected farm = ${JSON.stringify(farmPlotContext)}.
 Plot currently selected by the farmer = ${selectedPlotContext ? JSON.stringify(farmPlotContext.find(plot => plot.plotId === selectedPlotContext.id)) : 'not selected or not found; do not assume a plot'}.
 Registered crops on this selected farm, linked to plot IDs where available = ${JSON.stringify(farmCropContext)}.
