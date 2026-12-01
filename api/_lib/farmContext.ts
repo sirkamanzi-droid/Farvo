@@ -55,7 +55,7 @@ export async function loadFarmContext(
       .eq('user_id', userId).eq('farm_id', farmId)
       .order('occurred_at', { ascending: false }).limit(40),
     supabase.from('agri_intelligence_items')
-      .select('id,source_name,title,summary,canonical_url,category,geography_scope,country_code,region,district,affected_crops,affected_livestock,published_at,expires_at,confidence,evidence_type')
+      .select('id,source_name,title,summary,canonical_url,category,geography_scope,country_code,region,district,affected_crops,affected_livestock,published_at,expires_at,confidence,evidence_type,metadata')
       .eq('is_published', true).eq('verification_status', 'verified')
       .gt('expires_at', new Date().toISOString())
       .or('country_code.eq.UG,country_code.is.null')
