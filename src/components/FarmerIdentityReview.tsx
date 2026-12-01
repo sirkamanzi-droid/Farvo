@@ -17,7 +17,7 @@ type FarmerIdentity = {
   identity_confirmed_at: string | null;
 };
 
-type Props = { onComplete: () => void };
+type Props = { onComplete: () => void | Promise<void> };
 
 const LANGUAGES = [
   ['en', 'English'], ['lg', 'Luganda'], ['nyn', 'Runyakitara'],
@@ -114,7 +114,7 @@ export default function FarmerIdentityReview({ onComplete }: Props) {
         p_proactive_contact_consent: channel === 'none' ? false : proactiveConsent,
       });
       if (saveError) throw saveError;
-      onComplete();
+      await onComplete();
     } catch (err) {
       console.error('Could not confirm farmer identity:', err);
       setError('Your confirmation could not be saved. Your existing farm records remain untouched. Please try again.');
