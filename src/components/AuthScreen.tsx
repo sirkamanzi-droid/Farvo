@@ -363,7 +363,7 @@ export default function AuthScreen() {
                 }
                 if (stage === 2) {
                   if (!privacyConsent) { setError('Please agree to the account and farm information notice.'); return; }
-                  if (preferredChannel === 'whatsapp' && (!phoneNumber.trim() || !/^\\+[1-9][0-9]{7,14}$/.test(phoneNumber.trim()) || !proactiveContactConsent)) {
+                  if (preferredChannel === 'whatsapp' && (!phoneNumber.trim() || !/^[+][1-9][0-9]{7,14}$/.test(phoneNumber.trim()) || !proactiveContactConsent)) {
                     setError('WhatsApp updates need a valid international phone number and your permission.');
                     return;
                   }
