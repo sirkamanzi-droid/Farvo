@@ -16,6 +16,7 @@ export type FarmSetupResult = {
   locationSource: 'phone_gps' | 'manual_pin' | 'legacy_district';
   district: District;
   label: string;
+  farmerRole: NonNullable<import('../types').Farm['farmerRole']>;
   crops: string[];
   livestock: FarmLivestockInput[];
   farmQuestionnaire: FarmQuestionnaireInput;
@@ -32,6 +33,7 @@ type Props = {
   onCancel?: () => void;
   initialCrops?: string[];
   initialLabel?: string;
+  initialFarmerRole?: NonNullable<import('../types').Farm['farmerRole']>;
   initialLivestock?: FarmLivestockInput[];
   initialFarmQuestionnaire?: FarmQuestionnaireInput;
   initialCropDetails?: FarmCropDetailsInput[];
@@ -52,7 +54,7 @@ type Props = {
 
 const LIVESTOCK_OPTIONS = ['Cattle', 'Goats', 'Sheep', 'Pigs', 'Chicken', 'Ducks', 'Turkeys', 'Rabbits', 'Fish'];
 
-export default function FarmSetup({ title = 'Set up your farm', onCancel, initialCrops = [], initialLabel = 'My farm', initialLivestock = [], initialFarmQuestionnaire, initialCropDetails = [], initialLocation, onSave }: Props) {
+export default function FarmSetup({ title = 'Set up your farm', onCancel, initialCrops = [], initialLabel = 'My farm', initialFarmerRole = 'unknown', initialLivestock = [], initialFarmQuestionnaire, initialCropDetails = [], initialLocation, onSave }: Props) {
   const [stage, setStage] = useState(0);
   const [position, setPosition] = useState<{ latitude: number; longitude: number; accuracyM: number | null; capturedAt: string | null } | null>(() => initialLocation ? ({
     latitude: initialLocation.latitude,
@@ -79,6 +81,7 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
     region: initialLocation.district.region,
   }) : null);
   const [farmName, setFarmName] = useState(initialLabel);
+  const [farmerRole, setFarmerRole] = useState<NonNullable<import('../types').Farm['farmerRole']>>(initialFarmerRole);
   const [crops, setCrops] = useState<string[]>(initialCrops);
   const [yearsFarmedLand, setYearsFarmedLand] = useState(initialFarmQuestionnaire?.yearsFarmedLand || 'unknown');
   const [previousSeasonCrops, setPreviousSeasonCrops] = useState<string[]>(initialFarmQuestionnaire?.previousSeasonCrops || []);
@@ -308,6 +311,7 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
         locationSource: locationSource ?? 'legacy_district',
         district,
         label: farmName.trim().slice(0, 60),
+        farmerRole,
         crops,
         locationLabel: area?.displayName ?? null,
         village: area?.village ?? null,
@@ -362,6 +366,18 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
           <label htmlFor="farm-name" className="block text-sm font-semibold text-[#1d2d27]">Farm name</label>
           <p className="mt-1 text-xs text-[#66746b]">Give this farm a name you will recognise.</p>
           <input id="farm-name" type="text" maxLength={60} value={farmName} onChange={event => setFarmName(event.target.value)} placeholder="e.g. Home Farm" className="mt-3 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm text-[#1d2d27] outline-none focus:border-[#285b40]" />
+          <label htmlFor="farm-role" className="mt-4 block text-sm font-semibold text-[#1d2d27]">What is your role on this farm?</label>
+          <p className="mt-1 text-xs leading-5 text-[#66746b]">This helps Kato tailor guidance to the decisions and work you can do on this farm.</p>
+          <select id="farm-role" value={farmerRole} onChange={event => setFarmerRole(event.target.value as NonNullable<import('../types').Farm['farmerRole']>)} className="mt-2 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm text-[#1d2d27]">
+            <option value="unknown">Not sure / skip</option>
+            <option value="owner">I own this farm</option>
+            <option value="manager">I manage this farm</option>
+            <option value="tenant">I rent or lease this farm</option>
+            <option value="worker">I work on this farm</option>
+            <option value="family_member">I help manage a family farm</option>
+            <option value="shared">We manage this farm together</option>
+            <option value="other">Another arrangement</option>
+          </select>
         </section>
 
         <section className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
