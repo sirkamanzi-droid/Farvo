@@ -20,7 +20,7 @@ export async function loadFarmContext(
 ): Promise<FarmContext | null> {
   const { data: farm, error: farmError } = await supabase
     .from('farms')
-    .select('id,user_id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,farm_size_value,farm_size_unit,years_farmed_land,previous_season_crops,season_before_previous_crops,water_pools_after_rain,water_access,biggest_challenge,selling_habit,last_season_harvest_kg,last_season_income_ugx,previous_farming_service,previous_farming_service_feedback')
+    .select('id,user_id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,farmer_role,farm_size_value,farm_size_unit,years_farmed_land,previous_season_crops,season_before_previous_crops,water_pools_after_rain,water_access,biggest_challenge,selling_habit,last_season_harvest_kg,last_season_income_ugx,previous_farming_service,previous_farming_service_feedback')
     .eq('id', farmId)
     .eq('user_id', userId)
     .maybeSingle();
