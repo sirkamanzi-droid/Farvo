@@ -429,6 +429,18 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
           </div>)}
         </section>
 
+        <section className="mt-4 rounded-2xl border border-[#d8e2d0] bg-white p-4">
+          <h2 className="font-semibold text-[#174432]">Review this farm</h2>
+          <p className="mt-1 text-xs text-[#66746b]">Check the details before saving. You can go back to make changes.</p>
+          <dl className="mt-3 space-y-3 text-sm">
+            <div><dt className="text-xs font-medium text-[#7b867d]">Farm name</dt><dd className="mt-0.5 font-semibold text-[#1d2d27]">{farmName.trim() || 'Not entered'}</dd></div>
+            <div><dt className="text-xs font-medium text-[#7b867d]">Location</dt><dd className="mt-0.5 text-[#405148]">{area ? [area.village, area.parish, area.subcounty, area.district].filter(Boolean).join(' · ') : position ? 'GPS captured; area name unavailable' : 'Not captured yet'}</dd></div>
+            <div><dt className="text-xs font-medium text-[#7b867d]">Crops</dt><dd className="mt-0.5 text-[#405148]">{crops.length ? crops.join(', ') : 'None selected'}</dd></div>
+            <div><dt className="text-xs font-medium text-[#7b867d]">Livestock</dt><dd className="mt-0.5 text-[#405148]">{livestock.length ? livestock.map(item => item.species).join(', ') : 'None selected'}</dd></div>
+            <div><dt className="text-xs font-medium text-[#7b867d]">Boundary</dt><dd className="mt-0.5 text-[#405148]">{boundary ? `${boundary.areaAcres.toFixed(2)} acres mapped` : 'Not mapped yet'}</dd></div>
+          </dl>
+        </section>
+
         </>}
         {saveError && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{saveError}</p>}
         <div className="mt-5 flex gap-3">
