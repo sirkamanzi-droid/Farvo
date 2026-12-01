@@ -87,8 +87,12 @@ export default function AuthScreen() {
         setError('Enter your phone number in international format, for example +2567XXXXXXXX.');
       } else if (normalizedMessage.includes('whatsapp contact requires a phone number and consent')) {
         setError('WhatsApp updates need your phone number and your permission.');
-      } else if (normalizedMessage.includes('a valid cooperative code is required')) {
-        setError('That cooperative code is invalid or inactive. Please check it with your cooperative.');
+      } else if (
+        normalizedMessage.includes('a valid cooperative code is required') ||
+        normalizedMessage.includes('database error saving new user') ||
+        normalizedMessage.includes('error creating user')
+      ) {
+        setError('Omulimi could not verify your cooperative registration. Check the code with your cooperative and try again. No farmer account has been created.');
       } else if (normalizedMessage.includes('full name is required')) {
         setError('Please enter your full name.');
       } else if (
@@ -165,7 +169,11 @@ export default function AuthScreen() {
                   onChange={(e) => setCooperativeCode(e.target.value)}
                   className="w-full rounded-xl border border-leaf-200 bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-leaf-500"
                   placeholder="Enter your cooperative code"
+                  aria-describedby="cooperativeCodeHelp"
                 />
+                <p id="cooperativeCodeHelp" className="mt-1 text-xs text-soil-500">
+                  Omulimi checks this code against active cooperatives before your farmer account is created.
+                </p>
               </div>
             </>
           )}
