@@ -126,7 +126,7 @@ export default function AuthScreen() {
         </h2>
         <p className="text-sm text-soil-500 mt-2 mb-6">
           {mode === 'register'
-            ? 'Use your cooperative code to register.'
+            ? 'Create your account. You can register with a cooperative or independently.'
             : 'Sign in to open your farm.'}
         </p>
 
@@ -150,17 +150,17 @@ export default function AuthScreen() {
 
               <div>
                 <label htmlFor="cooperativeCode" className="block text-sm font-medium text-soil-800 mb-1">
-                  Cooperative code
+                  Cooperative code (optional)
                 </label>
                 <input
                   id="cooperativeCode"
-                  required
                   autoComplete="off"
                   value={cooperativeCode}
                   onChange={(e) => setCooperativeCode(e.target.value)}
                   className="w-full rounded-xl border border-leaf-200 bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-leaf-500"
-                  placeholder="Enter your cooperative code"
+                  placeholder="Enter code if you belong to a cooperative"
                 />
+                <p className="mt-1 text-xs text-soil-500">Leave this blank if you are not a cooperative member.</p>
               </div>
             </>
           )}
