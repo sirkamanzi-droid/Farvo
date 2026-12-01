@@ -85,4 +85,5 @@ export interface Farm {
   village?: string | null;
   parish?: string | null;
   subcounty?: string | null;
+  farmerRole?: 'owner' | 'manager' | 'tenant' | 'worker' | 'family_member' | 'shared' | 'other' | 'unknown';
 }
