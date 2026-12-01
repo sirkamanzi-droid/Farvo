@@ -8,6 +8,7 @@ import { DEFAULT_CROP, SUPPORTED_CROP_NAMES } from './data/supportedCrops';
 import { District, WeatherData, Farm } from './types';
 import { fetchFarms, importLegacyFarms, loadLegacyFarms, insertFarm, updateFarm, deleteFarm, createFarm, saveFarmAssets, syncPrimaryFarmCrop, syncFarmCrops, syncFarmLivestock, getMainFarmPlotId, saveFarmPlotBoundary, saveFarmQuestionnaire, saveFarmCropDetails, type FarmQuestionnaireInput, type FarmCropDetailsInput, type FarmLivestockInput } from './data/farms';
 import FarmSetup, { type FarmSetupResult } from './components/FarmSetup';
+import FarmManager from './components/FarmManager';
 import FarmPlotsManager from './components/FarmPlotsManager';
 import FarmerPinSetup from './components/FarmerPinSetup';
 import SkyHero from './components/SkyHero';
@@ -118,6 +119,8 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   const [farmSetupInitialCropDetails, setFarmSetupInitialCropDetails] = useState<FarmCropDetailsInput[]>([]);
   const [farmSetupInitialBoundarySummary, setFarmSetupInitialBoundarySummary] = useState<string | null>(null);
   const [showFarmPlotsManager, setShowFarmPlotsManager] = useState(false);
+  const [showFarmManager, setShowFarmManager] = useState(false);
+  const [farmSaveNotice, setFarmSaveNotice] = useState('');
   const [activePlot, setActivePlot] = useState<ActiveFarmPlot | null>(null);
   const [activeFarmId, setActiveFarmId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>('home');
@@ -308,7 +311,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   };
   useEffect(()=>{if(activeFarm) void fetchWeather(activeFarm,selectedActivePlot);},[activeFarm?.id,activeFarm?.latitude,activeFarm?.longitude,activeFarm?.locationSource,selectedActivePlot?.id,selectedActivePlot?.centroid_latitude,selectedActivePlot?.centroid_longitude,selectedActivePlot?.boundary_status]);
 
-  const handleAddFarm=()=>setFarmSetupMode('add');
+  const handleAddFarm=()=>{setFarmSaveNotice('');setShowFarmManager(false);setFarmSetupMode('add');};
   const handleSaveFarmSetup=async(result:FarmSetupResult)=>{
     const crop=result.crops[0] || DEFAULT_CROP;
     const latitude=result.boundary?.centroidLatitude ?? result.latitude;
@@ -364,30 +367,32 @@ function AuthenticatedApp({ userId }: { userId: string }) {
     setFarmSyncError(null);
     setFarmSetupMode(null);
     setFarmSetupTargetId(null);
+    setFarmSaveNotice(farmSetupMode==='recapture' ? 'Farm details updated successfully.' : 'Farm saved successfully.');
+    setShowFarmManager(true);
   };
-  const handleCaptureFarmLocation=async()=>{
+  const handleCaptureFarmLocation=async(farmToEdit:Farm=activeFarm)=>{
     try {
-      const plotId=await getMainFarmPlotId(userId,activeFarm.id);
+      const plotId=await getMainFarmPlotId(userId,farmToEdit.id);
       const {data:mainPlot,error:mainPlotError}=await supabase.from('farm_plots')
         .select('boundary_status,area_acres')
-        .eq('id',plotId).eq('farm_id',activeFarm.id).eq('user_id',userId).maybeSingle();
+        .eq('id',plotId).eq('farm_id',farmToEdit.id).eq('user_id',userId).maybeSingle();
       if(mainPlotError) throw mainPlotError;
       setFarmSetupInitialBoundarySummary(mainPlot?.boundary_status==='mapped'
         ? (mainPlot.area_acres===null ? 'Existing mapped boundary will be retained' : 'Existing mapped boundary · '+Number(mainPlot.area_acres).toFixed(2)+' acres')
         : 'Not mapped yet');
       const { data, error } = await supabase.from('farm_crops')
         .select('crop_name')
-        .eq('farm_id',activeFarm.id)
+        .eq('farm_id',farmToEdit.id)
         .eq('user_id',userId)
         .eq('plot_id',plotId)
         .eq('is_active',true);
       if(error) throw error;
       const selected = (data ?? []).map(row=>row.crop_name);
-      setFarmSetupInitialCrops(selected.length ? selected : [activeFarm.crop]);
+      setFarmSetupInitialCrops(selected.length ? selected : [farmToEdit.crop]);
       const [{data:livestockRows,error:livestockError},{data:farmAnswers,error:farmAnswersError},{data:cropRows,error:cropRowsError}]=await Promise.all([
-        supabase.from('farm_livestock').select('species,animal_count,age_group,cattle_status,vaccinated_this_year,vaccination_details').eq('farm_id',activeFarm.id).eq('user_id',userId).eq('is_active',true),
-        supabase.from('farms').select('years_farmed_land,previous_season_crops,season_before_previous_crops,water_pools_after_rain,water_access').eq('id',activeFarm.id).eq('user_id',userId).single(),
-        supabase.from('farm_crops').select('crop_name,variety,planting_date,area_share_percent,input_source,fertiliser_manure_applied').eq('farm_id',activeFarm.id).eq('user_id',userId).eq('plot_id',plotId).eq('is_active',true),
+        supabase.from('farm_livestock').select('species,animal_count,age_group,cattle_status,vaccinated_this_year,vaccination_details').eq('farm_id',farmToEdit.id).eq('user_id',userId).eq('is_active',true),
+        supabase.from('farms').select('years_farmed_land,previous_season_crops,season_before_previous_crops,water_pools_after_rain,water_access').eq('id',farmToEdit.id).eq('user_id',userId).single(),
+        supabase.from('farm_crops').select('crop_name,variety,planting_date,area_share_percent,input_source,fertiliser_manure_applied').eq('farm_id',farmToEdit.id).eq('user_id',userId).eq('plot_id',plotId).eq('is_active',true),
       ]);
       if(livestockError||farmAnswersError||cropRowsError) throw livestockError||farmAnswersError||cropRowsError;
       setFarmSetupInitialLivestock((livestockRows ?? []).map(row=>({
@@ -407,7 +412,10 @@ function AuthenticatedApp({ userId }: { userId: string }) {
         areaSharePercent:row.area_share_percent===null?null:Number(row.area_share_percent),
         inputSource:row.input_source,fertiliserManureApplied:row.fertiliser_manure_applied,
       })));
-      setFarmSetupTargetId(activeFarm.id);
+      setActiveFarmId(farmToEdit.id);
+      setShowFarmManager(false);
+      setFarmSaveNotice('');
+      setFarmSetupTargetId(farmToEdit.id);
       setFarmSetupMode('recapture');
       setFarmSyncError(null);
     } catch(error) {
@@ -468,7 +476,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       {announcement && <div role="status" className="mx-auto mt-3 w-full max-w-3xl px-4 sm:px-6"><div className="rounded-xl border border-[#ead7a8] bg-[#fff3d5] px-4 py-3 text-sm text-soil-900">{announcement}</div></div>}
       <main className="flex-1 w-full max-w-3xl mx-auto">
         {farmSyncError&&<div className="mx-4 sm:mx-6 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{farmSyncError}</div>}
-        {activeTab==='home' && <HomeDashboard farm={activeFarm} farmerName={farmerName} weather={weatherData} loading={loadingWeather} onOpenWeather={()=>setActiveTab('weather')} onOpenDisease={()=>setActiveTab('disease')} onOpenSoil={()=>activeFarm.locationSource==='phone_gps'?setShowSoilCalculator(true):setComingSoon({title:'Set farm location first',description:'Capture this farm’s GPS location before using Soil Intelligence. This keeps soil estimates tied to the actual farm, not a district centre.'})} onOpenKnowledge={()=>setShowKnowledgeCentre(true)} onOpenComingSoon={(title,description)=>setComingSoon({title,description})} onOpenDistrict={handleCaptureFarmLocation} onCaptureLocation={handleCaptureFarmLocation} onManagePlots={()=>setShowFarmPlotsManager(true)}/>}
+        {activeTab==='home' && <HomeDashboard farm={activeFarm} farmerName={farmerName} weather={weatherData} loading={loadingWeather} onOpenWeather={()=>setActiveTab('weather')} onOpenDisease={()=>setActiveTab('disease')} onOpenSoil={()=>activeFarm.locationSource==='phone_gps'?setShowSoilCalculator(true):setComingSoon({title:'Set farm location first',description:'Capture this farm’s GPS location before using Soil Intelligence. This keeps soil estimates tied to the actual farm, not a district centre.'})} onOpenKnowledge={()=>setShowKnowledgeCentre(true)} onOpenComingSoon={(title,description)=>setComingSoon({title,description})} onOpenDistrict={()=>{setFarmSaveNotice('');setShowFarmManager(true);}} onCaptureLocation={handleCaptureFarmLocation} onManagePlots={()=>setShowFarmPlotsManager(true)}/>}
         {activeTab==='weather' && <div className="flex flex-col gap-4">
           <SkyHero farms={farms} activeFarm={activeFarm} onSelectFarm={handleSelectFarm} onAddFarm={handleAddFarm} onOpenDistrictPicker={handleCaptureFarmLocation} onSelectCrop={c=>handleUpdateActiveFarm(activeFarm.district,c)} onDeleteFarm={handleDeleteActiveFarm} weatherCode={weatherData?.current.weatherCode??1} temperature={weatherData?.current.temperature??0} wasGeoDetected={activeFarm.locationSource==='phone_gps'}/>
           <div className="px-0 sm:px-0 flex flex-col gap-0 pb-4">
@@ -493,9 +501,10 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       {showKnowledgeCentre&&<KnowledgeCentre onBack={()=>setShowKnowledgeCentre(false)} onAskKato={(question)=>{setPendingKatoQuestion(question);setShowKnowledgeCentre(false);setActiveTab('kato');}}/>}
       {pinCheckComplete && requiresPinSetup && <FarmerPinSetup onComplete={()=>setRequiresPinSetup(false)}/>}
       {pinCheckError && !requiresPinSetup && <div role="status" className="fixed bottom-24 left-4 right-4 z-30 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">We could not check your farmer PIN. Your account is still available; open Account and try again later.</div>}
+      {showFarmManager&&<FarmManager farms={farms} activeFarmId={activeFarm.id} savedNotice={farmSaveNotice} onAdd={handleAddFarm} onEdit={(farm)=>void handleCaptureFarmLocation(farm)} onClose={()=>setShowFarmManager(false)}/>}
       {showFarmPlotsManager&&<FarmPlotsManager userId={userId} farmId={activeFarm.id} farmLabel={activeFarm.label} farmLocation={[activeFarm.village, activeFarm.parish, activeFarm.subcounty, activeFarm.district.name].filter(Boolean).join(" · ")} farmLatitude={activeFarm.latitude ?? activeFarm.district.latitude} farmLongitude={activeFarm.longitude ?? activeFarm.district.longitude} activePlotId={selectedActivePlot?.id ?? null} onSelectPlot={(plot,cropName)=>{setActivePlot({...plot,farmId:activeFarm.id,cropName:cropName||activeFarm.crop});setShowFarmPlotsManager(false);}} onClose={()=>setShowFarmPlotsManager(false)}/>}
       {farmSetupMode==='add'&&<FarmSetup title="Add another farm" initialLabel={`Farm ${farms.length + 1}`} onCancel={()=>setFarmSetupMode(null)} onSave={handleSaveFarmSetup}/>}
-      {farmSetupMode==='recapture'&&<FarmSetup title="Review your farm details" initialLabel={activeFarm.label} initialFarmerRole={activeFarm.farmerRole ?? 'unknown'} initialBoundarySummary={farmSetupInitialBoundarySummary} initialCrops={farmSetupInitialCrops} initialLivestock={farmSetupInitialLivestock} initialFarmQuestionnaire={farmSetupInitialQuestionnaire} initialCropDetails={farmSetupInitialCropDetails} initialLocation={{
+      {farmSetupMode==='recapture'&&<FarmSetup title="Edit farm details" initialLabel={activeFarm.label} initialFarmerRole={activeFarm.farmerRole ?? 'unknown'} initialBoundarySummary={farmSetupInitialBoundarySummary} initialCrops={farmSetupInitialCrops} initialLivestock={farmSetupInitialLivestock} initialFarmQuestionnaire={farmSetupInitialQuestionnaire} initialCropDetails={farmSetupInitialCropDetails} initialLocation={{
         latitude:activeFarm.latitude ?? activeFarm.district.latitude,
         longitude:activeFarm.longitude ?? activeFarm.district.longitude,
         accuracyM:activeFarm.locationAccuracyM ?? null,
