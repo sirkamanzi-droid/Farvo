@@ -40,6 +40,7 @@ type Props = {
 const LIVESTOCK_OPTIONS = ['Cattle', 'Goats', 'Sheep', 'Pigs', 'Chicken', 'Ducks', 'Turkeys', 'Rabbits', 'Fish'];
 
 export default function FarmSetup({ title = 'Set up your farm', onCancel, initialCrops = [], initialLabel = 'My farm', initialLivestock = [], initialFarmQuestionnaire, initialCropDetails = [], onSave }: Props) {
+  const [stage, setStage] = useState(0);
   const [position, setPosition] = useState<{ latitude: number; longitude: number; accuracyM: number; capturedAt: string } | null>(null);
   const [boundaryPoints, setBoundaryPoints] = useState<BoundaryPoint[]>([]);
   const [boundary, setBoundary] = useState<FarmPlotBoundary | null>(null);
@@ -294,6 +295,11 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
           {onCancel && <button onClick={onCancel} aria-label="Close" className="rounded-full p-2 text-[#66746b]"><X className="h-5 w-5"/></button>}
         </div>
 
+        <div className="mb-5">
+          <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#56715f]"><span>STEP {stage + 1} OF 4</span><span>{['Farm identity','Location & mapping','Crops & land','Livestock & review'][stage]}</span></div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-[#e2dac9]"><div className="h-full rounded-full bg-[#285b40] transition-all" style={{ width: `${((stage + 1) / 4) * 100}%` }}/></div>
+        </div>
+        {stage === 0 && <>
         <section className="mb-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
           <label htmlFor="farm-name" className="block text-sm font-semibold text-[#1d2d27]">Farm name</label>
           <p className="mt-1 text-xs text-[#66746b]">Give this farm a name you will recognise.</p>
@@ -326,6 +332,8 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
           {locationError && <p role="alert" className="mt-3 text-xs text-rose-700">{locationError}</p>}
         </section>
 
+        </>}
+        {stage === 1 && <>
         <section className="mt-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e7eddf]"><MapPin className="h-5 w-5 text-[#285b40]"/></span>
@@ -350,6 +358,8 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
           {!position && <p className="mt-2 text-xs text-[#879188]">Capture the farm GPS location above to enable boundary walking.</p>}
         </section>
 
+        </>}
+        {stage === 2 && <>
         <section className="mt-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
           <h2 className="font-semibold text-[#1d2d27]">About this land</h2>
           <p className="mt-1 text-xs text-[#66746b]">Answer what you know. Every question can be skipped.</p>
@@ -397,6 +407,8 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
           </div>)}
         </section>}
 
+        </>}
+        {stage === 3 && <>
         <section className="mt-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
           <h2 className="font-semibold text-[#1d2d27]">Do you keep livestock here?</h2>
           <p className="mt-1 text-xs text-[#66746b]">Choose any that apply. Animal counts are optional.</p>
@@ -417,10 +429,20 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
           </div>)}
         </section>
 
+        </>}
         {saveError && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{saveError}</p>}
-        <button onClick={submit} disabled={saving || !position || crops.length === 0} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#174432] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-50">
-          {saving ? <><Loader2 className="h-4 w-4 animate-spin"/>Saving farm…</> : <><Sprout className="h-4 w-4"/>Save farm profile</>}
-        </button>
+        <div className="mt-5 flex gap-3">
+          {stage > 0 && <button type="button" onClick={() => setStage(current => Math.max(0, current - 1))} className="flex-1 rounded-xl border border-[#b9c8b8] bg-white px-4 py-3.5 text-sm font-semibold text-[#285b40]">Back</button>}
+          {stage < 3 ? <button type="button" onClick={() => {
+            if (stage === 0 && !farmName.trim()) { setSaveError('Enter a name for this farm before continuing.'); return; }
+            if (stage === 2 && crops.length === 0) { setSaveError('Select at least one crop grown on this farm.'); return; }
+            setSaveError('');
+            setStage(current => Math.min(3, current + 1));
+          }} className="flex-1 rounded-xl bg-[#174432] px-4 py-3.5 text-sm font-semibold text-white">Continue</button>
+          : <button onClick={submit} disabled={saving || !position || crops.length === 0} className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-[#174432] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-50">
+            {saving ? <><Loader2 className="h-4 w-4 animate-spin"/>Saving farm…</> : <><Sprout className="h-4 w-4"/>Save farm profile</>}
+          </button>}
+        </div>
         {onCancel && <button onClick={onCancel} className="mt-3 w-full py-2 text-sm text-[#66746b]">Cancel</button>}
       </div>
     </div>
