@@ -70,7 +70,6 @@ export async function loadFarmContext(
     soilResult.error && `soil assessments: ${soilResult.error.message}`,
     carePlansResult.error && `crop-care plans: ${carePlansResult.error.message}`,
     eventsResult.error && `farm events: ${eventsResult.error.message}`,
-    intelligenceResult.error && `agricultural intelligence: ${intelligenceResult.error.message}`,
   ].filter(Boolean);
 
   if (failed.length) throw new Error(`Could not load complete farm context (${failed.join('; ')}).`);
@@ -90,6 +89,7 @@ export async function loadFarmContext(
   const farmCropNames = (cropsResult.data?.length ? cropsResult.data.map(row => cropKey(row.crop_name)) : [cropKey(farm.crop)]);
   const farmLivestockNames = (livestockResult.data || []).map(row => livestockKey(row.species));
   const localNames = [farm.village, farm.parish, farm.subcounty].map(normalise).filter(Boolean);
+  if (intelligenceResult.error) console.warn('Could not load optional farm-matched agricultural intelligence:', intelligenceResult.error.message);
   const intelligenceItems = (intelligenceResult.data || []).filter(item => {
     const scope = item.geography_scope;
     if (scope === 'region' && normalise(farm.region) !== normalise(item.region)) return false;
