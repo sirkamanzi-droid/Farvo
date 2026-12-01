@@ -376,11 +376,12 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
             {locationStatus === 'detecting' ? <><Loader2 className="h-4 w-4 animate-spin"/>Getting GPS location…</> : geocoding ? <><Loader2 className="h-4 w-4 animate-spin"/>Looking up area…</> : <><LocateFixed className="h-4 w-4"/> {position ? 'Capture location again' : 'Capture farm GPS location'}</>}
           </button>
           {position && <div className="mt-3 rounded-xl bg-[#e7eddf] p-3 text-xs text-[#285b40]">
-            <p className="font-semibold">{locationSource === 'phone_gps' ? 'GPS location captured' : 'Approximate district location selected'}</p>
+            <p className="font-semibold">{locationSource === 'phone_gps' ? 'GPS location captured' : locationSource === 'manual_pin' ? 'Saved manual map pin' : 'Approximate district location selected'}</p>
             {position.accuracyM !== null && <p className="mt-1">Accuracy reported: ±{Math.round(position.accuracyM)} metres</p>}
             <p className="mt-1 break-all">Coordinates: {position.latitude.toFixed(6)}, {position.longitude.toFixed(6)}</p>
             {position.accuracyM !== null && position.accuracyM > 100 && <p className="mt-1">This reading is not very precise. Try again in a more open area if possible.</p>}
             {locationSource === 'legacy_district' && <p className="mt-1">This point represents the district centre, not your farm boundary or exact location.</p>}
+            {locationSource === 'manual_pin' && <p className="mt-1">This point was placed manually on a map. It is not a GPS accuracy reading.</p>}
           </div>}
           {geocoding && <p className="mt-2 text-xs text-[#66746b]">Looking up nearby area names…</p>}
           {area && <div className="mt-3 rounded-xl border border-[#d8e2d0] bg-white p-3 text-xs text-[#405148]">
