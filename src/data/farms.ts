@@ -56,6 +56,7 @@ type FarmRow = {
   village: string | null;
   parish: string | null;
   subcounty: string | null;
+  farmer_role: NonNullable<Farm['farmerRole']>;
 };
 
 function fromRow(row: FarmRow): Farm {
@@ -79,6 +80,7 @@ function fromRow(row: FarmRow): Farm {
     village: row.village,
     parish: row.parish,
     subcounty: row.subcounty,
+    farmerRole: row.farmer_role || 'unknown',
   };
 }
 
@@ -99,13 +101,14 @@ function toRow(userId: string, farm: Farm) {
     village: farm.village ?? null,
     parish: farm.parish ?? null,
     subcounty: farm.subcounty ?? null,
+    farmer_role: farm.farmerRole ?? 'unknown',
   };
 }
 
 export async function fetchFarms(userId: string): Promise<Farm[]> {
   const { data, error } = await supabase
     .from('farms')
-    .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty')
+    .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,farmer_role')
     .eq('user_id', userId)
     .order('created_at', { ascending: true });
   if (error) throw error;
