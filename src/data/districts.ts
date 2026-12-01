@@ -201,9 +201,9 @@ export const DISTRICTS: District[] = [
   },
   {
     id: 'ntugamo',
-    name: 'Ntugamo',
+    name: 'Ntungamo',
     region: 'Western',
-    latitude: 0.88,
+    latitude: -0.88,
     longitude: 30.26528,
     mainCrops: ['Cocoa Beans', 'Vanilla', 'Coffee', 'Palm Oil', 'Bananas'],
     description: 'Nestled on the western side of the Rwenzoris bordering DRC. It produces over 70% of Uganda\'s exported cocoa beans due to its warm, humid forest climate.'
