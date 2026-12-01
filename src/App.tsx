@@ -318,7 +318,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       latitude,
       longitude,
       locationAccuracyM:result.accuracyM,
-      locationSource:'phone_gps',
+      locationSource:result.locationSource,
       locationCapturedAt:result.capturedAt,
       locationLabel:result.locationLabel,
       village:result.village,
@@ -345,7 +345,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       savedFarm=await updateFarm(userId,{
         ...target,label:result.label,district:result.district,crop,
         latitude,longitude,
-        locationAccuracyM:result.accuracyM,locationSource:'phone_gps',locationCapturedAt:result.capturedAt,
+        locationAccuracyM:result.accuracyM,locationSource:result.locationSource,locationCapturedAt:result.capturedAt,
         locationLabel:result.locationLabel,village:result.village,parish:result.parish,subcounty:result.subcounty,
       });
       const plotId=await getMainFarmPlotId(userId,savedFarm.id);
