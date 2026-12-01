@@ -13,7 +13,7 @@ export type FarmSetupResult = {
   longitude: number;
   accuracyM: number | null;
   capturedAt: string | null;
-  locationSource: 'phone_gps' | 'legacy_district';
+  locationSource: 'phone_gps' | 'manual_pin' | 'legacy_district';
   district: District;
   label: string;
   crops: string[];
@@ -40,7 +40,7 @@ type Props = {
     longitude: number;
     accuracyM: number | null;
     capturedAt: string | null;
-    locationSource: 'phone_gps' | 'legacy_district';
+    locationSource: 'phone_gps' | 'manual_pin' | 'legacy_district';
     locationLabel: string | null;
     village: string | null;
     parish: string | null;
@@ -60,7 +60,7 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
     accuracyM: initialLocation.accuracyM,
     capturedAt: initialLocation.capturedAt,
   }) : null);
-  const [locationSource, setLocationSource] = useState<'phone_gps' | 'legacy_district' | null>(initialLocation?.locationSource ?? null);
+  const [locationSource, setLocationSource] = useState<'phone_gps' | 'manual_pin' | 'legacy_district' | null>(initialLocation?.locationSource ?? null);
   const [approximateDistrictId, setApproximateDistrictId] = useState('');
   const [boundaryPoints, setBoundaryPoints] = useState<BoundaryPoint[]>([]);
   const [boundary, setBoundary] = useState<FarmPlotBoundary | null>(null);
