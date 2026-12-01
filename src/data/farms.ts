@@ -119,7 +119,7 @@ export async function insertFarm(userId: string, farm: Farm): Promise<Farm> {
   const { data, error } = await supabase
     .from('farms')
     .insert(toRow(userId, farm))
-    .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty')
+    .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,farmer_role')
     .single();
   if (error) throw error;
   return fromRow(data as FarmRow);
@@ -131,7 +131,7 @@ export async function updateFarm(userId: string, farm: Farm): Promise<Farm> {
     .update(toRow(userId, farm))
     .eq('id', farm.id)
     .eq('user_id', userId)
-    .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty')
+    .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,farmer_role')
     .single();
   if (error) throw error;
   return fromRow(data as FarmRow);
