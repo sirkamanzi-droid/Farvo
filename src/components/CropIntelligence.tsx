@@ -81,12 +81,12 @@ function getWeatherPriority(weather: WeatherData | null) {
   return null;
 }
 
-function CropCard({ row, userId, farmId, weather }: { row: any; userId: string; farmId: string; weather: WeatherData | null }) {
+function CropCard({ row, rowKey, userId, farmId, weather }: { row: any; rowKey: string; userId: string; farmId: string; weather: WeatherData | null }) {
   const plan = PLANS.find(item => item.crop === normaliseCrop(row.crop_name));
   const [stage, setStage] = useState<string>(row.growth_stage || '');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  useEffect(() => { setStage(row.growth_stage || ''); }, [row.id, row.growth_stage]);
+  useEffect(() => { setStage(row.growth_stage || ''); }, [rowKey, row.growth_stage]);
   const activeStage = plan?.stages.find(item => item.id === stage);
   const weatherPriority = getWeatherPriority(weather);
   const updateStage = async (value: string) => {
@@ -180,7 +180,7 @@ export default function CropIntelligence({ userId, farmId, weather }: { userId: 
       {loading ? <div className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-5 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-[#285b40]" /><p className="mt-2 text-xs text-[#66746b]">Loading your crops…</p></div>
         : error ? <div className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4 text-xs text-[#66746b]">{error}</div>
         : crops.length === 0 ? <div className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4"><p className="text-sm font-semibold text-[#1d2d27]">No crop records yet</p><p className="mt-1 text-xs leading-relaxed text-[#66746b]">Add your crops and planting details in Manage Farm to receive stage-specific priorities.</p></div>
-        : <div className="space-y-3">{crops.map(row => <CropCard key={row.id} row={row} userId={userId} farmId={farmId} weather={weather} />)}</div>}
+        : <div className="space-y-3">{crops.map(row => <CropCard rowKey={String(row.id)} row={row} userId={userId} farmId={farmId} weather={weather} />)}</div>}
       <p className="mt-2 flex items-start gap-1.5 text-[10px] leading-relaxed text-[#899188]"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />General field guidance, not a substitute for checking the crop or consulting your local extension worker. Weather signals use the district forecast, not a sensor in your field.</p>
     </section>
   );
