@@ -30,7 +30,7 @@ let librariesPromise: Promise<void> | null = null;
 function loadMapLibraries(): Promise<void> {
   if (window.maplibregl && window.terraDraw && window.terraDrawMaplibreGlAdapter) return Promise.resolve();
   if (librariesPromise) return librariesPromise;
-  librariesPromise = new Promise((resolve, reject) => {
+  librariesPromise = new Promise<void>((resolve, reject) => {
     if (!document.querySelector('link[data-omulimi-maplibre]')) {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
