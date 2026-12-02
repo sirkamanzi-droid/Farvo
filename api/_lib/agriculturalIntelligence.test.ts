@@ -70,3 +70,17 @@ test('due care reviews and weather evidence produce farm-level signals', () => {
   assert.ok(assessment.farmSignals.some(signal => signal.id === 'high-humidity-watch'));
   assert.ok(assessment.farmSignals.some(signal => signal.id === 'high-forecast-rainfall'));
 });
+
+
+test('farmer crop-care task updates are included in recent farm activity', () => {
+  const assessment = buildAgriculturalAssessment(context({
+    farmEvents: [{
+      event_type: 'follow_up', source: 'farmer', occurred_at: '2026-12-02T10:00:00Z',
+      payload: { kind: 'crop_care_task', crop_name: 'Maize', activity: 'Inspect leaves for damage', status: 'completed' },
+    }],
+  }), null, null, Date.parse('2026-12-02T12:00:00Z'));
+  assert.equal(assessment.recentActivity[0].type, 'crop care task');
+  assert.equal(assessment.recentActivity[0].crop, 'Maize');
+  assert.equal(assessment.recentActivity[0].details, 'Inspect leaves for damage');
+  assert.equal(assessment.recentActivity[0].status, 'completed');
+});
