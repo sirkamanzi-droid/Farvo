@@ -37,6 +37,7 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, initialBoun
   const pointsRef = useRef<GpsPoint[]>([]);
   const watchIdRef = useRef<number | null>(null);
   const [recording, setRecording] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -70,6 +71,7 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, initialBoun
         if (watchIdRef.current !== null) navigator.geolocation.clearWatch(watchIdRef.current);
         watchIdRef.current = null;
         setRecording(false);
+        setPaused(false);
         updatePoints([]);
         setInterrupted(true);
         setError('GPS capture stopped because Omulimi was no longer active. Start a fresh walk while keeping this screen open.');
@@ -101,11 +103,12 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, initialBoun
   }, [points]);
   const isExistingBoundary = Boolean(initialBoundary);
 
-  const startWalk = () => {
+  const startWalk = (resume = false) => {
     setError('');
     setNotice('');
     setInterrupted(false);
-    updatePoints([]);
+    setPaused(false);
+    if (!resume) updatePoints([]);
     setLastAccuracy(null);
     if (!navigator.geolocation) {
       setError('This device or browser does not provide GPS location. You can try again in a supported browser.');
@@ -154,8 +157,15 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, initialBoun
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
   };
 
+  const pauseWalk = () => {
+    stopWatch();
+    setPaused(true);
+    setNotice('Walk paused. Resume from the same place to avoid a gap in the boundary.');
+  };
+
   const stopWalk = () => {
     stopWatch();
+    setPaused(false);
     setNotice('Walk stopped. Review the GPS trace and save it when ready.');
   };
 
@@ -193,7 +203,7 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, initialBoun
   };
 
   const saveWalk = async () => {
-    if (saving || recording || points.length < 3 || ringError || !areaSquareMetres) return;
+    if (saving || recording || paused || points.length < 3 || ringError || !areaSquareMetres) return;
     if (!navigator.onLine) {
       setError('You are offline. Connect to the internet to save this boundary to Omulimi.');
       return;
@@ -313,7 +323,7 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, initialBoun
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#174432]"><Activity className="h-4 w-4"/>GPS trace recorded</div>
                 <svg viewBox="0 0 300 140" role="img" aria-label="GPS path trace" className="mt-2 h-32 w-full rounded-lg bg-white">
                   <path d={tracePath} fill="none" stroke="#27845b" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-                  <circle cx="15" cy="125" r="4" fill="#174432"/>
+                  
                 </svg>
                 <p className="mt-2 text-[10px] text-[#66746b]">GPS path from the positions recorded during this walk. No map or satellite imagery is used.</p>
               </>
@@ -328,15 +338,21 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, initialBoun
           {ringError && points.length >= 3 && <p className="rounded-lg bg-amber-50 p-2 text-[11px] text-amber-800">{ringError}</p>}
           {areaSquareMetres !== null && <div className="rounded-lg bg-[#e7eddf] p-3"><p className="text-[10px] font-semibold uppercase tracking-wide text-[#56715f]">Estimated plot area</p><p className="mt-1 text-lg font-semibold text-[#174432]">{formatArea(areaSquareMetres)}</p><p className="text-[10px] text-[#66746b]">{(areaSquareMetres / 10000).toFixed(3)} hectares · calculated from the GPS outline</p></div>}
           <div className="grid grid-cols-2 gap-2">
-            {!recording ? (
-              <button type="button" onClick={startWalk} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#174432] px-3 py-3 text-xs font-semibold text-white disabled:opacity-50"><Play className="h-4 w-4"/>Start walking</button>
+            {recording ? (
+              <button type="button" onClick={pauseWalk} className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#8b6531] px-3 py-3 text-xs font-semibold text-white">Pause walk</button>
+            ) : paused ? (
+              <button type="button" onClick={() => startWalk(true)} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#174432] px-3 py-3 text-xs font-semibold text-white disabled:opacity-50"><Play className="h-4 w-4"/>Resume walk</button>
             ) : (
-              <button type="button" onClick={stopWalk} className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#8b6531] px-3 py-3 text-xs font-semibold text-white"><StopCircle className="h-4 w-4"/>Stop walk</button>
+              <button type="button" onClick={() => startWalk(false)} disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#174432] px-3 py-3 text-xs font-semibold text-white disabled:opacity-50"><Play className="h-4 w-4"/>{points.length ? 'Start new walk' : 'Start walking'}</button>
             )}
-            <button type="button" onClick={() => updatePoints(pointsRef.current.slice(0, -1))} disabled={saving || points.length === 0} className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#dce5d7] px-3 py-3 text-xs font-semibold text-[#52645a] disabled:opacity-50">Undo last point</button>
-            <button type="button" onClick={() => { stopWatch(); updatePoints([]); setError(''); setNotice(''); setInterrupted(false); }} disabled={saving || (!points.length && !recording)} className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#dce5d7] px-3 py-3 text-xs font-semibold text-[#52645a] disabled:opacity-50"><RotateCcw className="h-4 w-4"/>Start over</button>
+            {(recording || paused) ? (
+              <button type="button" onClick={stopWalk} className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#dce5d7] px-3 py-3 text-xs font-semibold text-[#52645a]"><StopCircle className="h-4 w-4"/>Stop walk</button>
+            ) : (
+              <button type="button" onClick={() => updatePoints(pointsRef.current.slice(0, -1))} disabled={saving || points.length === 0} className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#dce5d7] px-3 py-3 text-xs font-semibold text-[#52645a] disabled:opacity-50">Undo last point</button>
+            )}
+            <button type="button" onClick={() => { stopWatch(); setPaused(false); updatePoints([]); setError(''); setNotice(''); setInterrupted(false); }} disabled={saving || (!points.length && !recording && !paused)} className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#dce5d7] px-3 py-3 text-xs font-semibold text-[#52645a] disabled:opacity-50"><RotateCcw className="h-4 w-4"/>Start over</button>
           </div>
-          {points.length >= 3 && !recording && !ringError && <button type="button" onClick={() => void saveWalk()} disabled={saving} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#174432] px-3 py-3 text-xs font-semibold text-white disabled:opacity-50"><Save className="h-4 w-4"/>{saving ? 'Saving boundary…' : 'Save GPS boundary'}</button>}
+          {points.length >= 3 && !recording && !paused && !ringError && <button type="button" onClick={() => void saveWalk()} disabled={saving} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#174432] px-3 py-3 text-xs font-semibold text-white disabled:opacity-50"><Save className="h-4 w-4"/>{saving ? 'Saving boundary…' : 'Save GPS boundary'}</button>}
           {interrupted && <p className="text-[10px] text-[#8b6531]">The interrupted track was discarded to avoid saving a boundary with a missing section.</p>}
         </div>
       ) : (
