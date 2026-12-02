@@ -17,6 +17,10 @@ type PlotRow = {
   centroid_accuracy_m: number | null;
   area_acres: number | null;
   area_hectares: number | null;
+  area_source: 'unknown' | 'gps_polygon' | 'farmer_reported';
+  boundary_captured_at: string | null;
+  boundary_point_count: number | null;
+  boundary_mean_accuracy_m: number | null;
   boundary_geojson: { type: 'Polygon'; coordinates: number[][][] } | null;
   boundary_validation_status: 'unverified' | 'valid' | 'needs_review';
   created_at: string;
@@ -52,7 +56,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocati
   const load = useCallback(async () => {
     setLoading(true);
     const [plotResult, cropResult] = await Promise.all([
-      supabase.from('farm_plots').select('id,label,boundary_status,mapping_method,centroid_latitude,centroid_longitude,centroid_source,centroid_accuracy_m,area_acres,area_hectares,boundary_geojson,boundary_validation_status,created_at').eq('farm_id', farmId).eq('user_id', userId).order('created_at', { ascending: true }),
+      supabase.from('farm_plots').select('id,label,boundary_status,mapping_method,centroid_latitude,centroid_longitude,centroid_source,centroid_accuracy_m,area_acres,area_hectares,area_source,boundary_captured_at,boundary_point_count,boundary_mean_accuracy_m,boundary_geojson,boundary_validation_status,created_at').eq('farm_id', farmId).eq('user_id', userId).order('created_at', { ascending: true }),
       supabase.from('farm_crops').select('id,plot_id,crop_name').eq('farm_id', farmId).eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }),
     ]);
     if (plotResult.error || cropResult.error) {
@@ -129,7 +133,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocati
       const created: PlotRow = {
         id: plot.id, label: label.trim(), boundary_status: 'needs_boundary', mapping_method: 'point',
         centroid_latitude: farmLatitude, centroid_longitude: farmLongitude, centroid_source: 'farm_point',
-        centroid_accuracy_m: null, area_acres: null, area_hectares: null, boundary_geojson: null, boundary_validation_status: 'unverified', created_at: new Date().toISOString(),
+        centroid_accuracy_m: null, area_acres: null, area_hectares: null, area_source: 'unknown', boundary_captured_at: null, boundary_point_count: null, boundary_mean_accuracy_m: null, boundary_geojson: null, boundary_validation_status: 'unverified', created_at: new Date().toISOString(),
       };
       setNotice('Plot and crops saved under this farm.');
       await load();
@@ -179,8 +183,8 @@ export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocati
               <div className="min-w-0 w-full flex-1">
                 <h2 className="break-words font-semibold text-[#1d2d27]">{plot.label}</h2>
                 <p className="mt-1 text-xs text-[#66746b]">{cropNamesFor(plot.id).join(', ') || 'No crop linked yet'}</p>
-                <p className="mt-1 text-[11px] text-[#879188]">{plot.boundary_validation_status === 'needs_review' ? 'Saved boundary needs correction' : plot.boundary_status === 'mapped' ? (plot.mapping_method === 'manual_draw' ? 'Boundary drawn on map' : 'Boundary mapped by GPS walk') : plot.centroid_source === 'phone_gps' ? `GPS point only · accuracy ±${Math.round(plot.centroid_accuracy_m ?? 0)} m` : 'Uses parent farm location · plot boundary not mapped'}</p>
-                {plot.area_acres !== null && <p className="mt-1 text-xs text-[#52645a]">Approx. {Number(plot.area_acres).toFixed(2)} acres · {Number(plot.area_hectares || 0).toFixed(2)} hectares</p>}
+                <p className="mt-1 text-[11px] text-[#879188]">{plot.boundary_validation_status === 'needs_review' ? 'Saved boundary needs correction' : plot.boundary_status === 'mapped' ? (plot.mapping_method === 'gps_walk' ? 'Boundary recorded by GPS walk' : 'Legacy boundary · review capture method') : plot.centroid_source === 'phone_gps' ? `GPS point only · accuracy ±${Math.round(plot.centroid_accuracy_m ?? 0)} m` : 'Uses parent farm location · plot boundary not mapped'}</p>
+                {plot.area_acres !== null && <p className="mt-1 text-xs text-[#52645a]">{plot.area_source === 'farmer_reported' ? 'Farmer estimate · ' : 'Approx. '}{Number(plot.area_acres).toFixed(2)} acres · {Number(plot.area_hectares || 0).toFixed(2)} hectares</p>}
                 <PlotBoundaryEditor
                   plotId={plot.id}
                   farmId={farmId}
@@ -204,7 +208,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocati
       {!showAdd ? <button onClick={() => { setShowAdd(true); setError(''); setNotice(''); }} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#174432] px-4 py-3.5 text-sm font-semibold text-white"><Plus className="h-4 w-4"/>Add a plot</button> :
         <section className="mt-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
           <h2 className="font-semibold text-[#1d2d27]">Add a plot to {farmLabel}</h2>
-          <p className="mt-1 text-xs leading-5 text-[#66746b]">Give this section of your farm a name and register what grows there. You can draw and save this plot’s boundary after creating it.</p>
+          <p className="mt-1 text-xs leading-5 text-[#66746b]">Give this section of your farm a name and register what grows there. You can record its GPS boundary after creating it.</p>
           <label className="mt-3 block text-xs font-semibold text-[#52645a]">Plot name</label>
           <input value={label} onChange={event => setLabel(event.target.value)} maxLength={80} placeholder="e.g. Upper field" className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm text-[#1d2d27]"/>
           <fieldset className="mt-3">

@@ -23,5 +23,7 @@ jobs:
         run: npm run lint
       - name: Run disease validation tests
         run: npm run test:disease
+      - name: Run GPS plot geometry tests
+        run: npm run test:plot
       - name: Build application
         run: npm run build
