@@ -155,7 +155,7 @@ export async function updateFarm(userId: string, farm: Farm): Promise<Farm> {
     .update(toRow(userId, farm))
     .eq('id', farm.id)
     .eq('user_id', userId)
-    .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,farmer_role')
+    .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,district_unit_id,subcounty_unit_id,parish_unit_id,village_unit_id,farmer_role,farm_size_value,farm_size_unit,biggest_challenge,location_verification_status')
     .single();
   if (error) throw error;
   return fromRow(data as FarmRow);
@@ -363,15 +363,13 @@ export async function syncFarmCrops(
     const trimmed = name.trim();
     if (trimmed) desired.set(trimmed.toLowerCase(), trimmed);
   }
-  if (desired.size === 0) throw new Error('Select at least one crop grown on this plot.');
-  const targetPlotId = plotId || await getMainFarmPlotId(userId, farmId);
+  if (desired.size === 0) throw new Error('Select at least one crop grown on this farm.');
 
   const { data: existing, error: lookupError } = await supabase
     .from('farm_crops')
     .select('id,crop_name,is_active')
     .eq('farm_id', farmId)
-    .eq('user_id', userId)
-    .eq('plot_id', targetPlotId);
+    .eq('user_id', userId);
   if (lookupError) throw lookupError;
 
   const existingByName = new Map((existing ?? []).map(row => [row.crop_name.trim().toLowerCase(), row]));
@@ -383,15 +381,14 @@ export async function syncFarmCrops(
         .update({ is_active: shouldBeActive })
         .eq('id', row.id)
         .eq('farm_id', farmId)
-        .eq('user_id', userId)
-        .eq('plot_id', targetPlotId);
+        .eq('user_id', userId);
       if (error) throw error;
     }
   }
 
   const missing = [...desired.entries()]
     .filter(([key]) => !existingByName.has(key))
-    .map(([, crop_name]) => ({ user_id: userId, farm_id: farmId, plot_id: targetPlotId, crop_name, is_active: true }));
+    .map(([, crop_name]) => ({ user_id: userId, farm_id: farmId, plot_id: null, crop_name, is_active: true }));
   if (missing.length > 0) {
     const { error } = await supabase.from('farm_crops').insert(missing);
     if (error) throw error;
