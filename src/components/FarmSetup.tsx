@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { MapPin, LocateFixed, Loader2, Sprout, X } from 'lucide-react';
+import { useState } from 'react';
+import { Loader2, Sprout, X } from 'lucide-react';
 import { DISTRICTS } from '../data/districts';
-import { findNearestDistrict, type LocationStatus } from '../data/geolocation';
 import { SUPPORTED_CROP_NAMES } from '../data/supportedCrops';
 import type { District } from '../types';
-import { supabase } from '../lib/supabase';
 import type { FarmPlotBoundary, FarmQuestionnaireInput, FarmCropDetailsInput, FarmLivestockInput } from '../data/farms';
 import FarmLocationSelector, { type FarmAdministrativeLocation } from './FarmLocationSelector';
 
@@ -66,30 +64,6 @@ const LIVESTOCK_OPTIONS = ['Cattle', 'Goats', 'Sheep', 'Pigs', 'Chicken', 'Ducks
 export default function FarmSetup({ title = 'Set up your farm', onCancel, initialCrops = [], initialLabel = 'My farm', initialFarmerRole = 'unknown', initialLivestock = [], initialFarmQuestionnaire, initialCropDetails = [], initialLocation, initialBoundarySummary, onSave }: Props) {
   const [stage, setStage] = useState(0);
   const [selectedLocation, setSelectedLocation] = useState<FarmAdministrativeLocation | null>(null);
-  const [position, setPosition] = useState<{ latitude: number; longitude: number; accuracyM: number | null; capturedAt: string | null } | null>(() => initialLocation ? ({
-    latitude: initialLocation.latitude,
-    longitude: initialLocation.longitude,
-    accuracyM: initialLocation.accuracyM,
-    capturedAt: initialLocation.capturedAt,
-  }) : null);
-  const [locationSource, setLocationSource] = useState<'phone_gps' | 'manual_pin' | 'legacy_district' | null>(initialLocation?.locationSource ?? null);
-  const [approximateDistrictId, setApproximateDistrictId] = useState('');
-  const [boundaryPoints, setBoundaryPoints] = useState<BoundaryPoint[]>([]);
-  const [boundary, setBoundary] = useState<FarmPlotBoundary | null>(null);
-  const [recordingBoundary, setRecordingBoundary] = useState(false);
-  const [boundaryError, setBoundaryError] = useState('');
-  const boundaryWatchId = useRef<number | null>(null);
-  const [locationStatus, setLocationStatus] = useState<LocationStatus>('idle');
-  const [locationError, setLocationError] = useState('');
-  const [geocoding, setGeocoding] = useState(false);
-  const [area, setArea] = useState<{ displayName: string | null; village: string | null; parish: string | null; subcounty: string | null; district: string | null; region: string | null } | null>(() => initialLocation ? ({
-    displayName: initialLocation.locationLabel,
-    village: initialLocation.village,
-    parish: initialLocation.parish,
-    subcounty: initialLocation.subcounty,
-    district: initialLocation.district.name,
-    region: initialLocation.district.region,
-  }) : null);
   const [farmName, setFarmName] = useState(initialLabel);
   const [farmerRole, setFarmerRole] = useState<NonNullable<import('../types').Farm['farmerRole']>>(initialFarmerRole);
   const [crops, setCrops] = useState<string[]>(initialCrops);
@@ -106,174 +80,6 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
   const [livestock, setLivestock] = useState<FarmLivestockInput[]>(() => initialLivestock.map(item => ({ ...item })));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
-
-  const stopBoundaryWatch = () => {
-    if (boundaryWatchId.current !== null && navigator.geolocation) {
-      navigator.geolocation.clearWatch(boundaryWatchId.current);
-      boundaryWatchId.current = null;
-    }
-    setRecordingBoundary(false);
-  };
-
-  useEffect(() => () => {
-    if (boundaryWatchId.current !== null && navigator.geolocation) {
-      navigator.geolocation.clearWatch(boundaryWatchId.current);
-    }
-  }, []);
-
-  const startBoundaryWalk = () => {
-    if (!navigator.geolocation) {
-      setBoundaryError('This device cannot record a GPS boundary.');
-      return;
-    }
-    if (!position || locationSource !== 'phone_gps' || position.accuracyM === null || !position.capturedAt) {
-      setBoundaryError('Capture a precise farm GPS location before walking its boundary. A district estimate is not accurate enough.');
-      return;
-    }
-    setBoundary(null);
-    setBoundaryError('');
-    setBoundaryPoints([{
-      latitude: position.latitude,
-      longitude: position.longitude,
-      accuracyM: position.accuracyM,
-      capturedAt: position.capturedAt,
-    }]);
-    setRecordingBoundary(true);
-    boundaryWatchId.current = navigator.geolocation.watchPosition(
-      ({ coords }) => {
-        if (coords.accuracy > 100) {
-          setBoundaryError('GPS accuracy is weak. Move to a clearer area; this reading was not added.');
-          return;
-        }
-        const point: BoundaryPoint = {
-          latitude: coords.latitude,
-          longitude: coords.longitude,
-          accuracyM: coords.accuracy,
-          capturedAt: new Date().toISOString(),
-        };
-        setBoundaryPoints(current => {
-          const last = current[current.length - 1];
-          if (last && distanceMetres(last, point) < 3) return current;
-          return [...current, point].slice(-1200);
-        });
-        setBoundaryError('');
-      },
-      error => {
-        setBoundaryError(error.code === error.PERMISSION_DENIED
-          ? 'Location permission was denied. Allow GPS access and start the walk again.'
-          : 'GPS tracking paused. Check location services and try again.');
-        stopBoundaryWatch();
-      },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
-    );
-  };
-
-  const finishBoundaryWalk = () => {
-    stopBoundaryWatch();
-    if (boundaryPoints.length < 3) {
-      setBoundaryError('Walk at least three different corners before finishing the boundary.');
-      return;
-    }
-    try {
-      setBoundary(buildGpsBoundary(boundaryPoints));
-      setBoundaryError('');
-    } catch (error) {
-      setBoundaryError(error instanceof Error ? error.message : 'Could not calculate this boundary.');
-    }
-  };
-
-  const removeBoundary = () => {
-    stopBoundaryWatch();
-    setBoundaryPoints([]);
-    setBoundary(null);
-    setBoundaryError('');
-  };
-
-  const useDistrictEstimate = () => {
-    const district = DISTRICTS.find(item => item.id === approximateDistrictId);
-    if (!district) {
-      setLocationError('Select the district where this farm is located.');
-      return;
-    }
-    stopBoundaryWatch();
-    setBoundary(null);
-    setBoundaryPoints([]);
-    setBoundaryError('');
-    setPosition({
-      latitude: district.latitude,
-      longitude: district.longitude,
-      accuracyM: null,
-      capturedAt: null,
-    });
-    setLocationSource('legacy_district');
-    setArea({
-      displayName: `${district.name} District centre (approximate)`,
-      village: null,
-      parish: null,
-      subcounty: null,
-      district: district.name,
-      region: district.region,
-    });
-    setLocationError('');
-    setLocationStatus('success');
-  };
-
-  const captureLocation = () => {
-    if (!navigator.geolocation) {
-      setLocationStatus('unsupported');
-      setLocationError('This device does not support location. Try a device with GPS enabled.');
-      return;
-    }
-    setLocationStatus('detecting');
-    setLocationError('');
-    navigator.geolocation.getCurrentPosition(
-      async ({ coords }) => {
-        const captured = {
-          latitude: coords.latitude,
-          longitude: coords.longitude,
-          accuracyM: coords.accuracy,
-          capturedAt: new Date().toISOString(),
-        };
-        setPosition(captured);
-        setLocationSource('phone_gps');
-        setArea(null);
-        setLocationStatus('success');
-        setGeocoding(true);
-        try {
-          const { data: { session } } = await supabase.auth.getSession();
-          if (!session?.access_token) return;
-          const response = await fetch(`/api/geocode?latitude=${captured.latitude}&longitude=${captured.longitude}`, {
-            headers: { Authorization: `Bearer ${session.access_token}` },
-          });
-          if (!response.ok) return;
-          const result = await response.json() as {
-            found?: boolean; displayName?: string | null; village?: string | null;
-            parish?: string | null; subcounty?: string | null; district?: string | null; region?: string | null;
-          };
-          if (result.found) setArea({
-            displayName: result.displayName ?? null,
-            village: result.village ?? null,
-            parish: result.parish ?? null,
-            subcounty: result.subcounty ?? null,
-            district: result.district ?? null,
-            region: result.region ?? null,
-          });
-        } catch {
-          // Reverse geocoding is optional; the captured GPS coordinates remain authoritative.
-        } finally {
-          setGeocoding(false);
-        }
-      },
-      error => {
-        const status: LocationStatus = error.code === error.PERMISSION_DENIED ? 'denied' : 'error';
-        setLocationStatus(status);
-        setLocationError(status === 'denied'
-          ? 'Location permission was not granted. Allow location access in your browser settings and try again.'
-          : 'We could not get a GPS reading. Move to an open area and try again.');
-      },
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
-    );
-  };
 
   const toggleCrop = (crop: string) => {
     setCrops(current => current.includes(crop) ? current.filter(item => item !== crop) : [...current, crop]);
