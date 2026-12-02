@@ -30,13 +30,10 @@ export async function loadFarmContext(
   if (farmError) throw new Error(`Could not load farm: ${farmError.message}`);
   if (!farm) return null;
 
-  const [profileResult, plotsResult, cropsResult, livestockResult, soilResult, carePlansResult, eventsResult, intelligenceResult, satelliteResult] = await Promise.all([
+  const [profileResult, cropsResult, livestockResult, soilResult, carePlansResult, eventsResult, intelligenceResult] = await Promise.all([
     supabase.from('profiles').select('full_name,preferred_language,decision_style').eq('id', userId).maybeSingle(),
-    supabase.from('farm_plots')
-      .select('id,label,boundary_status,mapping_method,boundary_validation_status,centroid_latitude,centroid_longitude,centroid_source,centroid_accuracy_m,area_acres,area_hectares,area_source,boundary_captured_at,boundary_point_count,boundary_mean_accuracy_m,created_at')
-      .eq('user_id', userId).eq('farm_id', farmId).order('created_at', { ascending: true }),
     supabase.from('farm_crops')
-      .select('id,plot_id,crop_name,variety,planting_date,growth_stage,area_value,area_unit,area_share_percent,input_source,fertiliser_manure_applied,notes,is_active,created_at,updated_at')
+      .select('id,plot_id,crop_name,variety,planting_date,planting_date_type,growth_stage,area_value,area_unit,area_share_percent,input_source,fertiliser_manure_applied,notes,is_active,created_at,updated_at')
       .eq('user_id', userId).eq('farm_id', farmId).eq('is_active', true)
       .order('created_at', { ascending: true }),
     supabase.from('farm_livestock')
@@ -61,20 +58,15 @@ export async function loadFarmContext(
       .gt('expires_at', new Date().toISOString())
       .or('country_code.eq.UG,country_code.is.null')
       .order('published_at', { ascending: false, nullsFirst: false }).limit(60),
-    supabase.from('plot_satellite_observations')
-      .select('id,plot_id,observation_start,observation_end,mean_ndvi,standard_deviation,valid_pixel_percent,spatial_resolution_m,source,created_at')
-      .eq('user_id', userId).order('observation_end', { ascending: false }).limit(100),
   ]);
 
   const failed = [
     profileResult.error && `profile: ${profileResult.error.message}`,
-    plotsResult.error && `plots: ${plotsResult.error.message}`,
     cropsResult.error && `crops: ${cropsResult.error.message}`,
     livestockResult.error && `livestock: ${livestockResult.error.message}`,
     soilResult.error && `soil assessments: ${soilResult.error.message}`,
     carePlansResult.error && `crop-care plans: ${carePlansResult.error.message}`,
     eventsResult.error && `farm events: ${eventsResult.error.message}`,
-    satelliteResult.error && `satellite observations: ${satelliteResult.error.message}`,
   ].filter(Boolean);
 
   if (failed.length) throw new Error(`Could not load complete farm context (${failed.join('; ')}).`);
@@ -117,13 +109,14 @@ export async function loadFarmContext(
   return {
     farm,
     profile: profileResult.data || null,
-    plots: plotsResult.data || [],
+    // Plot mapping was removed from V1. Crop and farm intelligence is farm-scoped.
+    plots: [],
     farmEvents: eventsResult.data || [],
     crops: cropsResult.data || [],
     livestock: livestockResult.data || [],
     soilAssessments: soilResult.data || [],
     cropCarePlans: carePlansResult.data || [],
-    satelliteObservations: satelliteResult.data || [],
+    satelliteObservations: [],
     intelligenceItems,
   };
 }
