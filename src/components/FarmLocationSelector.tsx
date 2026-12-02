@@ -86,6 +86,7 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
   const [subcountyId, setSubcountyId] = useState(initialSubcountyId || '');
   const [villageQuery, setVillageQuery] = useState(initialVillage || '');
   const [selectedVillage, setSelectedVillage] = useState<AdminUnit | null>(null);
+  const [restoreInitialVillage, setRestoreInitialVillage] = useState(Boolean(initialVillage));
   const [districtCentre, setDistrictCentre] = useState<{ latitude: number; longitude: number } | null>(null);
   const [loadingDistricts, setLoadingDistricts] = useState(true);
   const [loadingSubcounties, setLoadingSubcounties] = useState(false);
@@ -164,15 +165,16 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
         const rows = Array.isArray(data?.items) ? data.items : [];
         const mapped = rows.map((item: any) => ({ ...item, name: item.village || item.name })).filter((item: AdminUnit) => item.name);
         setVillages(mapped);
-        if (initialVillage) {
+        if (restoreInitialVillage && initialVillage) {
           const exact = mapped.find((item: AdminUnit) => item.name.toLowerCase() === initialVillage.toLowerCase());
           if (exact) { setSelectedVillage(exact); setVillageQuery(exact.name); }
+          setRestoreInitialVillage(false);
         }
       })
       .catch(reason => { if (!cancelled && reason?.name !== 'AbortError') setError(reason instanceof Error ? reason.message : 'Could not search villages.'); })
       .finally(() => { if (!cancelled) setLoadingVillages(false); });
     return () => { cancelled = true; controller.abort(); };
-  }, [districtId, subcountyId, villageQuery, initialVillage]);
+  }, [districtId, subcountyId, villageQuery, initialVillage, restoreInitialVillage]);
 
   useEffect(() => {
     if (!selectedDistrict || !selectedSubcounty || !selectedVillage || !districtCentre) { onChange(null); return; }
@@ -191,6 +193,7 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
   }, [selectedDistrict, selectedSubcounty, selectedVillage, districtCentre, onChange]);
 
   const chooseDistrict = (value: string) => {
+    setRestoreInitialVillage(false);
     setDistrictId(value);
     setSubcountyId('');
     setVillageQuery('');
@@ -199,6 +202,7 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
   };
 
   const chooseSubcounty = (value: string) => {
+    setRestoreInitialVillage(false);
     setSubcountyId(value);
     setVillageQuery('');
     setSelectedVillage(null);
