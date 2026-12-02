@@ -64,7 +64,7 @@ function normaliseCrop(value: string) {
   return crop;
 }
 
-function CropCard({ row, rowKey, userId, farmId, weather }: { row: any; rowKey: string; userId: string; farmId: string; weather: WeatherData | null }) {
+function CropCard({ row, rowKey, userId, farmId, weather }: { key?: React.Key; row: any; rowKey: string; userId: string; farmId: string; weather: WeatherData | null }) {
   const plan = PLANS.find(item => item.crop === normaliseCrop(row.crop_name));
   const [stage, setStage] = useState<string>(row.growth_stage || '');
   const [saving, setSaving] = useState(false);
