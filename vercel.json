@@ -1,7 +1,20 @@
 {
   "rewrites": [
-    { "source": "/command-centre", "destination": "/index.html" },
-    { "source": "/command-centre/", "destination": "/index.html" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/api/uganda-data/:path*",
+      "destination": "https://data.mnwll.tech/api/:path*"
+    },
+    {
+      "source": "/command-centre",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/command-centre/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ]
 }
