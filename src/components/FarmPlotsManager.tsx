@@ -192,7 +192,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocati
                 <button type="button" onClick={()=>onSelectPlot(plot,cropNamesFor(plot.id)[0] || '')} className={activePlotId===plot.id ? 'mt-2 rounded-lg bg-[#174432] px-3 py-2 text-[11px] font-semibold text-white' : 'mt-2 rounded-lg border border-[#c6d4c0] bg-white px-3 py-2 text-[11px] font-semibold text-[#285b40]'}>{activePlotId===plot.id ? 'Currently selected' : 'Select this plot'}</button>
               </div>
               <span className={plot.boundary_status === 'mapped' ? 'rounded-full bg-[#e7eddf] px-2 py-1 text-[10px] font-semibold text-[#285b40]' : 'rounded-full bg-[#f5ebd2] px-2 py-1 text-[10px] font-semibold text-[#8b6531]'}>
-                {plot.boundary_status === 'mapped' ? 'Mapped' : 'Mapping later'}
+                {plot.boundary_status === 'mapped' ? 'Mapped' : 'Needs mapping'}
               </span>
             </div>
           </article>)}
@@ -202,7 +202,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocati
       {!showAdd ? <button onClick={() => { setShowAdd(true); setError(''); setNotice(''); }} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#174432] px-4 py-3.5 text-sm font-semibold text-white"><Plus className="h-4 w-4"/>Add a plot</button> :
         <section className="mt-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
           <h2 className="font-semibold text-[#1d2d27]">Add a plot to {farmLabel}</h2>
-          <p className="mt-1 text-xs leading-5 text-[#66746b]">Give this section of your farm a name and register what grows there. Location mapping will be handled separately later.</p>
+          <p className="mt-1 text-xs leading-5 text-[#66746b]">Give this section of your farm a name and register what grows there. You can draw and save this plot’s boundary after creating it.</p>
           <label className="mt-3 block text-xs font-semibold text-[#52645a]">Plot name</label>
           <input value={label} onChange={event => setLabel(event.target.value)} maxLength={80} placeholder="e.g. Upper field" className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm text-[#1d2d27]"/>
           <fieldset className="mt-3">
