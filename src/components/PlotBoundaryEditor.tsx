@@ -69,21 +69,28 @@ function loadMapLibraries(): Promise<void> {
   return librariesPromise;
 }
 
-const mapStyle = {
-  version: 8,
-  sources: {
-    satellite: {
-      type: 'raster',
-      // EOxCloudless 2016 is CC BY 4.0 and explicitly permitted for commercial
-      // embedded basemaps. Its public endpoint has no uptime SLA.
-      tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg'],
-      tileSize: 256,
-      maxzoom: 14,
-      attribution: '<a href="https://cloudless.eox.at" target="_blank" rel="noopener noreferrer">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 &amp; 2017)',
+const arcgisApiKey = import.meta.env.VITE_ARCGIS_API_KEY;
+
+function buildSatelliteStyle() {
+  if (!arcgisApiKey) {
+    throw new Error('Satellite imagery is not configured yet. Add the ArcGIS API key to the production environment.');
+  }
+  return {
+    version: 8,
+    sources: {
+      satellite: {
+        type: 'raster',
+        tiles: [
+          `https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/beta/arcgis/imagery/static/tile/{z}/{y}/{x}?token=${encodeURIComponent(arcgisApiKey)}`,
+        ],
+        tileSize: 256,
+        maxzoom: 19,
+        attribution: '<a href="https://www.esri.com/" target="_blank" rel="noopener noreferrer">Powered by Esri</a> · Esri World Imagery and data providers',
+      },
     },
-  },
-  layers: [{ id: 'satellite', type: 'raster', source: 'satellite' }],
-};
+    layers: [{ id: 'satellite', type: 'raster', source: 'satellite' }],
+  };
+}
 
 function isSelfIntersecting(ring: number[][]): boolean {
   const points = ring.slice(0, -1);
@@ -140,7 +147,7 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, center, ini
       const maplibregl = window.maplibregl;
       map = new maplibregl.Map({
         container: mapElement.current,
-        style: mapStyle,
+        style: buildSatelliteStyle(),
         center: [center[1], center[0]],
         zoom: 16,
         maxZoom: 21,
