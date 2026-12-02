@@ -123,7 +123,8 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
     let cancelled = false;
     setLoadingSubcounties(true);
     setError('');
-    setSubcountyId(initialSubcountyId || '');
+    const restoreSubcounty = districtId === initialDistrictId || selectedDistrict?.name.toLowerCase() === initialDistrictName?.toLowerCase();
+    setSubcountyId(restoreSubcounty ? initialSubcountyId || '' : '');
     setSelectedVillage(null);
     setVillages([]);
     setDistrictCentre(null);
@@ -139,8 +140,8 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
       setSubcounties(rows.filter((item: AdminUnit) => item.id && item.name).sort((a: AdminUnit, b: AdminUnit) => a.name.localeCompare(b.name)));
       const feature = features.find(item => item.properties?.id === districtId);
       setDistrictCentre(geometryCentroid(feature?.geometry));
-      if (initialSubcountyId && rows.some((item: AdminUnit) => item.id === initialSubcountyId)) setSubcountyId(initialSubcountyId);
-      else if (initialSubcountyName) {
+      if (restoreSubcounty && initialSubcountyId && rows.some((item: AdminUnit) => item.id === initialSubcountyId)) setSubcountyId(initialSubcountyId);
+      else if (restoreSubcounty && initialSubcountyName) {
         const match = rows.find((item: AdminUnit) => item.name.toLowerCase() === initialSubcountyName.toLowerCase());
         if (match) setSubcountyId(match.id);
       }
