@@ -168,6 +168,12 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, center, ini
           draw.setMode('select');
           setMode('select');
           setAreaSqM(polygonAreaSquareMetres(initialBoundary.coordinates[0]));
+          const ring = initialBoundary.coordinates[0];
+          if (ring.length > 1) {
+            const bounds = new maplibregl.LngLatBounds();
+            ring.forEach(([longitude, latitude]) => bounds.extend([longitude, latitude]));
+            map.fitBounds(bounds, { padding: 48, maxZoom: 18, duration: 0 });
+          }
         } else {
           draw.setMode('polygon');
           setMode('polygon');
@@ -272,27 +278,31 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, center, ini
         <>
           <div className="mb-2 flex items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold text-[#1d2d27]">{validationStatus === 'needs_review' ? 'Correct this plot boundary' : 'Draw your plot boundary'}</p>
-              <p className="text-[10px] text-[#66746b]">Tap the map to add corners. Select a boundary to move its corners.</p>
+              <p className="text-sm font-semibold text-[#1d2d27]">{validationStatus === 'needs_review' ? 'Fix your plot outline' : initialBoundary ? 'Edit your plot outline' : 'Mark your plot on the map'}</p>
+              <p className="text-xs text-[#66746b]">Move the map until your field is visible, then mark its edges.</p>
             </div>
             <button type="button" onClick={() => setExpanded(false)} aria-label="Close map" className="rounded-lg p-2 text-[#66746b]"><X className="h-4 w-4"/></button>
           </div>
           <div ref={mapElement} className="h-[clamp(260px,42svh,420px)] min-h-[260px] w-full max-w-full overflow-hidden rounded-xl bg-[#e7eddf]" />
-          {!ready && !error && <p className="mt-2 text-xs text-[#66746b]">Loading map…</p>}
+          {!ready && !error && <p className="mt-2 rounded-lg bg-[#f4f7f1] p-3 text-xs text-[#66746b]">Getting your map ready…</p>}
           {ready && (
-            <div className="mt-2 flex min-w-0 flex-wrap gap-2">
-              <button type="button" onClick={() => changeMode('polygon')} className={mode === 'polygon' ? 'rounded-lg bg-[#174432] px-3 py-2 text-[11px] font-semibold text-white' : 'rounded-lg border border-[#dce5d7] px-3 py-2 text-[11px] text-[#285b40]'}>Draw boundary</button>
-              <button type="button" onClick={() => changeMode('select')} className={mode === 'select' ? 'rounded-lg bg-[#174432] px-3 py-2 text-[11px] font-semibold text-white' : 'rounded-lg border border-[#dce5d7] px-3 py-2 text-[11px] text-[#285b40]'}>Edit corners</button>
-              <button type="button" onClick={() => { drawRef.current?.clear(); setAreaSqM(null); changeMode('polygon'); }} className="rounded-lg border border-[#dce5d7] px-3 py-2 text-[11px] text-[#66746b]">Clear and redraw</button>
+            <div className="mt-3 rounded-xl bg-[#f4f7f1] p-3">
+              <p className="text-xs font-semibold text-[#174432]">{mode === 'polygon' ? 'Step 1 · Mark the field edges' : 'Step 2 · Adjust the outline'}</p>
+              <p className="mt-1 text-xs leading-5 text-[#52645a]">{mode === 'polygon' ? 'Tap once at each corner of your field, moving around the edge in order. Finish by tapping your starting point.' : 'Tap the outline, then drag its corner points to the right places. You can move the map with one finger.'}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" onClick={() => changeMode('polygon')} className={mode === 'polygon' ? 'rounded-lg bg-[#174432] px-3 py-2.5 text-xs font-semibold text-white' : 'rounded-lg border border-[#cbd8ca] bg-white px-3 py-2.5 text-xs font-semibold text-[#285b40]'}>Mark edges</button>
+                <button type="button" onClick={() => changeMode('select')} className={mode === 'select' ? 'rounded-lg bg-[#174432] px-3 py-2.5 text-xs font-semibold text-white' : 'rounded-lg border border-[#cbd8ca] bg-white px-3 py-2.5 text-xs font-semibold text-[#285b40]'}>Adjust corners</button>
+                <button type="button" onClick={() => { drawRef.current?.clear(); setAreaSqM(null); changeMode('polygon'); }} className="rounded-lg px-3 py-2.5 text-xs font-medium text-[#8a5141]">Start over</button>
+              </div>
             </div>
           )}
-          {areaSqM !== null && <p className="mt-2 text-xs font-medium text-[#285b40]">Calculated area: {(areaSqM / 10000).toFixed(3)} hectares · {(areaSqM / 4046.8564224).toFixed(3)} acres</p>}
-          <p className="mt-2 text-[10px] leading-4 text-[#879188]">Map-drawn boundaries are estimates. For more precise boundaries, walk the plot perimeter with GPS. Sentinel-2 pixels are 10m; this does not guarantee 10m boundary accuracy.</p>
+          {areaSqM !== null && <div className="mt-3 rounded-xl border border-[#dce5d7] p-3"><p className="text-[10px] font-semibold uppercase tracking-wide text-[#66746b]">Estimated plot size</p><p className="mt-1 text-lg font-semibold text-[#174432]">{(areaSqM / 10000).toFixed(3)} hectares</p><p className="text-xs text-[#66746b]">{(areaSqM / 4046.8564224).toFixed(3)} acres</p></div>}
+          <p className="mt-2 text-[10px] leading-4 text-[#879188]">This is an estimate from the outline you draw. For greater accuracy, record the field edge with GPS.</p>
           {error && <p role="alert" className="mt-2 rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{error}</p>}
           <div className="mt-3 flex min-w-0 gap-2">
             <button type="button" onClick={() => setExpanded(false)} disabled={saving} className="flex-1 rounded-lg border border-[#dce5d7] px-3 py-2.5 text-xs font-semibold text-[#52645a]">Cancel</button>
             <button type="button" onClick={() => void saveBoundary()} disabled={!ready || saving} className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg bg-[#174432] px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">
-              <Save className="h-3.5 w-3.5"/>{saving ? 'Saving…' : 'Save boundary'}
+              <Save className="h-3.5 w-3.5"/>{saving ? 'Saving…' : 'Save plot outline'}
             </button>
           </div>
         </>
