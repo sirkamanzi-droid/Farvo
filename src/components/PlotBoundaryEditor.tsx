@@ -1,24 +1,74 @@
 import React, { useEffect, useRef, useState } from 'react';
-import maplibregl from 'maplibre-gl';
-import 'maplibre-gl/dist/maplibre-gl.css';
-import { TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw';
-import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter';
-import area from '@turf/area';
-import booleanValid from '@turf/boolean-valid';
-import type { Feature, Polygon } from 'geojson';
 import { MapPin, Pencil, Save, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
+declare global {
+  interface Window {
+    maplibregl?: any;
+    terraDraw?: any;
+    terraDrawMaplibreGlAdapter?: any;
+  }
+}
+
+type PolygonGeometry = { type: 'Polygon'; coordinates: number[][][] };
 type Props = {
   plotId: string;
   farmId: string;
   userId: string;
   center: [number, number];
-  initialBoundary: Polygon | null;
+  initialBoundary: PolygonGeometry | null;
   onSaved: () => void;
 };
 
-const mapStyle: maplibregl.StyleSpecification = {
+const LIBRARIES = [
+  { key: 'maplibre', url: 'https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js' },
+  { key: 'terra-draw', url: 'https://unpkg.com/terra-draw@1.31.1/dist/terra-draw.umd.js' },
+  { key: 'terra-draw-adapter', url: 'https://unpkg.com/terra-draw-maplibre-gl-adapter@1.3.0/dist/terra-draw-maplibre-gl-adapter.umd.js' },
+];
+
+let librariesPromise: Promise<void> | null = null;
+function loadMapLibraries(): Promise<void> {
+  if (window.maplibregl && window.terraDraw && window.terraDrawMaplibreGlAdapter) return Promise.resolve();
+  if (librariesPromise) return librariesPromise;
+  librariesPromise = new Promise((resolve, reject) => {
+    if (!document.querySelector('link[data-omulimi-maplibre]')) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css';
+      link.dataset.omulimiMaplibre = 'true';
+      document.head.appendChild(link);
+    }
+    const loadAt = (index: number) => {
+      if (index >= LIBRARIES.length) {
+        if (window.maplibregl && window.terraDraw && window.terraDrawMaplibreGlAdapter) resolve();
+        else reject(new Error('The mapping tools did not initialise correctly.'));
+        return;
+      }
+      const item = LIBRARIES[index];
+      const existing = document.querySelector<HTMLScriptElement>(`script[data-omulimi-${item.key}]`);
+      if (existing?.dataset.loaded === 'true') return loadAt(index + 1);
+      const script = existing || document.createElement('script');
+      script.src = item.url;
+      script.async = true;
+      script.dataset[`omulimi${item.key.replace(/(^|-)([a-z])/g, (_m, _h, letter) => letter.toUpperCase())}`] = 'true';
+      script.dataset.loaded = 'false';
+      script.onload = () => { script.dataset.loaded = 'true'; loadAt(index + 1); };
+      script.onerror = () => reject(new Error('The mapping tools could not load. Check your internet connection and try again.'));
+      if (!existing) document.head.appendChild(script);
+      else if (existing.dataset.loaded !== 'true') {
+        existing.addEventListener('load', () => { existing.dataset.loaded = 'true'; loadAt(index + 1); }, { once: true });
+        existing.addEventListener('error', () => reject(new Error('The mapping tools could not load.')), { once: true });
+      }
+    };
+    loadAt(0);
+  }).catch(error => {
+    librariesPromise = null;
+    throw error;
+  });
+  return librariesPromise;
+}
+
+const mapStyle = {
   version: 8,
   sources: {
     osm: {
@@ -31,16 +81,45 @@ const mapStyle: maplibregl.StyleSpecification = {
   layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
 };
 
-function polygonFromSnapshot(snapshot: any[]): Feature<Polygon> | null {
-  const feature = snapshot.find(item => item?.properties?.mode === 'polygon' && item?.geometry?.type === 'Polygon');
-  if (!feature) return null;
-  return feature as Feature<Polygon>;
+function isSelfIntersecting(ring: number[][]): boolean {
+  const points = ring.slice(0, -1);
+  const orient = (a: number[], b: number[], c: number[]) =>
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const intersects = (a: number[], b: number[], c: number[], d: number[]) => {
+    const o1 = orient(a, b, c), o2 = orient(a, b, d);
+    const o3 = orient(c, d, a), o4 = orient(c, d, b);
+    return ((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) &&
+      ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0));
+  };
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    for (let j = i + 1; j < points.length; j++) {
+      if (j === i || j === (i + 1) % points.length || (j + 1) % points.length === i) continue;
+      if (intersects(a, b, points[j], points[(j + 1) % points.length])) return true;
+    }
+  }
+  return false;
+}
+
+function polygonAreaSquareMetres(ring: number[][]): number {
+  const radians = Math.PI / 180;
+  let sum = 0;
+  for (let i = 0; i < ring.length - 1; i++) {
+    const [lon1, lat1] = ring[i];
+    const [lon2, lat2] = ring[i + 1];
+    sum += (lon2 - lon1) * radians * (2 + Math.sin(lat1 * radians) + Math.sin(lat2 * radians));
+  }
+  return Math.abs(sum * 6371008.8 * 6371008.8 / 2);
+}
+
+function polygonFeature(snapshot: any[]): any | null {
+  return snapshot.find(item => item?.properties?.mode === 'polygon' && item?.geometry?.type === 'Polygon') || null;
 }
 
 export default function PlotBoundaryEditor({ plotId, farmId, userId, center, initialBoundary, onSaved }: Props) {
   const mapElement = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<maplibregl.Map | null>(null);
-  const drawRef = useRef<TerraDraw | null>(null);
+  const mapRef = useRef<any>(null);
+  const drawRef = useRef<any>(null);
   const [expanded, setExpanded] = useState(false);
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<'polygon' | 'select'>('polygon');
@@ -49,51 +128,60 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, center, ini
   const [areaSqM, setAreaSqM] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!expanded || !mapElement.current || mapRef.current) return;
-    const map = new maplibregl.Map({
-      container: mapElement.current,
-      style: mapStyle,
-      center: [center[1], center[0]],
-      zoom: 16,
-      maxZoom: 21,
-      attributionControl: true,
-    });
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-    mapRef.current = map;
-
-    map.once('load', () => {
-      const draw = new TerraDraw({
-        adapter: new TerraDrawMapLibreGLAdapter({ map }),
-        modes: [
-          new TerraDrawPolygonMode(),
-          new TerraDrawSelectMode({ flags: { polygon: { feature: { draggable: true, coordinates: { midpoints: true, draggable: true, deletable: true } } } } }),
-        ],
+    let disposed = false;
+    let map: any;
+    if (!expanded || !mapElement.current) return;
+    loadMapLibraries().then(() => {
+      if (disposed || !mapElement.current) return;
+      const maplibregl = window.maplibregl;
+      map = new maplibregl.Map({
+        container: mapElement.current,
+        style: mapStyle,
+        center: [center[1], center[0]],
+        zoom: 16,
+        maxZoom: 21,
+        attributionControl: true,
       });
-      draw.start();
-      if (initialBoundary) {
-        draw.addFeatures([{
-          id: 'saved-plot-boundary',
-          type: 'Feature',
-          properties: { mode: 'polygon' },
-          geometry: initialBoundary,
-        } as any]);
-        draw.setMode('select');
-        setMode('select');
-        try {
-          const existing = { type: 'Feature', properties: {}, geometry: initialBoundary } as Feature<Polygon>;
-          setAreaSqM(area(existing));
-        } catch { setAreaSqM(null); }
-      } else {
-        draw.setMode('polygon');
-      }
-      drawRef.current = draw;
-      setReady(true);
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+      mapRef.current = map;
+      map.once('load', () => {
+        if (disposed) return;
+        const { TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } = window.terraDraw;
+        const { TerraDrawMapLibreGLAdapter } = window.terraDrawMaplibreGlAdapter;
+        const editable = { feature: { draggable: true, coordinates: { midpoints: true, draggable: true, deletable: true } } };
+        const draw = new TerraDraw({
+          adapter: new TerraDrawMapLibreGLAdapter({ map }),
+          modes: [
+            new TerraDrawPolygonMode(),
+            new TerraDrawSelectMode({ flags: { polygon: editable } }),
+          ],
+        });
+        draw.start();
+        if (initialBoundary) {
+          draw.addFeatures([{
+            id: 'saved-plot-boundary',
+            type: 'Feature',
+            properties: { mode: 'polygon' },
+            geometry: initialBoundary,
+          }]);
+          draw.setMode('select');
+          setMode('select');
+          setAreaSqM(polygonAreaSquareMetres(initialBoundary.coordinates[0]));
+        } else {
+          draw.setMode('polygon');
+          setMode('polygon');
+        }
+        drawRef.current = draw;
+        setReady(true);
+      });
+    }).catch(cause => {
+      if (!disposed) setError(cause instanceof Error ? cause.message : 'The map could not load.');
     });
-
     return () => {
+      disposed = true;
       drawRef.current?.stop();
       drawRef.current = null;
-      map.remove();
+      if (map) map.remove();
       mapRef.current = null;
       setReady(false);
     };
@@ -116,29 +204,30 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, center, ini
     setSaving(true);
     setError('');
     try {
-      const feature = polygonFromSnapshot(drawRef.current.getSnapshot() as any[]);
+      const feature = polygonFeature(drawRef.current.getSnapshot());
       if (!feature) throw new Error('Draw a plot boundary before saving.');
       const coordinates = feature.geometry.coordinates;
-      if (coordinates.length !== 1 || coordinates[0].length < 4) {
-        throw new Error('A plot boundary must be one closed polygon with at least three corners.');
+      if (coordinates.length !== 1 || !Array.isArray(coordinates[0]) || coordinates[0].length < 4) {
+        throw new Error('A plot boundary must be one polygon with at least three corners.');
       }
-      const ring = coordinates[0];
-      const first = ring[0];
-      const last = ring[ring.length - 1];
+      const ring = coordinates[0] as number[][];
+      if (!ring.every(point => Array.isArray(point) && point.length >= 2 &&
+        Number.isFinite(point[0]) && Number.isFinite(point[1]) &&
+        point[0] >= -180 && point[0] <= 180 && point[1] >= -90 && point[1] <= 90)) {
+        throw new Error('The boundary contains an invalid map coordinate.');
+      }
+      const first = ring[0], last = ring[ring.length - 1];
       if (first[0] !== last[0] || first[1] !== last[1]) {
         throw new Error('The boundary is not closed. Finish the polygon and try again.');
       }
-      if (!booleanValid(feature)) {
-        throw new Error('This boundary crosses itself or has invalid geometry. Edit the corners and try again.');
+      if (isSelfIntersecting(ring)) throw new Error('This boundary crosses itself. Edit the corners and try again.');
+      const squareMetres = polygonAreaSquareMetres(ring);
+      if (!Number.isFinite(squareMetres) || squareMetres < 25 || squareMetres > 100000000) {
+        throw new Error('This plot area is outside the supported range. Check the boundary corners.');
       }
-      const squareMetres = area(feature);
-      if (!Number.isFinite(squareMetres) || squareMetres <= 0) {
-        throw new Error('We could not calculate this plot area. Adjust the boundary and try again.');
-      }
-      const longitudes = ring.slice(0, -1).map(point => point[0]);
-      const latitudes = ring.slice(0, -1).map(point => point[1]);
-      const centroidLongitude = longitudes.reduce((sum, value) => sum + value, 0) / longitudes.length;
-      const centroidLatitude = latitudes.reduce((sum, value) => sum + value, 0) / latitudes.length;
+      const points = ring.slice(0, -1);
+      const centroidLongitude = points.reduce((sum, point) => sum + point[0], 0) / points.length;
+      const centroidLatitude = points.reduce((sum, point) => sum + point[1], 0) / points.length;
       const { error: updateError } = await supabase.from('farm_plots').update({
         boundary_geojson: feature.geometry,
         boundary_status: 'mapped',
@@ -188,7 +277,7 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, center, ini
             <button type="button" onClick={() => setExpanded(false)} aria-label="Close map" className="rounded-lg p-2 text-[#66746b]"><X className="h-4 w-4"/></button>
           </div>
           <div ref={mapElement} className="h-[340px] w-full overflow-hidden rounded-xl bg-[#e7eddf]" />
-          {!ready && <p className="mt-2 text-xs text-[#66746b]">Loading map…</p>}
+          {!ready && !error && <p className="mt-2 text-xs text-[#66746b]">Loading map…</p>}
           {ready && (
             <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" onClick={() => changeMode('polygon')} className={mode === 'polygon' ? 'rounded-lg bg-[#174432] px-3 py-2 text-[11px] font-semibold text-white' : 'rounded-lg border border-[#dce5d7] px-3 py-2 text-[11px] text-[#285b40]'}>Draw boundary</button>
@@ -197,7 +286,7 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, center, ini
             </div>
           )}
           {areaSqM !== null && <p className="mt-2 text-xs font-medium text-[#285b40]">Calculated area: {(areaSqM / 10000).toFixed(3)} hectares · {(areaSqM / 4046.8564224).toFixed(3)} acres</p>}
-          <p className="mt-2 text-[10px] leading-4 text-[#879188]">Map-drawn boundaries are estimates. For more precise boundaries, walk the plot perimeter with GPS. Satellite pixels are 10m; they do not guarantee 10m boundary accuracy.</p>
+          <p className="mt-2 text-[10px] leading-4 text-[#879188]">Map-drawn boundaries are estimates. For more precise boundaries, walk the plot perimeter with GPS. Sentinel-2 pixels are 10m; this does not guarantee 10m boundary accuracy.</p>
           {error && <p role="alert" className="mt-2 rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{error}</p>}
           <div className="mt-3 flex gap-2">
             <button type="button" onClick={() => setExpanded(false)} disabled={saving} className="flex-1 rounded-lg border border-[#dce5d7] px-3 py-2.5 text-xs font-semibold text-[#52645a]">Cancel</button>
