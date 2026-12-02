@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, CheckCircle2, CircleDot, LocateFixed, MapPin, Pause, Play, RotateCcw, Save, StopCircle } from 'lucide-react';
+import { Activity, CheckCircle2, LocateFixed, MapPin, Play, RotateCcw, Save, StopCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import {
   closePolygonRing,
@@ -86,6 +86,19 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, initialBoun
   const ring = useMemo(() => closePolygonRing(points), [points]);
   const ringError = points.length >= 3 ? validatePlotRing(ring) : null;
   const areaSquareMetres = points.length >= 3 && !ringError ? polygonAreaSquareMetres(ring) : null;
+  const tracePath = useMemo(() => {
+    if (!points.length) return '';
+    const longitudes = points.map(point => point.longitude);
+    const latitudes = points.map(point => point.latitude);
+    const minLon = Math.min(...longitudes), maxLon = Math.max(...longitudes);
+    const minLat = Math.min(...latitudes), maxLat = Math.max(...latitudes);
+    const width = Math.max(0.000001, maxLon - minLon), height = Math.max(0.000001, maxLat - minLat);
+    return points.map((point, index) => {
+      const x = 15 + ((point.longitude - minLon) / width) * 270;
+      const y = 125 - ((point.latitude - minLat) / height) * 110;
+      return (index ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+  }, [points]);
   const isExistingBoundary = Boolean(initialBoundary);
 
   const startWalk = () => {
@@ -159,6 +172,11 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, initialBoun
     }
     setLocatingPoint(true);
     navigator.geolocation.getCurrentPosition(position => {
+      if (!Number.isFinite(position.coords.accuracy) || position.coords.accuracy > 50) {
+        setError('GPS accuracy is too low right now. Move to a more open area and try again.');
+        setLocatingPoint(false);
+        return;
+      }
       setPointLocation({
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
@@ -293,10 +311,11 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, initialBoun
             {points.length ? (
               <>
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#174432]"><Activity className="h-4 w-4"/>GPS trace recorded</div>
-                <div className="mt-2 flex flex-wrap gap-1">
-                  {points.slice(-24).map((point, index) => <span key={point.timestamp + '-' + index} className="h-2 w-2 rounded-full bg-[#27845b]"/>)}
-                </div>
-                <p className="mt-2 text-[10px] text-[#66746b]">Showing the latest {Math.min(points.length, 24)} accepted GPS positions. No map or satellite imagery is used.</p>
+                <svg viewBox="0 0 300 140" role="img" aria-label="GPS path trace" className="mt-2 h-32 w-full rounded-lg bg-white">
+                  <path d={tracePath} fill="none" stroke="#27845b" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+                  <circle cx="15" cy="125" r="4" fill="#174432"/>
+                </svg>
+                <p className="mt-2 text-[10px] text-[#66746b]">GPS path from the positions recorded during this walk. No map or satellite imagery is used.</p>
               </>
             ) : (
               <div className="py-3 text-center">
@@ -314,6 +333,7 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, initialBoun
             ) : (
               <button type="button" onClick={stopWalk} className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#8b6531] px-3 py-3 text-xs font-semibold text-white"><StopCircle className="h-4 w-4"/>Stop walk</button>
             )}
+            <button type="button" onClick={() => updatePoints(pointsRef.current.slice(0, -1))} disabled={saving || points.length === 0} className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#dce5d7] px-3 py-3 text-xs font-semibold text-[#52645a] disabled:opacity-50">Undo last point</button>
             <button type="button" onClick={() => { stopWatch(); updatePoints([]); setError(''); setNotice(''); setInterrupted(false); }} disabled={saving || (!points.length && !recording)} className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#dce5d7] px-3 py-3 text-xs font-semibold text-[#52645a] disabled:opacity-50"><RotateCcw className="h-4 w-4"/>Start over</button>
           </div>
           {points.length >= 3 && !recording && !ringError && <button type="button" onClick={() => void saveWalk()} disabled={saving} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#174432] px-3 py-3 text-xs font-semibold text-white disabled:opacity-50"><Save className="h-4 w-4"/>{saving ? 'Saving boundary…' : 'Save GPS boundary'}</button>}
