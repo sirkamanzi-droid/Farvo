@@ -61,6 +61,15 @@ export type AgriculturalAssessment = {
   };
   farmSignals: AgriculturalSignal[];
   plots: PlotAssessment[];
+  satelliteObservations: Array<{
+    plotId: string;
+    observedFrom: string;
+    observedTo: string;
+    meanNdvi: number | null;
+    validPixelPercent: number | null;
+    spatialResolutionMetres: number;
+    source: string;
+  }>;
   recentActivity: Array<{
     type: string;
     source: string | null;
@@ -332,6 +341,19 @@ export function buildAgriculturalAssessment(
     plots: selectedPlotId
       ? (selectedPlotExists ? plots.filter((plot) => plot.plotId === selectedPlotId) : [])
       : plots,
+    satelliteObservations: context.satelliteObservations
+      .filter((observation) => context.plots.some((plot) => String(plot.id) === String(observation.plot_id)))
+      .filter((observation) => !selectedPlotExists || String(observation.plot_id) === selectedPlotId)
+      .slice(0, 24)
+      .map((observation) => ({
+        plotId: String(observation.plot_id),
+        observedFrom: text(observation.observation_start) || '',
+        observedTo: text(observation.observation_end) || '',
+        meanNdvi: finite(observation.mean_ndvi),
+        validPixelPercent: finite(observation.valid_pixel_percent),
+        spatialResolutionMetres: finite(observation.spatial_resolution_m) || 10,
+        source: text(observation.source) || 'unknown source',
+      })),
     recentActivity: context.farmEvents.slice(0, 12).map((event) => ({
       type: text(event.event_type) || 'farm activity',
       source: text(event.source),
