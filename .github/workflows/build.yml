@@ -24,6 +24,8 @@ jobs:
         run: npm run lint
       - name: Disease validation tests
         run: npm run test:disease
+      - name: Farm agricultural intelligence tests
+        run: npm run test:agri
       - name: Build application
         run: npm run build
         env:
