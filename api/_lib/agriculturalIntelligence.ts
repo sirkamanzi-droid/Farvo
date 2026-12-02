@@ -129,7 +129,9 @@ export function buildAgriculturalAssessment(
     const careHistory = plotCarePlans.map((plan) => {
       const nextReviewAt = text(plan.next_review_at);
       const reviewTime = nextReviewAt ? Date.parse(nextReviewAt) : NaN;
-      const reviewDue = Number.isFinite(reviewTime) && reviewTime <= now;
+      const planStatus = (text(plan.status) || '').toLowerCase();
+      const reviewDue = Number.isFinite(reviewTime) && reviewTime <= now &&
+        !['completed', 'cancelled', 'canceled', 'resolved'].includes(planStatus);
       return {
         planId: String(plan.id),
         crop: text(plan.crop_name),
@@ -327,8 +329,8 @@ export function buildAgriculturalAssessment(
       verifiedExternalItems: context.intelligenceItems.length,
     },
     farmSignals,
-    plots: selectedPlotExists
-      ? plots.filter((plot) => plot.plotId === selectedPlotId)
+    plots: selectedPlotId
+      ? (selectedPlotExists ? plots.filter((plot) => plot.plotId === selectedPlotId) : [])
       : plots,
     recentActivity: context.farmEvents.slice(0, 12).map((event) => ({
       type: text(event.event_type) || 'farm activity',
