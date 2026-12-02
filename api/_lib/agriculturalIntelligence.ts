@@ -67,6 +67,17 @@ export type AgriculturalAssessment = {
     occurredAt: string | null;
     plotId: string | null;
   }>;
+  verifiedAdvisories: Array<{
+    title: string;
+    summary: string | null;
+    source: string | null;
+    category: string | null;
+    publishedAt: string | null;
+    expiresAt: string | null;
+    confidence: string | null;
+    evidenceType: string | null;
+    affectedCrops: string[];
+  }>;
   limitations: string[];
 };
 
@@ -324,6 +335,19 @@ export function buildAgriculturalAssessment(
       source: text(event.source),
       occurredAt: text(event.occurred_at),
       plotId: text(event.plot_id),
+    })),
+    verifiedAdvisories: context.intelligenceItems.slice(0, 12).map((item) => ({
+      title: text(item.title) || 'Verified agricultural update',
+      summary: text(item.summary),
+      source: text(item.source_name),
+      category: text(item.category),
+      publishedAt: text(item.published_at),
+      expiresAt: text(item.expires_at),
+      confidence: text(item.confidence),
+      evidenceType: text(item.evidence_type),
+      affectedCrops: Array.isArray(item.affected_crops)
+        ? item.affected_crops.filter((crop): crop is string => typeof crop === 'string').slice(0, 8)
+        : [],
     })),
     limitations,
   };
