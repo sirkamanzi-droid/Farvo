@@ -515,6 +515,14 @@ Use the verified farm record as the primary farm identity. If the selected crop 
 Weather location associated with this weather response = ${body.weatherDistrictName ? cleanLabel(body.weatherDistrictName, 'not confirmed') : 'not confirmed; do not produce a location-specific report'}.\nClient-supplied weather data (may be incomplete or stale) = ${weatherContext}.
 Saved soil assessments for this selected farm only, newest first = ${JSON.stringify(soilContext)}.
 
+PLOT LOCATION AND BOUNDARY RULES
+- A plot with boundary.status='mapped' and boundary.validationStatus='valid' has a validated saved polygon. If boundary.captureMethod='gps_walk', it was captured by a phone GPS walk, not a legal survey.
+- A plot with boundary.status='needs_boundary' and boundary.captureMethod='point' has only a saved location point. It has no plot polygon; never describe it as mapped, bounded, or eligible for polygon-based satellite analysis.
+- area.source='farmer_reported' means acreage was supplied as the farmer's estimate. Label it approximate and do not treat it as a measured boundary area.
+- area.source='gps_polygon' means acreage was calculated from the saved polygon. Phone GPS accuracy is an estimate, not survey-grade precision.
+- Distinguish GPS location accuracy from boundary area accuracy. Never imply that one GPS point establishes the shape or exact size of a plot.
+- Older manual_draw boundaries retain their legacy capture method; do not call them GPS-walked.
+
 SATELLITE EVIDENCE RULES
 - Saved plot satellite observations are evidence from Copernicus Sentinel-2 L2A, not direct field inspection.
 - Use only the recorded plot ID, observation dates, valid-pixel percentage and source. A null NDVI means the period did not meet the minimum valid-pixel threshold; never fill or interpolate it.
