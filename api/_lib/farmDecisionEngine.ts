@@ -50,7 +50,7 @@ function priorityFromSignal(signal: AgriculturalSignal): FarmDecisionPriority {
  */
 export function buildFarmDecisionBrief(assessment: Omit<AgriculturalAssessment, 'decisionBrief'>): FarmDecisionBrief {
   const priorities: FarmDecisionPriority[] = assessment.farmSignals
-    .filter(signal => signal.id !== 'crop-care-review-due')
+    .filter(signal => !['crop-care-review-due', 'soil-assessment-missing', 'weather-unavailable'].includes(signal.id) && !signal.id.startsWith('growth-stage-unconfirmed-'))
     .map(priorityFromSignal);
 
   for (const plan of assessment.careFollowUps) {
@@ -104,6 +104,19 @@ export function buildFarmDecisionBrief(assessment: Omit<AgriculturalAssessment, 
 
   const cropNames = assessment.farmCrops.map(crop => crop.crop);
   for (const crop of assessment.farmCrops) {
+    if (!crop.plantingDate) {
+      priorities.push({
+        id: `record-planting-date-${crop.crop.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        urgency: 'plan',
+        score: 32,
+        title: `Record planting date for ${crop.crop}`,
+        reason: 'The crop is registered, but its planting date is missing.',
+        recommendedAction: 'Record the actual planting date if known. If it is only an estimate or planned date, label it that way; do not guess.',
+        crop: crop.crop,
+        evidence: ['Planting date not recorded'],
+        confidence: 'limited',
+      });
+    }
     if (!crop.farmerRecordedGrowthStage) {
       priorities.push({
         id: `confirm-stage-${crop.crop.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
