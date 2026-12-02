@@ -2,7 +2,9 @@
 CREATE EXTENSION IF NOT EXISTS postgis WITH SCHEMA extensions;
 
 ALTER TABLE public.farm_plots
-  ADD COLUMN IF NOT EXISTS boundary_geom extensions.geometry(Polygon, 4326);
+  ADD COLUMN IF NOT EXISTS boundary_geom extensions.geometry(Polygon, 4326),
+  ADD COLUMN IF NOT EXISTS boundary_validation_status text NOT NULL DEFAULT 'unverified'
+    CHECK (boundary_validation_status IN ('unverified','valid','needs_review'));
 
 CREATE OR REPLACE FUNCTION public.sync_farm_plot_spatial_data()
 RETURNS trigger
@@ -15,6 +17,7 @@ DECLARE
 BEGIN
   IF NEW.boundary_geojson IS NULL THEN
     NEW.boundary_geom := NULL;
+    NEW.boundary_validation_status := 'unverified';
     RETURN NEW;
   END IF;
 
@@ -29,6 +32,13 @@ BEGIN
   )::extensions.geometry(Polygon, 4326);
 
   IF NOT extensions.ST_IsValid(NEW.boundary_geom) THEN
+    -- Preserve legacy invalid polygons during backfill, but never accept a newly
+    -- submitted invalid boundary. Farmers can open the editor and redraw it.
+    IF TG_OP = 'UPDATE' AND NEW.boundary_geojson IS NOT DISTINCT FROM OLD.boundary_geojson THEN
+      NEW.boundary_geom := NULL;
+      NEW.boundary_validation_status := 'needs_review';
+      RETURN NEW;
+    END IF;
     RAISE EXCEPTION 'Plot boundary is not a valid polygon: %',
       extensions.ST_IsValidReason(NEW.boundary_geom);
   END IF;
@@ -44,6 +54,7 @@ BEGIN
   NEW.centroid_latitude := extensions.ST_Y(v_centroid);
   NEW.centroid_longitude := extensions.ST_X(v_centroid);
   NEW.boundary_status := 'mapped';
+  NEW.boundary_validation_status := 'valid';
   IF NEW.mapping_method = 'point' THEN NEW.mapping_method := 'manual_draw'; END IF;
 
   RETURN NEW;
