@@ -21,7 +21,7 @@ export type FarmAdministrativeLocation = {
 let districtFeaturesPromise: Promise<DistrictFeature[]> | null = null;
 async function loadDistrictFeatures(): Promise<DistrictFeature[]> {
   if (!districtFeaturesPromise) {
-    districtFeaturesPromise = fetch('https://data.mnwll.tech/api/geo/districts')
+    districtFeaturesPromise = fetch('/api/uganda-data/geo/districts')
       .then(response => {
         if (!response.ok) throw new Error('Could not load district reference coordinates.');
         return response.json();
@@ -97,7 +97,7 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
 
   useEffect(() => {
     let cancelled = false;
-    fetch('https://data.mnwll.tech/api/districts')
+    fetch('/api/uganda-data/districts')
       .then(response => {
         if (!response.ok) throw new Error('Location list is temporarily unavailable.');
         return response.json();
@@ -127,7 +127,7 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
     setVillages([]);
     setDistrictCentre(null);
     Promise.all([
-      fetch(`https://data.mnwll.tech/api/units?level=subcounty&districtId=${encodeURIComponent(districtId)}&pageSize=500`).then(r => {
+      fetch(`/api/uganda-data/units?level=subcounty&districtId=${encodeURIComponent(districtId)}&pageSize=500`).then(r => {
         if (!r.ok) throw new Error('Could not load subcounties for this district.');
         return r.json();
       }),
@@ -154,7 +154,7 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
     const controller = new AbortController();
     setLoadingVillages(true);
     const params = new URLSearchParams({ level: 'village', districtId, subcountyId, q: villageQuery.trim(), pageSize: '100' });
-    fetch(`https://data.mnwll.tech/api/units?${params.toString()}`, { signal: controller.signal })
+    fetch(`/api/uganda-data/units?${params.toString()}`, { signal: controller.signal })
       .then(response => {
         if (!response.ok) throw new Error('Could not search villages in this subcounty.');
         return response.json();
