@@ -1,4 +1,5 @@
 import type { FarmContext } from './farmContext.js';
+import { buildFarmDecisionBrief, type FarmDecisionBrief } from './farmDecisionEngine.js';
 
 type NumericRecord = Record<string, unknown>;
 export type IntelligenceWeather = { current?: NumericRecord; daily?: NumericRecord[] };
@@ -50,6 +51,7 @@ export type AgriculturalAssessment = {
   verifiedAdvisories: Array<{ title: string; summary: string | null; source: string | null; category: string | null; publishedAt: string | null; expiresAt: string | null; confidence: number | null; evidenceType: string | null; affectedCrops: string[] }>;
   careFollowUps: Array<{ crop: string; issue: string; status: string; nextReviewAt: string | null; reviewDue: boolean }>;
   limitations: string[];
+  decisionBrief: FarmDecisionBrief;
 };
 
 function finite(value: unknown): number | null {
@@ -215,7 +217,7 @@ export function buildAgriculturalAssessment(
   if (!weatherAvailable) limitations.push('Weather data was not supplied to the engine.');
   if (verification !== 'verified') limitations.push('Farm location is not fully verified; local intelligence must remain at district scope.');
   if (weatherAvailable && daily.length < 7) limitations.push(`Only ${daily.length} forecast days were supplied.`);
-  return {
+  const assessment: Omit<AgriculturalAssessment, 'decisionBrief'> = {
     generatedAt: new Date(now).toISOString(),
     farmId: String(context.farm.id),
     farmLabel: text(context.farm.label) || 'Selected farm',
@@ -272,4 +274,5 @@ export function buildAgriculturalAssessment(
     careFollowUps,
     limitations,
   };
+  return { ...assessment, decisionBrief: buildFarmDecisionBrief(assessment as AgriculturalAssessment) };
 }
