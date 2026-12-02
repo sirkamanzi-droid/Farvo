@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import proj4 from 'proj4';
 
 const TOKEN_URL = 'https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token';
 const PROCESS_URL = 'https://sh.dataspace.copernicus.eu/process/v1';
@@ -67,14 +68,23 @@ function setup() {
 }
 function evaluatePixel(sample) {
   const denominator = sample.B08 + sample.B04;
-  const invalidClasses = [3, 6, 8, 9, 10, 11];
-  const valid = denominator !== 0 && invalidClasses.indexOf(sample.SCL) === -1;
+  const clearLand = sample.SCL === 4 || sample.SCL === 5;
+  const valid = sample.dataMask === 1 && clearLand && denominator > 0;
   const value = valid ? (sample.B08 - sample.B04) / denominator : 0;
-  return {
-    ndvi: [value],
-    dataMask: [sample.dataMask * (valid ? 1 : 0)]
-  };
+  return { ndvi: [value], dataMask: [valid ? 1 : 0] };
 }`;
+
+type NdviStats = {
+  mean?: number;
+  stDev?: number;
+  sampleCount?: number;
+  noDataCount?: number;
+};
+
+function getUtmEpsg(longitude: number): number {
+  // Uganda spans UTM zones 35N and 36N.
+  return longitude < 30 ? 32635 : 32636;
+}
 
 async function handleNdviRequest(req: VercelRequest, res: VercelResponse) {
   const authorization = req.headers.authorization || '';
@@ -101,7 +111,7 @@ async function handleNdviRequest(req: VercelRequest, res: VercelResponse) {
 
   const { data: plot, error: plotError } = await supabase
     .from('farm_plots')
-    .select('id,label,boundary_status,boundary_geojson')
+    .select('id,label,boundary_status,boundary_geojson,centroid_latitude,centroid_longitude')
     .eq('id', plotId)
     .eq('user_id', auth.user.id)
     .maybeSingle();
@@ -130,6 +140,17 @@ async function handleNdviRequest(req: VercelRequest, res: VercelResponse) {
     return res.status(422).json({ error: 'The saved plot boundary is not closed. Please review the plot map.' });
   }
 
+  const now = Date.now();
+  const { data: cached } = await supabase
+    .from('plot_satellite_cache')
+    .select('checked_at,response')
+    .eq('plot_id', plotId)
+    .eq('user_id', auth.user.id)
+    .maybeSingle();
+  if (cached?.response && Date.parse(cached.checked_at) > now - 24 * 60 * 60 * 1000) {
+    return res.status(200).json({ ...cached.response, cached: true, lastCheckedAt: cached.checked_at });
+  }
+
   const clientId = process.env.COPERNICUS_CLIENT_ID;
   const clientSecret = process.env.COPERNICUS_CLIENT_SECRET;
   if (!clientId || !clientSecret) {
@@ -140,15 +161,20 @@ async function handleNdviRequest(req: VercelRequest, res: VercelResponse) {
     const accessToken = await getAccessToken(clientId, clientSecret);
     const to = new Date();
     const from = new Date(to.getTime() - 180 * 24 * 60 * 60 * 1000);
+    const epsg = getUtmEpsg(Number(plot.centroid_longitude));
+    const utmCrs = `http://www.opengis.net/def/crs/EPSG/0/${epsg}`;
+    const projectedRing = (ring as number[][]).map(([longitude, latitude]) =>
+      proj4('EPSG:4326', `EPSG:${epsg}`, [longitude, latitude])
+    );
     const requestBody = {
       input: {
         bounds: {
-          geometry: { type: 'Polygon', coordinates: ring },
-          properties: { crs: 'http://www.opengis.net/def/crs/OGC/1.3/CRS84' },
+          geometry: { type: 'Polygon', coordinates: [projectedRing] },
+          properties: { crs: utmCrs },
         },
         data: [{
           type: 'sentinel-2-l2a',
-          dataFilter: { maxCloudCoverage: 40, mosaickingOrder: 'leastCC' },
+          dataFilter: { maxCloudCoverage: 80, mosaickingOrder: 'leastCC' },
         }],
       },
       aggregation: {
@@ -163,7 +189,7 @@ async function handleNdviRequest(req: VercelRequest, res: VercelResponse) {
     const timeout = setTimeout(() => controller.abort(), 22000);
     let upstream: Response;
     try {
-      upstream = await fetch('https://sh.dataspace.copernicus.eu/statistics/v1', {
+      upstream = await fetch('https://sh.dataspace.copernicus.eu/api/v1/statistics', {
         method: 'POST',
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(requestBody),
@@ -175,47 +201,92 @@ async function handleNdviRequest(req: VercelRequest, res: VercelResponse) {
     if (!upstream.ok) {
       const detail = (await upstream.text()).slice(0, 500);
       console.error('Sentinel-2 NDVI statistics failed:', upstream.status, detail);
-      return res.status(upstream.status === 401 ? 502 : upstream.status === 429 ? 429 : 502)
+      return res.status(upstream.status === 429 ? 429 : 502)
         .json({ error: upstream.status === 429 ? 'Satellite analysis is busy. Please try again later.' : 'Satellite vegetation history could not be retrieved.' });
     }
-    const payload = await upstream.json() as { status?: string; data?: Array<Record<string, any>> };
+
+    const payload = await upstream.json() as { data?: Array<Record<string, any>> };
     if (!Array.isArray(payload.data)) {
       return res.status(502).json({ error: 'Satellite provider returned an unexpected statistics response.' });
     }
     const series = payload.data.map((entry) => {
-      const stats = entry.outputs?.ndvi?.bands?.B0?.stats || {};
+      const stats = (entry.outputs?.ndvi?.bands?.B0?.stats || {}) as NdviStats;
+      const sampleCount = Number.isFinite(stats.sampleCount) ? Number(stats.sampleCount) : 0;
+      const noDataCount = Number.isFinite(stats.noDataCount) ? Number(stats.noDataCount) : 0;
+      const totalPixels = sampleCount + noDataCount;
+      const validPixelPercent = totalPixels > 0 ? Number((sampleCount / totalPixels * 100).toFixed(2)) : 0;
       const mean = typeof stats.mean === 'number' && Number.isFinite(stats.mean) ? stats.mean : null;
-      const stDev = typeof stats.stDev === 'number' && Number.isFinite(stats.stDev) ? stats.stDev : null;
+      const usable = validPixelPercent >= 70 && sampleCount > 0;
       return {
         from: typeof entry.interval?.from === 'string' ? entry.interval.from : null,
         to: typeof entry.interval?.to === 'string' ? entry.interval.to : null,
-        meanNdvi: mean,
-        standardDeviation: stDev,
-        sampleCount: Number.isFinite(stats.sampleCount) ? stats.sampleCount : null,
-        noDataCount: Number.isFinite(stats.noDataCount) ? stats.noDataCount : null,
+        meanNdvi: usable ? mean : null,
+        standardDeviation: typeof stats.stDev === 'number' && Number.isFinite(stats.stDev) ? stats.stDev : null,
+        sampleCount,
+        noDataCount,
+        validPixelPercent,
       };
     }).filter(point => point.from && point.to);
-    return res.status(200).json({
+
+    const lastClear = [...series].reverse().find(point => point.meanNdvi !== null && point.validPixelPercent >= 70);
+    const responseBody = {
       plotId: plot.id,
       plotName: plot.label,
       source: 'Copernicus Sentinel-2 L2A',
       index: 'NDVI',
       spatialResolutionMetres: 10,
       aggregationDays: 30,
-      cloudFilterPercent: 40,
+      cloudMaskResolutionMetres: 20,
+      cloudFilterPercent: 80,
+      projection: `EPSG:${epsg}`,
       period: { from: from.toISOString(), to: to.toISOString() },
+      lastClearObservation: lastClear ? { date: lastClear.to, meanNdvi: lastClear.meanNdvi, validPixelPercent: lastClear.validPixelPercent } : null,
       series,
-      interpretationNote: 'NDVI is a vegetation greenness indicator, not a crop diagnosis or direct yield measurement. Cloud and missing pixels can reduce usable observations; compare the time series with field visits and crop stage.',
-    });
+      interpretationNote: 'NDVI uses Sentinel-2 10m red and near-infrared bands. The Scene Classification Layer used for cloud masking is 20m. Periods below 70% valid pixels are withheld rather than interpolated. NDVI indicates vegetation greenness, not crop diagnosis or yield.',
+    };
+
+    const observationRows = series.map(point => ({
+      plot_id: plotId,
+      user_id: auth.user.id,
+      observation_start: String(point.from).slice(0, 10),
+      observation_end: String(point.to).slice(0, 10),
+      mean_ndvi: point.meanNdvi,
+      standard_deviation: point.standardDeviation,
+      sample_count: point.sampleCount,
+      no_data_count: point.noDataCount,
+      valid_pixel_percent: point.validPixelPercent,
+      spatial_resolution_m: 10,
+      cloud_filter_percent: 80,
+      source: 'Copernicus Sentinel-2 L2A',
+      provider_metadata: { projection: `EPSG:${epsg}`, cloudMaskResolutionMetres: 20, aggregationDays: 30 },
+    }));
+    if (observationRows.length) {
+      const { error: observationError } = await supabase.from('plot_satellite_observations')
+        .upsert(observationRows, { onConflict: 'plot_id,observation_start,observation_end' });
+      if (observationError) throw new Error(`Could not store satellite observations: ${observationError.message}`);
+    }
+    const checkedAt = new Date().toISOString();
+    const { error: cacheError } = await supabase.from('plot_satellite_cache').upsert({
+      plot_id: plotId,
+      user_id: auth.user.id,
+      provider: 'Copernicus Sentinel-2 L2A',
+      checked_at: checkedAt,
+      period_from: from.toISOString(),
+      period_to: to.toISOString(),
+      response: responseBody,
+      updated_at: checkedAt,
+    }, { onConflict: 'plot_id' });
+    if (cacheError) throw new Error(`Could not cache satellite analysis: ${cacheError.message}`);
+
+    return res.status(200).json({ ...responseBody, cached: false, lastCheckedAt: checkedAt });
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
       return res.status(504).json({ error: 'Satellite analysis took too long. Please try again.' });
     }
     console.error('Sentinel-2 NDVI analysis error:', error instanceof Error ? error.message : 'Unknown error');
-    return res.status(502).json({ error: 'Could not calculate plot vegetation history.' });
+    return res.status(502).json({ error: 'Could not calculate or save plot vegetation history.' });
   }
 }
-
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'POST' && req.query.mode === 'ndvi') {
