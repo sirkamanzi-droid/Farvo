@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Loader2, MapPin, Search } from 'lucide-react';
+import { Loader2, MapPin, Search } from 'lucide-react';
 
 type AdminUnit = { id: string; name: string; level?: string; village?: string; parish?: string; parish_id?: string; subcounty?: string };
 type DistrictFeature = { properties?: { id?: string }; geometry?: { type: string; coordinates: any } };
@@ -47,7 +47,7 @@ function ringCentroid(ring: number[][]): { x: number; y: number; weight: number 
 
 function geometryCentroid(geometry: DistrictFeature['geometry']): { latitude: number; longitude: number } | null {
   if (!geometry) return null;
-  const polygons: number[][][] = geometry.type === 'Polygon'
+  const polygons: number[][][][] = geometry.type === 'Polygon'
     ? [geometry.coordinates as number[][][]]
     : geometry.type === 'MultiPolygon' ? geometry.coordinates as number[][][][] : [];
   let totalWeight = 0, x = 0, y = 0;
@@ -162,12 +162,17 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
       .then(data => {
         if (cancelled) return;
         const rows = Array.isArray(data?.items) ? data.items : [];
-        setVillages(rows.map((item: any) => ({ ...item, name: item.village || item.name })).filter((item: AdminUnit) => item.name));
+        const mapped = rows.map((item: any) => ({ ...item, name: item.village || item.name })).filter((item: AdminUnit) => item.name);
+        setVillages(mapped);
+        if (initialVillage) {
+          const exact = mapped.find((item: AdminUnit) => item.name.toLowerCase() === initialVillage.toLowerCase());
+          if (exact) { setSelectedVillage(exact); setVillageQuery(exact.name); }
+        }
       })
       .catch(reason => { if (!cancelled && reason?.name !== 'AbortError') setError(reason instanceof Error ? reason.message : 'Could not search villages.'); })
       .finally(() => { if (!cancelled) setLoadingVillages(false); });
     return () => { cancelled = true; controller.abort(); };
-  }, [districtId, subcountyId, villageQuery]);
+  }, [districtId, subcountyId, villageQuery, initialVillage]);
 
   useEffect(() => {
     if (!selectedDistrict || !selectedSubcounty || !selectedVillage || !districtCentre) { onChange(null); return; }
@@ -227,6 +232,7 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
     {options.length > 0 && !selectedVillage && <div className="mt-2 max-h-48 overflow-y-auto rounded-xl border border-[#e6dcc8] bg-white">{options.map((item, index) => <button key={item.parish_id + ':' + item.name + ':' + index} type="button" onClick={() => { setSelectedVillage(item); setVillageQuery(item.name); setVillages([]); }} className="block w-full border-b border-[#f0eadf] px-3 py-2.5 text-left text-sm text-[#1d2d27] last:border-0 hover:bg-[#e7eddf]">{item.name}</button>)}</div>}
     {selectedVillage && <p className="mt-2 rounded-xl bg-[#e7eddf] px-3 py-2 text-xs font-semibold text-[#285b40]">Selected: {selectedVillage.name}</p>}
     {error && <p role="alert" className="mt-3 text-xs text-rose-700">{error}</p>}
+    <p className="mt-3 text-[10px] text-[#879188]">Administrative location reference: uganda-locale, compiled from Electoral Commission and UBOS sources (CC BY 4.0).</p>
     {selectedDistrict && selectedSubcounty && selectedVillage && <p className="mt-3 text-[11px] leading-5 text-[#7b867d]">Location saved to village level. Weather coordinates use the district's geographic centre until a verified subcounty or village location reference is available.</p>}
   </section>;
 }
