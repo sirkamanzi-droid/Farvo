@@ -1,34 +1,41 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2, MapPin, Search } from 'lucide-react';
+import { Loader2, MapPin } from 'lucide-react';
 
-type AdminUnit = { id: string; name: string; level?: string; village?: string; parish?: string; parish_id?: string; subcounty?: string };
-type DistrictFeature = { properties?: { id?: string }; geometry?: { type: string; coordinates: any } };
+type AdminUnit = { id: string; name: string };
+type GeoFeature = {
+  properties?: { id?: string };
+  geometry?: { type: string; coordinates: any };
+};
 type DistrictRecord = { id: string; name: string; region_id: string; confidence?: string };
 
 export type FarmAdministrativeLocation = {
   districtId: string;
   districtName: string;
   region: 'Central' | 'Eastern' | 'Northern' | 'Western';
-  subcountyId: string;
+  subcountyId: string | null;
   subcountyName: string;
-  parishId: string | null;
-  villageName: string;
+  parishName: string | null;
   latitude: number;
   longitude: number;
   locationLabel: string;
+  verificationStatus: 'verified' | 'location_unverified';
 };
 
-let districtFeaturesPromise: Promise<DistrictFeature[]> | null = null;
-async function loadDistrictFeatures(): Promise<DistrictFeature[]> {
-  if (!districtFeaturesPromise) {
-    districtFeaturesPromise = fetch('/api/uganda-data/geo/districts')
-      .then(response => {
-        if (!response.ok) throw new Error('Could not load district reference coordinates.');
-        return response.json();
-      })
-      .then(data => Array.isArray(data?.features) ? data.features : []);
-  }
-  return districtFeaturesPromise;
+let districtFeaturesPromise: Promise<GeoFeature[]> | null = null;
+let subcountyFeaturesPromise: Promise<GeoFeature[]> | null = null;
+
+async function loadFeatures(level: 'districts' | 'subcounties'): Promise<GeoFeature[]> {
+  const cached = level === 'districts' ? districtFeaturesPromise : subcountyFeaturesPromise;
+  if (cached) return cached;
+  const request = fetch(`/api/uganda-data/geo/${level}`)
+    .then(response => {
+      if (!response.ok) throw new Error('Could not load location reference coordinates.');
+      return response.json();
+    })
+    .then(data => Array.isArray(data?.features) ? data.features as GeoFeature[] : []);
+  if (level === 'districts') districtFeaturesPromise = request;
+  else subcountyFeaturesPromise = request;
+  return request;
 }
 
 function ringCentroid(ring: number[][]): { x: number; y: number; weight: number } | null {
@@ -45,7 +52,7 @@ function ringCentroid(ring: number[][]): { x: number; y: number; weight: number 
   return { x: x / (3 * twiceArea), y: y / (3 * twiceArea), weight: Math.abs(twiceArea) / 2 };
 }
 
-function geometryCentroid(geometry: DistrictFeature['geometry']): { latitude: number; longitude: number } | null {
+function geometryCentroid(geometry?: GeoFeature['geometry']): { latitude: number; longitude: number } | null {
   if (!geometry) return null;
   const polygons: number[][][][] = geometry.type === 'Polygon'
     ? [geometry.coordinates as number[][][]]
@@ -61,7 +68,7 @@ function geometryCentroid(geometry: DistrictFeature['geometry']): { latitude: nu
   return totalWeight ? { latitude: y / totalWeight, longitude: x / totalWeight } : null;
 }
 
-function titleCase(value: string): 'Central' | 'Eastern' | 'Northern' | 'Western' {
+function regionName(value: string): 'Central' | 'Eastern' | 'Northern' | 'Western' {
   const key = value.replace(/^region:/, '').toLowerCase();
   if (key === 'central' || key === 'eastern' || key === 'northern' || key === 'western') {
     return key[0].toUpperCase() + key.slice(1) as 'Central' | 'Eastern' | 'Northern' | 'Western';
@@ -74,27 +81,28 @@ type Props = {
   initialSubcountyId?: string | null;
   initialDistrictName?: string | null;
   initialSubcountyName?: string | null;
-  initialVillage?: string | null;
+  initialParish?: string | null;
   onChange: (location: FarmAdministrativeLocation | null) => void;
 };
 
-export default function FarmLocationSelector({ initialDistrictId, initialSubcountyId, initialDistrictName, initialSubcountyName, initialVillage, onChange }: Props) {
+export default function FarmLocationSelector({ initialDistrictId, initialSubcountyId, initialDistrictName, initialSubcountyName, initialParish, onChange }: Props) {
   const [districts, setDistricts] = useState<DistrictRecord[]>([]);
   const [subcounties, setSubcounties] = useState<AdminUnit[]>([]);
-  const [villages, setVillages] = useState<AdminUnit[]>([]);
   const [districtId, setDistrictId] = useState(initialDistrictId || '');
-  const [subcountyId, setSubcountyId] = useState(initialSubcountyId || '');
-  const [villageQuery, setVillageQuery] = useState(initialVillage || '');
-  const [selectedVillage, setSelectedVillage] = useState<AdminUnit | null>(null);
-  const [restoreInitialVillage, setRestoreInitialVillage] = useState(Boolean(initialVillage));
+  const [subcountyChoice, setSubcountyChoice] = useState(initialSubcountyId || '');
+  const [unlistedName, setUnlistedName] = useState('');
+  const [parishOrArea, setParishOrArea] = useState(initialParish || '');
   const [districtCentre, setDistrictCentre] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [subcountyCentres, setSubcountyCentres] = useState<Map<string, { latitude: number; longitude: number }>>(new Map());
   const [loadingDistricts, setLoadingDistricts] = useState(true);
   const [loadingSubcounties, setLoadingSubcounties] = useState(false);
-  const [loadingVillages, setLoadingVillages] = useState(false);
+  const [loadingCentres, setLoadingCentres] = useState(false);
   const [error, setError] = useState('');
 
   const selectedDistrict = districts.find(item => item.id === districtId) || null;
-  const selectedSubcounty = subcounties.find(item => item.id === subcountyId) || null;
+  const selectedSubcounty = subcounties.find(item => item.id === subcountyChoice) || null;
+  const unlisted = subcountyChoice === '__unlisted__';
+  const unknown = subcountyChoice === '__unknown__';
 
   useEffect(() => {
     let cancelled = false;
@@ -119,125 +127,136 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
   }, [initialDistrictId, initialDistrictName]);
 
   useEffect(() => {
-    if (!districtId) { setSubcounties([]); setSubcountyId(''); setSelectedVillage(null); setVillages([]); setDistrictCentre(null); onChange(null); return; }
+    if (!districtId) {
+      setSubcounties([]);
+      setSubcountyChoice('');
+      setDistrictCentre(null);
+      setSubcountyCentres(new Map());
+      onChange(null);
+      return;
+    }
     let cancelled = false;
     setLoadingSubcounties(true);
     setError('');
-    const restoreSubcounty = districtId === initialDistrictId || selectedDistrict?.name.toLowerCase() === initialDistrictName?.toLowerCase();
-    setSubcountyId(restoreSubcounty ? initialSubcountyId || '' : '');
-    setSelectedVillage(null);
-    setVillages([]);
-    setDistrictCentre(null);
+    const restore = districtId === initialDistrictId || selectedDistrict?.name.toLowerCase() === initialDistrictName?.toLowerCase();
+    setSubcountyChoice(restore ? initialSubcountyId || '' : '');
     Promise.all([
-      fetch(`/api/uganda-data/units?level=subcounty&districtId=${encodeURIComponent(districtId)}&pageSize=500`).then(r => {
-        if (!r.ok) throw new Error('Could not load subcounties for this district.');
-        return r.json();
+      fetch(`/api/uganda-data/units?level=subcounty&districtId=${encodeURIComponent(districtId)}&pageSize=500`).then(response => {
+        if (!response.ok) throw new Error('Could not load subcounties for this district.');
+        return response.json();
       }),
-      loadDistrictFeatures(),
+      loadFeatures('districts'),
     ]).then(([units, features]) => {
       if (cancelled) return;
-      const rows = Array.isArray(units?.items) ? units.items : [];
-      setSubcounties(rows.filter((item: AdminUnit) => item.id && item.name).sort((a: AdminUnit, b: AdminUnit) => a.name.localeCompare(b.name)));
-      const feature = features.find(item => item.properties?.id === districtId);
-      setDistrictCentre(geometryCentroid(feature?.geometry));
-      if (restoreSubcounty && initialSubcountyId && rows.some((item: AdminUnit) => item.id === initialSubcountyId)) setSubcountyId(initialSubcountyId);
-      else if (restoreSubcounty && initialSubcountyName) {
+      const rows = Array.isArray(units?.items) ? units.items.filter((item: AdminUnit) => item.id && item.name) : [];
+      setSubcounties(rows.sort((a: AdminUnit, b: AdminUnit) => a.name.localeCompare(b.name)));
+      const centre = geometryCentroid(features.find(item => item.properties?.id === districtId)?.geometry);
+      setDistrictCentre(centre);
+      if (restore && initialSubcountyId && rows.some((item: AdminUnit) => item.id === initialSubcountyId)) setSubcountyChoice(initialSubcountyId);
+      else if (restore && initialSubcountyName) {
         const match = rows.find((item: AdminUnit) => item.name.toLowerCase() === initialSubcountyName.toLowerCase());
-        if (match) setSubcountyId(match.id);
+        if (match) setSubcountyChoice(match.id);
+        else if (initialSubcountyName.toLowerCase() === 'to be confirmed') setSubcountyChoice('__unknown__');
+        else if (initialSubcountyName) { setSubcountyChoice('__unlisted__'); setUnlistedName(initialSubcountyName); }
       }
     }).catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Could not load this district.'); })
       .finally(() => { if (!cancelled) setLoadingSubcounties(false); });
     return () => { cancelled = true; };
-  }, [districtId, initialSubcountyId, initialSubcountyName, onChange]);
+  }, [districtId, initialSubcountyId, initialSubcountyName, initialDistrictId, initialDistrictName, onChange, selectedDistrict?.name]);
 
   useEffect(() => {
-    if (!subcountyId || villageQuery.trim().length < 2) { setVillages([]); return; }
+    if (!districtId || !subcountyChoice || subcountyChoice.startsWith('__')) {
+      setSubcountyCentres(new Map());
+      return;
+    }
     let cancelled = false;
-    const controller = new AbortController();
-    setLoadingVillages(true);
-    const params = new URLSearchParams({ level: 'village', districtId, subcountyId, q: villageQuery.trim(), pageSize: '100' });
-    fetch(`/api/uganda-data/units?${params.toString()}`, { signal: controller.signal })
-      .then(response => {
-        if (!response.ok) throw new Error('Could not search villages in this subcounty.');
-        return response.json();
-      })
-      .then(data => {
-        if (cancelled) return;
-        const rows = Array.isArray(data?.items) ? data.items : [];
-        const mapped = rows.map((item: any) => ({ ...item, name: item.village || item.name })).filter((item: AdminUnit) => item.name);
-        setVillages(mapped);
-        if (restoreInitialVillage && initialVillage) {
-          const exact = mapped.find((item: AdminUnit) => item.name.toLowerCase() === initialVillage.toLowerCase());
-          if (exact) { setSelectedVillage(exact); setVillageQuery(exact.name); }
-          setRestoreInitialVillage(false);
-        }
-      })
-      .catch(reason => { if (!cancelled && reason?.name !== 'AbortError') setError(reason instanceof Error ? reason.message : 'Could not search villages.'); })
-      .finally(() => { if (!cancelled) setLoadingVillages(false); });
-    return () => { cancelled = true; controller.abort(); };
-  }, [districtId, subcountyId, villageQuery, initialVillage, restoreInitialVillage]);
+    setLoadingCentres(true);
+    loadFeatures('subcounties').then(features => {
+      if (cancelled) return;
+      const centres = new Map<string, { latitude: number; longitude: number }>();
+      for (const feature of features) {
+        const id = feature.properties?.id;
+        if (!id) continue;
+        const centre = geometryCentroid(feature.geometry);
+        if (centre) centres.set(id, centre);
+      }
+      setSubcountyCentres(centres);
+    }).catch(() => {
+      if (!cancelled) setSubcountyCentres(new Map());
+    }).finally(() => { if (!cancelled) setLoadingCentres(false); });
+    return () => { cancelled = true; };
+  }, [districtId, subcountyChoice]);
 
   useEffect(() => {
-    if (!selectedDistrict || !selectedSubcounty || !selectedVillage || !districtCentre) { onChange(null); return; }
+    if (!selectedDistrict || !subcountyChoice || !districtCentre) { onChange(null); return; }
+    if (unlisted && !unlistedName.trim()) { onChange(null); return; }
+    const verified = Boolean(selectedSubcounty);
+    const name = selectedSubcounty?.name || (unlisted ? unlistedName.trim() : 'To be confirmed');
+    const centre = verified ? subcountyCentres.get(subcountyChoice) || districtCentre : districtCentre;
     onChange({
       districtId: selectedDistrict.id,
       districtName: selectedDistrict.name,
-      region: titleCase(selectedDistrict.region_id),
-      subcountyId: selectedSubcounty.id,
-      subcountyName: selectedSubcounty.name,
-      parishId: selectedVillage.parish_id || null,
-      villageName: selectedVillage.name,
-      latitude: districtCentre.latitude,
-      longitude: districtCentre.longitude,
-      locationLabel: `${selectedVillage.name}, ${selectedSubcounty.name}, ${selectedDistrict.name}, Uganda`,
+      region: regionName(selectedDistrict.region_id),
+      subcountyId: selectedSubcounty?.id || null,
+      subcountyName: name,
+      parishName: parishOrArea.trim() || null,
+      latitude: centre.latitude,
+      longitude: centre.longitude,
+      locationLabel: [parishOrArea.trim(), name, selectedDistrict.name, 'Uganda'].filter(Boolean).join(', '),
+      verificationStatus: verified ? 'verified' : 'location_unverified',
     });
-  }, [selectedDistrict, selectedSubcounty, selectedVillage, districtCentre, onChange]);
+  }, [selectedDistrict, selectedSubcounty, subcountyChoice, districtCentre, subcountyCentres, unlisted, unlistedName, parishOrArea, onChange]);
 
   const chooseDistrict = (value: string) => {
-    setRestoreInitialVillage(false);
     setDistrictId(value);
-    setSubcountyId('');
-    setVillageQuery('');
-    setSelectedVillage(null);
+    setSubcountyChoice('');
+    setUnlistedName('');
+    setParishOrArea('');
     onChange(null);
   };
 
   const chooseSubcounty = (value: string) => {
-    setRestoreInitialVillage(false);
-    setSubcountyId(value);
-    setVillageQuery('');
-    setSelectedVillage(null);
-    setVillages([]);
+    setSubcountyChoice(value);
+    setUnlistedName('');
+    setParishOrArea('');
     onChange(null);
   };
 
-  const options = useMemo(() => villages.slice(0, 100), [villages]);
+  const sortedSubcounties = useMemo(() => subcounties, [subcounties]);
 
   return <section className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
     <div className="flex items-start gap-3">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e7eddf]"><MapPin className="h-5 w-5 text-[#285b40]"/></span>
-      <div><h2 className="font-semibold text-[#1d2d27]">Where is this farm?</h2><p className="mt-1 text-xs leading-5 text-[#66746b]">Choose the farm's district, subcounty and village. You do not need to be at the farm to register it.</p></div>
+      <div><h2 className="font-semibold text-[#1d2d27]">Where is this farm?</h2><p className="mt-1 text-xs leading-5 text-[#66746b]">Choose the district and sub-county where this farm is located. You do not need to be at the farm to register it.</p></div>
     </div>
-    <label className="mt-4 block text-xs font-semibold text-[#52645a]">District</label>
-    <select value={districtId} onChange={event => chooseDistrict(event.target.value)} disabled={loadingDistricts} className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm">
+    <label className="mt-4 block text-xs font-semibold text-[#52645a]">District of Uganda <span className="text-rose-700">*</span></label>
+    <select required value={districtId} onChange={event => chooseDistrict(event.target.value)} disabled={loadingDistricts} className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm">
       <option value="">{loadingDistricts ? 'Loading districts…' : 'Select district'}</option>
       {districts.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select>
-    <label className="mt-4 block text-xs font-semibold text-[#52645a]">Subcounty / Town Council / Division</label>
-    <select value={subcountyId} onChange={event => chooseSubcounty(event.target.value)} disabled={!districtId || loadingSubcounties} className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm">
-      <option value="">{loadingSubcounties ? 'Loading subcounties…' : 'Select subcounty'}</option>
-      {subcounties.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+    <label className="mt-4 block text-xs font-semibold text-[#52645a]">Sub-county <span className="text-rose-700">*</span></label>
+    <select required value={subcountyChoice} onChange={event => chooseSubcounty(event.target.value)} disabled={!districtId || loadingSubcounties} className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm">
+      <option value="">{loadingSubcounties ? 'Loading sub-counties…' : 'Select sub-county'}</option>
+      {sortedSubcounties.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      <option value="__unlisted__">My sub-county is not listed</option>
+      <option value="__unknown__">I don't know my sub-county yet</option>
     </select>
-    <label className="mt-4 block text-xs font-semibold text-[#52645a]">Village</label>
-    <div className="relative mt-1">
-      <Search className="absolute left-3 top-3 h-4 w-4 text-[#879188]"/>
-      <input value={villageQuery} onChange={event => { setVillageQuery(event.target.value); setSelectedVillage(null); }} disabled={!subcountyId} placeholder={subcountyId ? 'Type at least 2 letters to find your village' : 'Select a subcounty first'} className="w-full rounded-xl border border-[#e6dcc8] bg-white py-3 pl-9 pr-3 text-sm"/>
-    </div>
-    {loadingVillages && <p className="mt-2 flex items-center gap-2 text-xs text-[#66746b]"><Loader2 className="h-3.5 w-3.5 animate-spin"/>Searching villages…</p>}
-    {options.length > 0 && !selectedVillage && <div className="mt-2 max-h-48 overflow-y-auto rounded-xl border border-[#e6dcc8] bg-white">{options.map((item, index) => <button key={item.parish_id + ':' + item.name + ':' + index} type="button" onClick={() => { setSelectedVillage(item); setVillageQuery(item.name); setVillages([]); }} className="block w-full border-b border-[#f0eadf] px-3 py-2.5 text-left text-sm text-[#1d2d27] last:border-0 hover:bg-[#e7eddf]">{item.name}</button>)}</div>}
-    {selectedVillage && <p className="mt-2 rounded-xl bg-[#e7eddf] px-3 py-2 text-xs font-semibold text-[#285b40]">Selected: {selectedVillage.name}</p>}
+    {unlisted && <>
+      <label className="mt-4 block text-xs font-semibold text-[#52645a]">Enter your sub-county name <span className="text-rose-700">*</span></label>
+      <input required value={unlistedName} onChange={event => setUnlistedName(event.target.value)} placeholder="Type the sub-county name" className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm"/>
+      <label className="mt-3 block text-xs font-semibold text-[#52645a]">Parish, trading centre or LC1 area (if known)</label>
+      <input value={parishOrArea} onChange={event => setParishOrArea(event.target.value)} placeholder="Optional — helps your cooperative verify it" className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm"/>
+      <p className="mt-2 text-xs leading-5 text-[#8a6a35]">This location will be marked unverified. Weather will use the district centre until it is reviewed.</p>
+    </>}
+    {unknown && <>
+      <p className="mt-3 text-xs leading-5 text-[#66746b]">You can still use Omulimi. Add a parish, trading centre or LC1 area if you know it; your cooperative can help confirm the sub-county later.</p>
+      <label className="mt-3 block text-xs font-semibold text-[#52645a]">Parish, trading centre or LC1 area (if known)</label>
+      <input value={parishOrArea} onChange={event => setParishOrArea(event.target.value)} placeholder="Optional area name" className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm"/>
+      <p className="mt-2 text-xs leading-5 text-[#8a6a35]">Sub-county marked “to be confirmed”. Weather will use the district centre.</p>
+    </>}
+    {loadingCentres && selectedSubcounty && <p className="mt-2 flex items-center gap-2 text-xs text-[#66746b]"><Loader2 className="h-3.5 w-3.5 animate-spin"/>Loading sub-county location…</p>}
     {error && <p role="alert" className="mt-3 text-xs text-rose-700">{error}</p>}
-    <p className="mt-3 text-[10px] text-[#879188]">Administrative location reference: uganda-locale, compiled from Electoral Commission and UBOS sources (CC BY 4.0).</p>
-    {selectedDistrict && selectedSubcounty && selectedVillage && <p className="mt-3 text-[11px] leading-5 text-[#7b867d]">Location saved to village level. Weather coordinates use the district's geographic centre until a verified subcounty or village location reference is available.</p>}
+    <p className="mt-3 text-[10px] text-[#879188]">Administrative reference: Uganda Open Data / UBOS and uganda-locale, CC BY 4.0.</p>
+    {selectedDistrict && selectedSubcounty && <p className="mt-3 text-[11px] leading-5 text-[#7b867d]">{subcountyCentres.has(selectedSubcounty.id) ? 'Weather will use this sub-county’s geographic centre.' : 'A sub-county centre is not available in the boundary dataset; weather will use the district centre.'}</p>}
   </section>;
 }
