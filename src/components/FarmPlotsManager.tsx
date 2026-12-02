@@ -173,11 +173,11 @@ export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocati
 
       {loading ? <div className="py-12 text-center text-sm text-[#66746b]"><Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin"/>Loading plots…</div> :
         <div className="space-y-3">
-          {plots.map(plot => <article key={plot.id} className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
-            <div className="flex items-start gap-3">
+          {plots.map(plot => <article key={plot.id} className="min-w-0 overflow-hidden rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-3 sm:p-4">
+            <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white"><Sprout className="h-4 w-4 text-[#285b40]"/></span>
-              <div className="min-w-0 flex-1">
-                <h2 className="font-semibold text-[#1d2d27]">{plot.label}</h2>
+              <div className="min-w-0 w-full flex-1">
+                <h2 className="break-words font-semibold text-[#1d2d27]">{plot.label}</h2>
                 <p className="mt-1 text-xs text-[#66746b]">{cropNamesFor(plot.id).join(', ') || 'No crop linked yet'}</p>
                 <p className="mt-1 text-[11px] text-[#879188]">{plot.boundary_validation_status === 'needs_review' ? 'Saved boundary needs correction' : plot.boundary_status === 'mapped' ? (plot.mapping_method === 'manual_draw' ? 'Boundary drawn on map' : 'Boundary mapped by GPS walk') : plot.centroid_source === 'phone_gps' ? `GPS point only · accuracy ±${Math.round(plot.centroid_accuracy_m ?? 0)} m` : 'Uses parent farm location · plot boundary not mapped'}</p>
                 {plot.area_acres !== null && <p className="mt-1 text-xs text-[#52645a]">Approx. {Number(plot.area_acres).toFixed(2)} acres · {Number(plot.area_hectares || 0).toFixed(2)} hectares</p>}
@@ -193,7 +193,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocati
                 {plot.boundary_status === 'mapped' && plot.boundary_validation_status === 'valid' && <PlotVegetationHistory plotId={plot.id} />}
                 <button type="button" onClick={()=>onSelectPlot(plot,cropNamesFor(plot.id)[0] || '')} className={activePlotId===plot.id ? 'mt-2 rounded-lg bg-[#174432] px-3 py-2 text-[11px] font-semibold text-white' : 'mt-2 rounded-lg border border-[#c6d4c0] bg-white px-3 py-2 text-[11px] font-semibold text-[#285b40]'}>{activePlotId===plot.id ? 'Currently selected' : 'Select this plot'}</button>
               </div>
-              <span className={plot.boundary_status === 'mapped' ? 'rounded-full bg-[#e7eddf] px-2 py-1 text-[10px] font-semibold text-[#285b40]' : 'rounded-full bg-[#f5ebd2] px-2 py-1 text-[10px] font-semibold text-[#8b6531]'}>
+              <span className={plot.boundary_status === 'mapped' ? 'self-start rounded-full bg-[#e7eddf] px-2 py-1 text-[10px] font-semibold text-[#285b40]' : 'self-start rounded-full bg-[#f5ebd2] px-2 py-1 text-[10px] font-semibold text-[#8b6531]'}>
                 {plot.boundary_validation_status === 'needs_review' ? 'Needs review' : plot.boundary_status === 'mapped' ? 'Mapped' : 'Needs mapping'}
               </span>
             </div>
