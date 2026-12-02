@@ -189,7 +189,7 @@ async function handleNdviRequest(req: VercelRequest, res: VercelResponse) {
     const timeout = setTimeout(() => controller.abort(), 22000);
     let upstream: Response;
     try {
-      upstream = await fetch('https://sh.dataspace.copernicus.eu/api/v1/statistics', {
+      upstream = await fetch('https://sh.dataspace.copernicus.eu/statistics/v1', {
         method: 'POST',
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(requestBody),
