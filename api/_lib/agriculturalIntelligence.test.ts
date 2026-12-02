@@ -123,5 +123,6 @@ test('decision brief turns missing evidence into record-improvement steps, not i
   assert.match(soil.recommendedAction, /soil assessment|soil test/i);
   assert.ok(!/apply|spray|dose|kg\/acre/i.test(soil.recommendedAction));
   assert.ok(brief.priorities.some(item => item.id === 'refresh-weather-evidence'));
+  assert.ok(brief.priorities.some(item => item.id === 'record-planting-date-beans'));
   assert.ok(brief.evidenceNote.includes('not a diagnosis'));
 });
