@@ -9,6 +9,7 @@ export type FarmContext = {
   livestock: Record<string, any>[];
   soilAssessments: Record<string, any>[];
   cropCarePlans: Record<string, any>[];
+  satelliteObservations: Record<string, any>[];
   intelligenceItems: Record<string, any>[];
 };
 
@@ -29,7 +30,7 @@ export async function loadFarmContext(
   if (farmError) throw new Error(`Could not load farm: ${farmError.message}`);
   if (!farm) return null;
 
-  const [profileResult, plotsResult, cropsResult, livestockResult, soilResult, carePlansResult, eventsResult, intelligenceResult] = await Promise.all([
+  const [profileResult, plotsResult, cropsResult, livestockResult, soilResult, carePlansResult, eventsResult, intelligenceResult, satelliteResult] = await Promise.all([
     supabase.from('profiles').select('full_name,preferred_language,decision_style').eq('id', userId).maybeSingle(),
     supabase.from('farm_plots')
       .select('id,label,boundary_status,mapping_method,centroid_latitude,centroid_longitude,centroid_source,centroid_accuracy_m,area_acres,area_hectares,created_at')
@@ -60,6 +61,9 @@ export async function loadFarmContext(
       .gt('expires_at', new Date().toISOString())
       .or('country_code.eq.UG,country_code.is.null')
       .order('published_at', { ascending: false, nullsFirst: false }).limit(60),
+    supabase.from('plot_satellite_observations')
+      .select('id,plot_id,observation_start,observation_end,mean_ndvi,standard_deviation,valid_pixel_percent,spatial_resolution_m,source,created_at')
+      .eq('user_id', userId).order('observation_end', { ascending: false }).limit(100),
   ]);
 
   const failed = [
@@ -70,6 +74,7 @@ export async function loadFarmContext(
     soilResult.error && `soil assessments: ${soilResult.error.message}`,
     carePlansResult.error && `crop-care plans: ${carePlansResult.error.message}`,
     eventsResult.error && `farm events: ${eventsResult.error.message}`,
+    satelliteResult.error && `satellite observations: ${satelliteResult.error.message}`,
   ].filter(Boolean);
 
   if (failed.length) throw new Error(`Could not load complete farm context (${failed.join('; ')}).`);
@@ -118,6 +123,7 @@ export async function loadFarmContext(
     livestock: livestockResult.data || [],
     soilAssessments: soilResult.data || [],
     cropCarePlans: carePlansResult.data || [],
+    satelliteObservations: satelliteResult.data || [],
     intelligenceItems,
   };
 }
