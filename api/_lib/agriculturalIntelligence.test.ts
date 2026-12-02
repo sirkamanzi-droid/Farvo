@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildAgriculturalAssessment } from './agriculturalIntelligence.js';
+import { buildFarmDecisionBrief } from './farmDecisionEngine.js';
 import type { FarmContext } from './farmContext.js';
 
 function context(overrides: Partial<FarmContext> = {}): FarmContext {
@@ -83,4 +84,44 @@ test('farmer crop-care task updates are included in recent farm activity', () =>
   assert.equal(assessment.recentActivity[0].crop, 'Maize');
   assert.equal(assessment.recentActivity[0].details, 'Inspect leaves for damage');
   assert.equal(assessment.recentActivity[0].status, 'completed');
+});
+
+
+test('decision brief ranks farmer help requests and due crop-care reviews first', () => {
+  const assessment = buildAgriculturalAssessment(context({
+    farmEvents: [{
+      event_type: 'follow_up', source: 'farmer', occurred_at: '2026-12-02T10:00:00Z',
+      payload: { kind: 'crop_care_task', crop_name: 'Maize', activity: 'I cannot identify the leaf spots', status: 'needs_help' },
+    }],
+    cropCarePlans: [{
+      crop_name: 'Maize', issue_name: 'Leaf spots', status: 'open',
+      next_review_at: '2026-12-01T00:00:00Z',
+    }],
+    intelligenceItems: [{
+      title: 'Regional crop update', summary: 'A verified update for maize farmers.',
+      source_name: 'Approved source', published_at: '2026-12-01T00:00:00Z',
+      expires_at: '2026-12-10T00:00:00Z', confidence: 0.8,
+      evidence_type: 'official_notice', affected_crops: ['maize'],
+    }],
+  }), null, null, Date.parse('2026-12-02T12:00:00Z'));
+  const brief = buildFarmDecisionBrief(assessment);
+  assert.equal(brief.priorities[0].id, 'care-review-maize-leaf spots');
+  assert.equal(brief.priorities[0].urgency, 'now');
+  assert.ok(brief.priorities.some(item => item.id.startsWith('help-request-maize')));
+  assert.ok(brief.priorities.some(item => item.id.startsWith('verified-advisory-')));
+  assert.equal(brief.priorities.length <= 6, true);
+});
+
+test('decision brief turns missing evidence into record-improvement steps, not invented treatments', () => {
+  const assessment = buildAgriculturalAssessment(context({
+    crops: [{ crop_name: 'Beans', planting_date: null, growth_stage: null }],
+    soilAssessments: [],
+  }), null, null, Date.parse('2026-12-02T12:00:00Z'));
+  const brief = buildFarmDecisionBrief(assessment);
+  const soil = brief.priorities.find(item => item.id === 'record-soil-evidence');
+  assert.ok(soil);
+  assert.match(soil.recommendedAction, /soil assessment|soil test/i);
+  assert.ok(!/apply|spray|dose|kg\/acre/i.test(soil.recommendedAction));
+  assert.ok(brief.priorities.some(item => item.id === 'refresh-weather-evidence'));
+  assert.ok(brief.evidenceNote.includes('not a diagnosis'));
 });
