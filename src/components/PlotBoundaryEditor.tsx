@@ -72,14 +72,17 @@ function loadMapLibraries(): Promise<void> {
 const mapStyle = {
   version: 8,
   sources: {
-    osm: {
+    satellite: {
       type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      // EOxCloudless 2016 is CC BY 4.0 and explicitly permitted for commercial
+      // embedded basemaps. Its public endpoint has no uptime SLA.
+      tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg'],
       tileSize: 256,
-      attribution: '&copy; OpenStreetMap contributors',
+      maxzoom: 14,
+      attribution: '<a href="https://cloudless.eox.at" target="_blank" rel="noopener noreferrer">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 &amp; 2017)',
     },
   },
-  layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
+  layers: [{ id: 'satellite', type: 'raster', source: 'satellite' }],
 };
 
 function isSelfIntersecting(ring: number[][]): boolean {
