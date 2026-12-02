@@ -31,6 +31,17 @@ export type PlotAssessment = {
       drainage: string | null;
     } | null;
   }>;
+  careHistory: Array<{
+    planId: string;
+    crop: string | null;
+    issue: string | null;
+    diagnosisStatus: string | null;
+    status: string | null;
+    startedAt: string | null;
+    nextReviewAt: string | null;
+    sourceScan: string | null;
+    reviewDue: boolean;
+  }>;
   signals: AgriculturalSignal[];
 };
 
@@ -50,6 +61,12 @@ export type AgriculturalAssessment = {
   };
   farmSignals: AgriculturalSignal[];
   plots: PlotAssessment[];
+  recentActivity: Array<{
+    type: string;
+    source: string | null;
+    occurredAt: string | null;
+    plotId: string | null;
+  }>;
   limitations: string[];
 };
 
@@ -95,7 +112,37 @@ export function buildAgriculturalAssessment(
   const plots: PlotAssessment[] = context.plots.map((plot) => {
     const plotCrops = context.crops.filter((crop) => crop.plot_id === plot.id);
     const soil = context.soilAssessments.find((item) => item.plot_id === plot.id) || null;
+    const plotCarePlans = context.cropCarePlans.filter((plan) => plan.plot_id === plot.id);
     const signals: AgriculturalSignal[] = [];
+
+    const careHistory = plotCarePlans.map((plan) => {
+      const nextReviewAt = text(plan.next_review_at);
+      const reviewTime = nextReviewAt ? Date.parse(nextReviewAt) : NaN;
+      const reviewDue = Number.isFinite(reviewTime) && reviewTime <= now;
+      return {
+        planId: String(plan.id),
+        crop: text(plan.crop_name),
+        issue: text(plan.issue_name),
+        diagnosisStatus: text(plan.diagnosis_status),
+        status: text(plan.status),
+        startedAt: text(plan.started_at) || text(plan.created_at),
+        nextReviewAt,
+        sourceScan: text(plan.source_scan),
+        reviewDue,
+      };
+    });
+
+    const dueReviews = careHistory.filter((plan) => plan.reviewDue);
+    if (dueReviews.length) {
+      signals.push(makeSignal(
+        'crop-care-review-due',
+        'attention',
+        'Crop-care follow-up is due',
+        'A saved crop-care plan has reached its next review date. Recheck the crop and update the plan based on what is currently visible in the field.',
+        dueReviews.map((plan) => `${plan.crop || 'Crop'}: ${plan.issue || 'recorded issue'} — review due ${plan.nextReviewAt}`),
+        'moderate',
+      ));
+    }
 
     if (!plotCrops.length) {
       signals.push(makeSignal(
@@ -146,6 +193,7 @@ export function buildAgriculturalAssessment(
           drainage: text(soil.drainage),
         } : null,
       })),
+      careHistory,
       signals,
     };
   });
@@ -271,6 +319,12 @@ export function buildAgriculturalAssessment(
     plots: selectedPlotExists
       ? plots.filter((plot) => plot.plotId === selectedPlotId)
       : plots,
+    recentActivity: context.farmEvents.slice(0, 12).map((event) => ({
+      type: text(event.event_type) || 'farm activity',
+      source: text(event.source),
+      occurredAt: text(event.occurred_at),
+      plotId: text(event.plot_id),
+    })),
     limitations,
   };
 }
