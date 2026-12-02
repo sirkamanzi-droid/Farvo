@@ -150,7 +150,7 @@ async function handleNdviRequest(req: VercelRequest, res: VercelResponse) {
 
   const { data: plot, error: plotError } = await supabase
     .from('farm_plots')
-    .select('id,label,boundary_status,boundary_geojson,centroid_latitude,centroid_longitude')
+    .select('id,label,boundary_status,boundary_validation_status,boundary_geojson,centroid_latitude,centroid_longitude')
     .eq('id', plotId)
     .eq('user_id', auth.user.id)
     .maybeSingle();
@@ -160,8 +160,8 @@ async function handleNdviRequest(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({ error: 'Could not load this plot boundary.' });
   }
   if (!plot) return res.status(404).json({ error: 'This plot was not found in your account.' });
-  if (plot.boundary_status !== 'mapped' || !plot.boundary_geojson) {
-    return res.status(409).json({ error: 'Map this plot boundary before requesting satellite vegetation history.' });
+  if (plot.boundary_status !== 'mapped' || plot.boundary_validation_status !== 'valid' || !plot.boundary_geojson) {
+    return res.status(409).json({ error: plot.boundary_validation_status === 'needs_review' ? 'This saved plot boundary needs correction before satellite analysis.' : 'Map this plot boundary before requesting satellite vegetation history.' });
   }
 
   const geometry = plot.boundary_geojson as { type?: unknown; coordinates?: unknown };
