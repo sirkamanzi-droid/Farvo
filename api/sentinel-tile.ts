@@ -67,7 +67,8 @@ function setup() {
 }
 function evaluatePixel(sample) {
   const denominator = sample.B08 + sample.B04;
-  const valid = denominator !== 0 && sample.SCL !== 6 && sample.SCL !== 3;
+  const invalidClasses = [3, 6, 8, 9, 10, 11];
+  const valid = denominator !== 0 && invalidClasses.indexOf(sample.SCL) === -1;
   const value = valid ? (sample.B08 - sample.B04) / denominator : 0;
   return {
     ndvi: [value],
@@ -147,7 +148,7 @@ async function handleNdviRequest(req: VercelRequest, res: VercelResponse) {
         },
         data: [{
           type: 'sentinel-2-l2a',
-          dataFilter: { timeRange: { from: from.toISOString(), to: to.toISOString() }, maxCloudCoverage: 40, mosaickingOrder: 'leastCC' },
+          dataFilter: { maxCloudCoverage: 40, mosaickingOrder: 'leastCC' },
         }],
       },
       aggregation: {
