@@ -188,7 +188,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocati
                   initialBoundary={plot.boundary_geojson}
                   onSaved={() => { void load(); }}
                 />
-                {plot.boundary_status === 'mapped' && <PlotVegetationHistory plotId={plot.id}/ >}
+                {plot.boundary_status === 'mapped' && <PlotVegetationHistory plotId={plot.id} />}
                 <button type="button" onClick={()=>onSelectPlot(plot,cropNamesFor(plot.id)[0] || '')} className={activePlotId===plot.id ? 'mt-2 rounded-lg bg-[#174432] px-3 py-2 text-[11px] font-semibold text-white' : 'mt-2 rounded-lg border border-[#c6d4c0] bg-white px-3 py-2 text-[11px] font-semibold text-[#285b40]'}>{activePlotId===plot.id ? 'Currently selected' : 'Select this plot'}</button>
               </div>
               <span className={plot.boundary_status === 'mapped' ? 'rounded-full bg-[#e7eddf] px-2 py-1 text-[10px] font-semibold text-[#285b40]' : 'rounded-full bg-[#f5ebd2] px-2 py-1 text-[10px] font-semibold text-[#8b6531]'}>
