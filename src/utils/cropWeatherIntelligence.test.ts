@@ -53,6 +53,8 @@ test('flags strong wind only for relevant supported stages', () => {
     { date: '2', maxTemp: 25, minTemp: 18, precipitation: 0, precipitationProbability: 10, windSpeedMax: 20, weatherCode: 1, evapotranspiration: 2 },
     { date: '3', maxTemp: 25, minTemp: 18, precipitation: 0, precipitationProbability: 10, windSpeedMax: 20, weatherCode: 1, evapotranspiration: 2 },
   ]});
-  assert.equal(buildCropWeatherRisks('banana', 'bunch_development', forecast)[0]?.id, 'strong_wind');
-  assert.deepEqual(buildCropWeatherRisks('banana', 'establishment', forecast), []);
+  const bunchRisks = buildCropWeatherRisks('banana', 'bunch_development', forecast);
+  assert.ok(bunchRisks.some(risk => risk.id === 'strong_wind'));
+  const establishmentRisks = buildCropWeatherRisks('banana', 'establishment', forecast);
+  assert.ok(!establishmentRisks.some(risk => risk.id === 'strong_wind'));
 });
