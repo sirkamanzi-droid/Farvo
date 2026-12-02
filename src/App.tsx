@@ -6,7 +6,7 @@ import AccountScreen from './components/AccountScreen';
 import React, { useState, useEffect, useRef } from 'react';
 import { DEFAULT_CROP, SUPPORTED_CROP_NAMES } from './data/supportedCrops';
 import { District, WeatherData, Farm } from './types';
-import { fetchFarms, importLegacyFarms, loadLegacyFarms, insertFarm, updateFarm, deleteFarm, createFarm, saveFarmAssets, syncPrimaryFarmCrop, syncFarmCrops, syncFarmLivestock, getMainFarmPlotId, saveFarmPlotBoundary, saveFarmQuestionnaire, saveFarmCropDetails, type FarmQuestionnaireInput, type FarmCropDetailsInput, type FarmLivestockInput } from './data/farms';
+import { fetchFarms, importLegacyFarms, loadLegacyFarms, insertFarm, updateFarm, deleteFarm, createFarm, saveFarmAssets, syncPrimaryFarmCrop, syncFarmCrops, syncFarmLivestock, saveFarmQuestionnaire, saveFarmCropDetails, type FarmQuestionnaireInput, type FarmCropDetailsInput, type FarmLivestockInput } from './data/farms';
 import FarmSetup, { type FarmSetupResult } from './components/FarmSetup';
 import FarmManager from './components/FarmManager';
 import FarmerPinSetup from './components/FarmerPinSetup';
@@ -116,6 +116,8 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   const [farmSetupInitialLivestock, setFarmSetupInitialLivestock] = useState<FarmLivestockInput[]>([]);
   const [farmSetupInitialQuestionnaire, setFarmSetupInitialQuestionnaire] = useState<FarmQuestionnaireInput | undefined>(undefined);
   const [farmSetupInitialCropDetails, setFarmSetupInitialCropDetails] = useState<FarmCropDetailsInput[]>([]);
+  const [farmSetupInitialFarmSizeAcres, setFarmSetupInitialFarmSizeAcres] = useState<number | null>(null);
+  const [farmSetupInitialBiggestChallenge, setFarmSetupInitialBiggestChallenge] = useState<string | null>(null);
   const [showFarmManager, setShowFarmManager] = useState(false);
   const [farmSaveNotice, setFarmSaveNotice] = useState('');
   const [activePlot, setActivePlot] = useState<ActiveFarmPlot | null>(null);
@@ -307,44 +309,34 @@ function AuthenticatedApp({ userId }: { userId: string }) {
     const existingTarget = farmSetupMode === 'recapture' && farmSetupTargetId
       ? farms.find(item => item.id === farmSetupTargetId) ?? null
       : null;
-    const preserveExistingCoordinates = Boolean(
-      existingTarget &&
-      existingTarget.district.name.toLowerCase() === result.district.name.toLowerCase() &&
-      ['phone_gps', 'manual_pin'].includes(existingTarget.locationSource ?? '') &&
-      Number.isFinite(existingTarget.latitude) && Number.isFinite(existingTarget.longitude)
-    );
-    const latitude=preserveExistingCoordinates ? existingTarget!.latitude! : result.boundary?.centroidLatitude ?? result.latitude;
-    const longitude=preserveExistingCoordinates ? existingTarget!.longitude! : result.boundary?.centroidLongitude ?? result.longitude;
-    const locationAccuracyM=preserveExistingCoordinates ? existingTarget!.locationAccuracyM ?? null : result.accuracyM;
-    const locationSource=preserveExistingCoordinates ? existingTarget!.locationSource! : result.locationSource;
-    const locationCapturedAt=preserveExistingCoordinates ? existingTarget!.locationCapturedAt ?? null : result.capturedAt;
     const farm:Farm={
       ...createFarm(result.district,crop,farms.length),
       label:result.label,
       farmerRole:result.farmerRole,
-      latitude,
-      longitude,
-      locationAccuracyM,
-      locationSource,
-      locationCapturedAt,
+      latitude:result.latitude,
+      longitude:result.longitude,
+      locationAccuracyM:null,
+      locationSource:'administrative_area',
+      locationCapturedAt:null,
       districtUnitId:result.districtUnitId,
       subcountyUnitId:result.subcountyUnitId,
       parishUnitId:result.parishUnitId,
-      villageUnitId:result.villageUnitId,
+      villageUnitId:null,
       locationLabel:result.locationLabel,
-      village:result.village,
+      village:null,
       parish:result.parish,
       subcounty:result.subcounty,
+      farmSizeAcres:result.farmSizeAcres,
+      biggestChallenge:result.biggestChallenge,
+      locationVerificationStatus:result.locationVerificationStatus,
     };
     let savedFarm:Farm;
     if(farmSetupMode==='initial'||farmSetupMode==='add'){
       savedFarm=await insertFarm(userId,farm);
       try {
-        const plotId=await getMainFarmPlotId(userId,savedFarm.id);
-        if(result.boundary) await saveFarmPlotBoundary(userId,savedFarm.id,result.boundary);
-        await saveFarmAssets(userId,savedFarm.id,result.crops,result.livestock,plotId);
+        await saveFarmAssets(userId,savedFarm.id,result.crops,result.livestock,null);
         await saveFarmQuestionnaire(userId,savedFarm.id,result.farmQuestionnaire);
-        await saveFarmCropDetails(userId,savedFarm.id,plotId,result.cropDetails);
+        await saveFarmCropDetails(userId,savedFarm.id,null,result.cropDetails);
       } catch(error) {
         await deleteFarm(userId,savedFarm.id).catch(()=>undefined);
         throw error;
@@ -354,18 +346,32 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       const target=existingTarget;
       if(!target) throw new Error('Could not find the farm to update. Please reload and try again.');
       savedFarm=await updateFarm(userId,{
-        ...target,label:result.label,district:result.district,crop,
-        latitude,longitude,
-        locationAccuracyM,locationSource,locationCapturedAt,
-        locationLabel:result.locationLabel,village:result.village,parish:result.parish,subcounty:result.subcounty,
-        districtUnitId:result.districtUnitId,subcountyUnitId:result.subcountyUnitId,parishUnitId:result.parishUnitId,villageUnitId:result.villageUnitId,
+        ...target,
+        label:result.label,
+        district:result.district,
+        crop,
+        latitude:result.latitude,
+        longitude:result.longitude,
+        locationAccuracyM:null,
+        locationSource:'administrative_area',
+        locationCapturedAt:null,
+        locationLabel:result.locationLabel,
+        village:null,
+        parish:result.parish,
+        subcounty:result.subcounty,
+        districtUnitId:result.districtUnitId,
+        subcountyUnitId:result.subcountyUnitId,
+        parishUnitId:null,
+        villageUnitId:null,
+        farmSizeAcres:result.farmSizeAcres,
+        biggestChallenge:result.biggestChallenge,
+        locationVerificationStatus:result.locationVerificationStatus,
+        farmerRole:result.farmerRole,
       });
-      const plotId=await getMainFarmPlotId(userId,savedFarm.id);
-      if(result.boundary) await saveFarmPlotBoundary(userId,savedFarm.id,result.boundary);
-      await syncFarmCrops(userId,savedFarm.id,result.crops,plotId);
+      await syncFarmCrops(userId,savedFarm.id,result.crops,null);
       await syncFarmLivestock(userId,savedFarm.id,result.livestock);
       await saveFarmQuestionnaire(userId,savedFarm.id,result.farmQuestionnaire);
-      await saveFarmCropDetails(userId,savedFarm.id,plotId,result.cropDetails);
+      await saveFarmCropDetails(userId,savedFarm.id,null,result.cropDetails);
       setFarms(current=>current.map(item=>item.id===savedFarm.id?savedFarm:item));
     } else {
       throw new Error('This farm setup action is not supported.');
@@ -379,24 +385,18 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   };
   const handleCaptureFarmLocation=async(farmToEdit:Farm=activeFarm)=>{
     try {
-      const plotId=await getMainFarmPlotId(userId,farmToEdit.id);
-      const {data:mainPlot,error:mainPlotError}=await supabase.from('farm_plots')
-        .select('boundary_status,area_acres')
-        .eq('id',plotId).eq('farm_id',farmToEdit.id).eq('user_id',userId).maybeSingle();
-      if(mainPlotError) throw mainPlotError;
       const { data, error } = await supabase.from('farm_crops')
         .select('crop_name')
         .eq('farm_id',farmToEdit.id)
         .eq('user_id',userId)
-        .eq('plot_id',plotId)
         .eq('is_active',true);
       if(error) throw error;
-      const selected = (data ?? []).map(row=>row.crop_name);
+      const selected = [...new Set((data ?? []).map(row=>row.crop_name))];
       setFarmSetupInitialCrops(selected.length ? selected : [farmToEdit.crop]);
       const [{data:livestockRows,error:livestockError},{data:farmAnswers,error:farmAnswersError},{data:cropRows,error:cropRowsError}]=await Promise.all([
         supabase.from('farm_livestock').select('species,animal_count,age_group,cattle_status,vaccinated_this_year,vaccination_details').eq('farm_id',farmToEdit.id).eq('user_id',userId).eq('is_active',true),
-        supabase.from('farms').select('years_farmed_land,previous_season_crops,season_before_previous_crops,water_pools_after_rain,water_access').eq('id',farmToEdit.id).eq('user_id',userId).single(),
-        supabase.from('farm_crops').select('crop_name,variety,planting_date,area_share_percent,input_source,fertiliser_manure_applied').eq('farm_id',farmToEdit.id).eq('user_id',userId).eq('plot_id',plotId).eq('is_active',true),
+        supabase.from('farms').select('years_farmed_land,previous_season_crops,season_before_previous_crops,water_pools_after_rain,water_access,farm_size_value,farm_size_unit,biggest_challenge').eq('id',farmToEdit.id).eq('user_id',userId).single(),
+        supabase.from('farm_crops').select('crop_name,variety,planting_date,area_share_percent,input_source,fertiliser_manure_applied').eq('farm_id',farmToEdit.id).eq('user_id',userId).eq('is_active',true),
       ]);
       if(livestockError||farmAnswersError||cropRowsError) throw livestockError||farmAnswersError||cropRowsError;
       setFarmSetupInitialLivestock((livestockRows ?? []).map(row=>({
@@ -410,12 +410,15 @@ function AuthenticatedApp({ userId }: { userId: string }) {
         seasonBeforePreviousCrops:farmAnswers?.season_before_previous_crops||[],
         waterPoolsAfterRain:farmAnswers?.water_pools_after_rain,
         waterAccess:farmAnswers?.water_access||'unknown',
+        biggestChallenge:farmAnswers?.biggest_challenge||null,
       });
       setFarmSetupInitialCropDetails((cropRows??[]).map(row=>({
         cropName:row.crop_name,variety:row.variety,plantingDate:row.planting_date,
         areaSharePercent:row.area_share_percent===null?null:Number(row.area_share_percent),
         inputSource:row.input_source,fertiliserManureApplied:row.fertiliser_manure_applied,
       })));
+      setFarmSetupInitialFarmSizeAcres(farmAnswers?.farm_size_value === null || farmAnswers?.farm_size_unit !== 'acres' ? null : Number(farmAnswers.farm_size_value));
+      setFarmSetupInitialBiggestChallenge(farmAnswers?.biggest_challenge || null);
       setActiveFarmId(farmToEdit.id);
       setShowFarmManager(false);
       setFarmSaveNotice('');
@@ -507,7 +510,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       {pinCheckError && !requiresPinSetup && <div role="status" className="fixed bottom-24 left-4 right-4 z-30 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">We could not check your farmer PIN. Your account is still available; open Account and try again later.</div>}
       {showFarmManager&&<FarmManager farms={farms} activeFarmId={activeFarm.id} savedNotice={farmSaveNotice} onAdd={handleAddFarm} onEdit={(farm)=>void handleCaptureFarmLocation(farm)} onSelectFarm={handleSelectFarm} onClose={()=>setShowFarmManager(false)}/>}
       {farmSetupMode==='add'&&<FarmSetup title="Add another farm" initialLabel={`Farm ${farms.length + 1}`} onCancel={()=>setFarmSetupMode(null)} onSave={handleSaveFarmSetup}/>}
-      {farmSetupMode==='recapture'&&<FarmSetup title="Edit farm details" initialLabel={activeFarm.label} initialFarmerRole={activeFarm.farmerRole ?? 'unknown'} initialCrops={farmSetupInitialCrops} initialLivestock={farmSetupInitialLivestock} initialFarmQuestionnaire={farmSetupInitialQuestionnaire} initialCropDetails={farmSetupInitialCropDetails} initialLocation={{
+      {farmSetupMode==='recapture'&&<FarmSetup title="Edit farm details" initialLabel={activeFarm.label} initialFarmerRole={activeFarm.farmerRole ?? 'unknown'} initialCrops={farmSetupInitialCrops} initialLivestock={farmSetupInitialLivestock} initialFarmQuestionnaire={farmSetupInitialQuestionnaire} initialCropDetails={farmSetupInitialCropDetails} initialFarmSizeAcres={farmSetupInitialFarmSizeAcres} initialBiggestChallenge={farmSetupInitialBiggestChallenge} initialLocation={{
         latitude:activeFarm.latitude ?? activeFarm.district.latitude,
         longitude:activeFarm.longitude ?? activeFarm.district.longitude,
         accuracyM:activeFarm.locationAccuracyM ?? null,
