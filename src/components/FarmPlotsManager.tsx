@@ -18,6 +18,7 @@ type PlotRow = {
   area_acres: number | null;
   area_hectares: number | null;
   boundary_geojson: { type: 'Polygon'; coordinates: number[][][] } | null;
+  boundary_validation_status: 'unverified' | 'valid' | 'needs_review';
   created_at: string;
 };
 
@@ -51,7 +52,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocati
   const load = useCallback(async () => {
     setLoading(true);
     const [plotResult, cropResult] = await Promise.all([
-      supabase.from('farm_plots').select('id,label,boundary_status,mapping_method,centroid_latitude,centroid_longitude,centroid_source,centroid_accuracy_m,area_acres,area_hectares,boundary_geojson,created_at').eq('farm_id', farmId).eq('user_id', userId).order('created_at', { ascending: true }),
+      supabase.from('farm_plots').select('id,label,boundary_status,mapping_method,centroid_latitude,centroid_longitude,centroid_source,centroid_accuracy_m,area_acres,area_hectares,boundary_geojson,boundary_validation_status,created_at').eq('farm_id', farmId).eq('user_id', userId).order('created_at', { ascending: true }),
       supabase.from('farm_crops').select('id,plot_id,crop_name').eq('farm_id', farmId).eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }),
     ]);
     if (plotResult.error || cropResult.error) {
@@ -128,7 +129,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocati
       const created: PlotRow = {
         id: plot.id, label: label.trim(), boundary_status: 'needs_boundary', mapping_method: 'point',
         centroid_latitude: farmLatitude, centroid_longitude: farmLongitude, centroid_source: 'farm_point',
-        centroid_accuracy_m: null, area_acres: null, area_hectares: null, boundary_geojson: null, created_at: new Date().toISOString(),
+        centroid_accuracy_m: null, area_acres: null, area_hectares: null, boundary_geojson: null, boundary_validation_status: 'unverified', created_at: new Date().toISOString(),
       };
       setNotice('Plot and crops saved under this farm.');
       await load();
@@ -178,7 +179,7 @@ export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocati
               <div className="min-w-0 flex-1">
                 <h2 className="font-semibold text-[#1d2d27]">{plot.label}</h2>
                 <p className="mt-1 text-xs text-[#66746b]">{cropNamesFor(plot.id).join(', ') || 'No crop linked yet'}</p>
-                <p className="mt-1 text-[11px] text-[#879188]">{plot.boundary_status === 'mapped' ? (plot.mapping_method === 'manual_draw' ? 'Boundary drawn on map' : 'Boundary mapped by GPS walk') : plot.centroid_source === 'phone_gps' ? `GPS point only · accuracy ±${Math.round(plot.centroid_accuracy_m ?? 0)} m` : 'Uses parent farm location · plot boundary not mapped'}</p>
+                <p className="mt-1 text-[11px] text-[#879188]">{plot.boundary_validation_status === 'needs_review' ? 'Saved boundary needs correction' : plot.boundary_status === 'mapped' ? (plot.mapping_method === 'manual_draw' ? 'Boundary drawn on map' : 'Boundary mapped by GPS walk') : plot.centroid_source === 'phone_gps' ? `GPS point only · accuracy ±${Math.round(plot.centroid_accuracy_m ?? 0)} m` : 'Uses parent farm location · plot boundary not mapped'}</p>
                 {plot.area_acres !== null && <p className="mt-1 text-xs text-[#52645a]">Approx. {Number(plot.area_acres).toFixed(2)} acres · {Number(plot.area_hectares || 0).toFixed(2)} hectares</p>}
                 <PlotBoundaryEditor
                   plotId={plot.id}
@@ -186,13 +187,14 @@ export default function FarmPlotsManager({ userId, farmId, farmLabel, farmLocati
                   userId={userId}
                   center={[plot.centroid_latitude, plot.centroid_longitude]}
                   initialBoundary={plot.boundary_geojson}
+                  validationStatus={plot.boundary_validation_status}
                   onSaved={() => { void load(); }}
                 />
-                {plot.boundary_status === 'mapped' && <PlotVegetationHistory plotId={plot.id} />}
+                {plot.boundary_status === 'mapped' && plot.boundary_validation_status === 'valid' && <PlotVegetationHistory plotId={plot.id} />}
                 <button type="button" onClick={()=>onSelectPlot(plot,cropNamesFor(plot.id)[0] || '')} className={activePlotId===plot.id ? 'mt-2 rounded-lg bg-[#174432] px-3 py-2 text-[11px] font-semibold text-white' : 'mt-2 rounded-lg border border-[#c6d4c0] bg-white px-3 py-2 text-[11px] font-semibold text-[#285b40]'}>{activePlotId===plot.id ? 'Currently selected' : 'Select this plot'}</button>
               </div>
               <span className={plot.boundary_status === 'mapped' ? 'rounded-full bg-[#e7eddf] px-2 py-1 text-[10px] font-semibold text-[#285b40]' : 'rounded-full bg-[#f5ebd2] px-2 py-1 text-[10px] font-semibold text-[#8b6531]'}>
-                {plot.boundary_status === 'mapped' ? 'Mapped' : 'Needs mapping'}
+                {plot.boundary_validation_status === 'needs_review' ? 'Needs review' : plot.boundary_status === 'mapped' ? 'Mapped' : 'Needs mapping'}
               </span>
             </div>
           </article>)}
