@@ -497,6 +497,7 @@ Selected farm verified from this signed-in farmer's database records = ${farmCon
     village: farmContext.village,
     parish: farmContext.parish,
     subcounty: farmContext.subcounty,
+    administrativeUnitIds: { district: farmContext.district_unit_id, subcounty: farmContext.subcounty_unit_id, parish: farmContext.parish_unit_id, village: farmContext.village_unit_id },
   },
   farmSize: farmContext.farm_size_value === null ? null : { value: Number(farmContext.farm_size_value), unit: farmContext.farm_size_unit },
   questionnaire: farmQuestionnaireContext,
@@ -508,7 +509,7 @@ Plot currently selected by the farmer = ${selectedPlotContext ? JSON.stringify(f
 Registered crops on this selected farm, linked to plot IDs where available = ${JSON.stringify(farmCropContext)}.
 Registered livestock on this selected farm = ${JSON.stringify(farmLivestockContext)}.
 Recent farm event history (newest first; farmer-reported answers and saved observations are not independently verified) = ${JSON.stringify(farmEventContext)}.
-These are the farmer's saved farm records, not proof that every listed crop or animal is currently present or healthy. Treat missing variety, planting date, growth stage, area, breed, animal count and production purpose as unknown; never fill them in. GPS coordinates are the saved farm location reference. Respect the recorded source and reported accuracy; never describe legacy district-centre coordinates as the exact farm location.
+These are the farmer's saved farm records, not proof that every listed crop or animal is currently present or healthy. Treat missing variety, planting date, growth stage, area, breed, animal count and production purpose as unknown; never fill them in. Farm coordinates must be interpreted using their recorded source. When location_source='administrative_area', the farmer selected a district, subcounty and village, but the stored latitude/longitude is the district boundary centroid used only as a broad geographic reference. It is not the farm's exact position, village centroid, or plot coordinate. Do not call it GPS, do not claim phone GPS was used, and scope weather or soil conclusions to district-level evidence unless a validated plot location exists. When location_source='phone_gps', respect the device-reported accuracy; when it is 'manual_pin' or 'legacy_district', describe the location as approximate.
 Selected district in the app (not independently verified) = ${cleanLabel(body.districtName, 'not selected')}.
 Selected crop in the app (not proof of what is planted in every field) = ${cleanLabel(body.cropName, 'not selected')}.
 Use the verified farm record as the primary farm identity. If the selected crop or district conflicts with it, explain the mismatch instead of silently combining them.

@@ -79,7 +79,11 @@ export interface Farm {
   latitude?: number | null;
   longitude?: number | null;
   locationAccuracyM?: number | null;
-  locationSource?: 'phone_gps' | 'manual_pin' | 'legacy_district';
+  locationSource?: 'phone_gps' | 'manual_pin' | 'legacy_district' | 'administrative_area';
+  districtUnitId?: string | null;
+  subcountyUnitId?: string | null;
+  parishUnitId?: string | null;
+  villageUnitId?: string | null;
   locationCapturedAt?: string | null;
   locationLabel?: string | null;
   village?: string | null;
