@@ -15,5 +15,10 @@ alter table public.farms
     'legacy'::text
   ]));
 
+update public.farms
+set location_verification_status = 'verified'
+where subcounty_unit_id is not null
+  and location_verification_status = 'legacy';
+
 comment on column public.farms.location_verification_status is
   'Whether the farmer-selected district/sub-county has been matched to the administrative reference dataset. Legacy preserves records created before this workflow.';
