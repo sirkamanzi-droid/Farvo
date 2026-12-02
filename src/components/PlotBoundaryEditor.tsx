@@ -32,7 +32,7 @@ const mapStyle: maplibregl.StyleSpecification = {
 };
 
 function polygonFromSnapshot(snapshot: any[]): Feature<Polygon> | null {
-  const feature = snapshot.find(item => item?.geometry?.type === 'Polygon');
+  const feature = snapshot.find(item => item?.properties?.mode === 'polygon' && item?.geometry?.type === 'Polygon');
   if (!feature) return null;
   return feature as Feature<Polygon>;
 }
@@ -63,12 +63,15 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, center, ini
 
     map.once('load', () => {
       const draw = new TerraDraw({
-        adapter: new TerraDrawMapLibreGLAdapter({ map, lib: maplibregl }),
-        modes: [new TerraDrawPolygonMode(), new TerraDrawSelectMode()],
+        adapter: new TerraDrawMapLibreGLAdapter({ map }),
+        modes: [
+          new TerraDrawPolygonMode(),
+          new TerraDrawSelectMode({ flags: { polygon: { feature: { draggable: true, coordinates: { midpoints: true, draggable: true, deletable: true } } } } }),
+        ],
       });
       draw.start();
       if (initialBoundary) {
-        draw.setSnapshot([{
+        draw.addFeatures([{
           id: 'saved-plot-boundary',
           type: 'Feature',
           properties: { mode: 'polygon' },
