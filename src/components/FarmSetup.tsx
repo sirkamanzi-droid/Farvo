@@ -139,7 +139,6 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
         label: farmName.trim().slice(0, 60),
         farmerRole,
         crops,
-        livestock,
         locationLabel: selectedLocation.locationLabel,
         village: selectedLocation.villageName,
         parish: null,
