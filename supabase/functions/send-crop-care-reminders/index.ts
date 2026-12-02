@@ -6,7 +6,7 @@ type DueTask = {
   user_id: string;
   title: string;
   due_at: string;
-  plan?: { crop_name?: string; issue_name?: string } | null;
+  plan?: { crop_name?: string; issue_name?: string; farm_id?: string } | null;
 };
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -37,7 +37,7 @@ Deno.serve(async (req: Request) => {
     const now = new Date().toISOString();
     const { data: dueTasks, error: taskError } = await admin
       .from("crop_care_tasks")
-      .select("id,user_id,title,due_at,plan:crop_care_plans(crop_name,issue_name)")
+      .select("id,user_id,title,due_at,plan:crop_care_plans(crop_name,issue_name,farm_id)")
       .eq("status", "pending")
       .is("reminder_sent_at", null)
       .lte("due_at", now)
@@ -47,9 +47,22 @@ Deno.serve(async (req: Request) => {
 
     if (taskError) throw taskError;
 
+    const farmIds = [...new Set((dueTasks ?? []).map((task: any) => task.plan?.farm_id).filter((id: unknown): id is string => typeof id === "string"))];
+    const { data: farmLocations, error: farmLocationError } = farmIds.length
+      ? await admin.from("farms").select("id,location_verification_status").in("id", farmIds)
+      : { data: [], error: null };
+    if (farmLocationError) throw farmLocationError;
+    const verifiedFarmIds = new Set((farmLocations ?? [])
+      .filter((farm: any) => farm.location_verification_status === "verified")
+      .map((farm: any) => farm.id));
+
     let sent = 0;
     let skipped = 0;
     for (const task of (dueTasks ?? []) as DueTask[]) {
+      if (!task.plan?.farm_id || !verifiedFarmIds.has(task.plan.farm_id)) {
+        skipped++;
+        continue;
+      }
       const { data: subscriptions, error: subscriptionError } = await admin
         .from("crop_care_push_subscriptions")
         .select("id,endpoint,p256dh,auth")
