@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, CheckCircle2, ChevronDown, CloudRain, Leaf, Loader2, Sprout, Sun, AlertTriangle, Wind } from 'lucide-react';
+import { CalendarDays, CheckCircle2, ChevronDown, CloudRain, Leaf, Loader2, Sprout, Sun, AlertTriangle, Wind, CircleHelp, SkipForward } from 'lucide-react';
 import { buildCropWeatherRisks } from '../utils/cropWeatherIntelligence';
 import { supabase } from '../lib/supabase';
 import type { WeatherData } from '../types';
@@ -69,7 +69,48 @@ function CropCard({ row, rowKey, userId, farmId, weather }: { row: any; rowKey: 
   const [stage, setStage] = useState<string>(row.growth_stage || '');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [taskEvents, setTaskEvents] = useState<any[]>([]);
+  const [taskSaving, setTaskSaving] = useState('');
+  const [taskError, setTaskError] = useState('');
   useEffect(() => { setStage(row.growth_stage || ''); }, [rowKey, row.growth_stage]);
+  useEffect(() => {
+    let cancelled = false;
+    const loadTaskEvents = async () => {
+      const { data, error } = await supabase.from('farm_events')
+        .select('id,payload,occurred_at')
+        .eq('user_id', userId).eq('farm_id', farmId).eq('event_type', 'follow_up')
+        .order('occurred_at', { ascending: false }).limit(200);
+      if (cancelled) return;
+      if (error) {
+        console.error('Could not load crop-care activity history:', error);
+        setTaskError('Activity history is temporarily unavailable.');
+        return;
+      }
+      setTaskEvents((data || []).filter((event: any) => event.payload?.kind === 'crop_care_task' && event.payload?.crop_id === row.id));
+    };
+    void loadTaskEvents();
+    return () => { cancelled = true; };
+  }, [row.id, userId, farmId]);
+  const recordTaskStatus = async (index: number, status: 'completed' | 'skipped' | 'needs_help') => {
+    if (!activeStage) return;
+    const taskKey = `${row.id}:${stage}:${index}`;
+    setTaskSaving(taskKey);
+    setTaskError('');
+    const occurredAt = new Date().toISOString();
+    const payload = { kind: 'crop_care_task', task_key: taskKey, crop_id: row.id, crop_name: row.crop_name, stage_id: stage, activity: activeStage.actions[index], status };
+    const { data, error } = await supabase.from('farm_events').insert({
+      user_id: userId, farm_id: farmId, event_type: 'follow_up', source: 'farmer',
+      occurred_at: occurredAt, payload,
+      idempotency_key: `crop-care-${row.id}-${stage}-${index}-${status}-${Date.now()}`,
+    }).select('id,payload,occurred_at').single();
+    setTaskSaving('');
+    if (error) {
+      console.error('Could not save crop-care activity:', error);
+      setTaskError('Could not save that update. Please try again.');
+      return;
+    }
+    setTaskEvents(previous => [data, ...previous]);
+  };
   const activeStage = plan?.stages.find(item => item.id === stage);
   const weatherRisks = buildCropWeatherRisks(normaliseCrop(row.crop_name), stage, weather);
   const updateStage = async (value: string) => {
@@ -115,9 +156,28 @@ function CropCard({ row, rowKey, userId, farmId, weather }: { row: any; rowKey: 
       {activeStage ? <>
         <p className="mt-3 rounded-xl bg-[#e9eee3] px-3 py-2.5 text-xs leading-relaxed text-[#42584a]">{activeStage.cue}</p>
         <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-[#285b40]"><CalendarDays className="h-4 w-4" /> Priorities for this stage</div>
-        <ul className="mt-2 space-y-2">
-          {activeStage.actions.map((action, index) => <li key={index} className="flex gap-2 text-xs leading-relaxed text-[#52645a]"><span className="mt-0.5 text-[#9a8659]">•</span><span>{action}</span></li>)}
+        <ul className="mt-2 space-y-3">
+          {activeStage.actions.map((action, index) => {
+            const taskKey = `${row.id}:${stage}:${index}`;
+            const latest = taskEvents.find(event => event.payload?.task_key === taskKey);
+            const status = latest?.payload?.status as string | undefined;
+            return <li key={taskKey} className="rounded-xl border border-[#e6dcc8] bg-white/70 p-3">
+              <p className="text-xs leading-relaxed text-[#52645a]">{action}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {status === 'completed' ? <span className="inline-flex items-center gap-1 rounded-full bg-[#e4eee3] px-2 py-1 text-[10px] font-semibold text-[#285b40]"><CheckCircle2 className="h-3 w-3" />Completed</span>
+                  : status === 'skipped' ? <span className="rounded-full bg-[#f1eee7] px-2 py-1 text-[10px] font-semibold text-[#716b5e]">Skipped</span>
+                  : status === 'needs_help' ? <span className="inline-flex items-center gap-1 rounded-full bg-[#f5ebd2] px-2 py-1 text-[10px] font-semibold text-[#8b6531]"><CircleHelp className="h-3 w-3" />Needs help</span>
+                  : <span className="rounded-full bg-[#f1eee7] px-2 py-1 text-[10px] text-[#716b5e]">Not updated</span>}
+                <button type="button" disabled={!!taskSaving} onClick={() => void recordTaskStatus(index, 'completed')} className="rounded-lg border border-[#cbd9c9] px-2.5 py-1.5 text-[10px] font-semibold text-[#285b40] disabled:opacity-50">Done</button>
+                <button type="button" disabled={!!taskSaving} onClick={() => void recordTaskStatus(index, 'needs_help')} className="rounded-lg border border-[#e2d3b5] px-2.5 py-1.5 text-[10px] font-semibold text-[#8b6531] disabled:opacity-50">Need help</button>
+                <button type="button" disabled={!!taskSaving} onClick={() => void recordTaskStatus(index, 'skipped')} className="rounded-lg border border-[#ded8c9] px-2.5 py-1.5 text-[10px] text-[#66746b] disabled:opacity-50"><SkipForward className="inline h-3 w-3" /> Skip</button>
+                {taskSaving === taskKey && <Loader2 className="h-3 w-3 animate-spin text-[#285b40]" />}
+              </div>
+            </li>;
+          })}
         </ul>
+        {taskError && <p className="mt-2 text-[11px] text-[#9a553b]">{taskError}</p>}
+        <p className="mt-2 text-[10px] text-[#899188]">Your updates are saved to this farm’s activity history and can inform future Kato guidance.</p>
       </> : <p className="mt-3 text-xs leading-relaxed text-[#66746b]">Select the stage that best matches what you see. Omulimi will not guess a stage from the planting date alone.</p>}
       {weatherRisks.map(risk => <div key={risk.id} className="mt-3 flex gap-2 rounded-xl bg-[#f5ebd2] p-3">
         {risk.id === 'wet_conditions' ? <CloudRain className="mt-0.5 h-4 w-4 shrink-0 text-[#8b6531]" /> : risk.id === 'strong_wind' ? <Wind className="mt-0.5 h-4 w-4 shrink-0 text-[#8b6531]" /> : <Sun className="mt-0.5 h-4 w-4 shrink-0 text-[#8b6531]" />}
