@@ -17,6 +17,7 @@ type NdviPoint = {
   standardDeviation: number | null;
   sampleCount: number | null;
   noDataCount: number | null;
+  validPixelPercent: number | null;
 };
 
 type NdviResult = {
@@ -27,6 +28,11 @@ type NdviResult = {
   spatialResolutionMetres: number;
   aggregationDays: number;
   cloudFilterPercent: number;
+  cloudMaskResolutionMetres?: number;
+  projection?: string;
+  cached?: boolean;
+  lastCheckedAt?: string;
+  lastClearObservation?: { date: string; meanNdvi: number | null; validPixelPercent: number } | null;
   period: { from: string; to: string };
   series: NdviPoint[];
   interpretationNote: string;
@@ -80,6 +86,7 @@ export default function PlotVegetationHistory({ plotId }: { plotId: string }) {
       date: dateLabel(point.from),
       meanNdvi: point.meanNdvi as number,
       observations: point.sampleCount,
+      validPixelPercent: point.validPixelPercent,
     }));
 
   return (
@@ -105,6 +112,11 @@ export default function PlotVegetationHistory({ plotId }: { plotId: string }) {
 
       {expanded && result && !loading && (
         <div className="mt-3">
+          <div className="mb-2 rounded-lg bg-[#f5f7f1] p-3">
+            <p className="text-[10px] text-[#66746b]">Last clear observation (at least 70% valid pixels)</p>
+            <p className="mt-1 text-sm font-semibold text-[#1d2d27]">{result.lastClearObservation ? dateLabel(result.lastClearObservation.date) : 'No sufficiently clear observation yet'}</p>
+            {result.lastClearObservation && <p className="mt-0.5 text-[10px] text-[#66746b]">Mean NDVI {typeof result.lastClearObservation.meanNdvi === 'number' ? result.lastClearObservation.meanNdvi.toFixed(3) : 'unavailable'} · {result.lastClearObservation.validPixelPercent.toFixed(1)}% valid pixels</p>}
+          </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <div className="rounded-lg bg-[#f5f7f1] p-2">
               <p className="text-[10px] text-[#66746b]">Observations</p>
@@ -140,7 +152,7 @@ export default function PlotVegetationHistory({ plotId }: { plotId: string }) {
           )}
 
           <p className="mt-2 text-[10px] leading-4 text-[#66746b]">{result.interpretationNote}</p>
-          <p className="mt-1 text-[10px] text-[#879188]">Source: {result.source}. Values are 30-day averages from available pixels.</p>
+          <p className="mt-1 text-[10px] text-[#879188]">Source: {result.source}. Values are 30-day averages. {result.projection || 'Projected UTM grid'} · cloud mask {result.cloudMaskResolutionMetres || 20}m. {result.cached ? 'Loaded from the 24-hour cache.' : 'Freshly checked.'}</p>
         </div>
       )}
     </section>
