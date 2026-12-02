@@ -272,8 +272,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
     return ()=>{cancelled=true;};
   },[activeFarmId,userId]);
 
-  const fetchWeather=async(farm:Farm,plot:ActiveFarmPlot|null=selectedActivePlot)=>{
-    const selectedPlot=plot?.farmId===farm.id ? plot : null;
+  const fetchWeather=async(farm:Farm)=>{
     const requestId=++weatherRequestId.current;
     setLoadingWeather(true); setWeatherError(null); setWeatherData(null); setWeatherDistrictId(null); setWeatherLocationLabel(null);
     try {
@@ -283,53 +282,25 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       const contextResponse=await fetch(`/api/farm-context?farmId=${encodeURIComponent(farm.id)}`,{headers,cache:'no-store'});
       if(contextResponse.status===401) throw new Error('Your session has expired. Please sign in again.');
       if(!contextResponse.ok) throw new Error('Could not load this farm’s saved location.');
-      const context=await contextResponse.json() as {farm?:{latitude?:number;longitude?:number;location_source?:string;location_accuracy_m?:number|null}};
+      const context=await contextResponse.json() as {farm?:{latitude?:number;longitude?:number;location_source?:string}};
       const savedFarm=context.farm;
-      const validCoordinates=(lat:unknown,lon:unknown)=>typeof lat==='number'&&Number.isFinite(lat)&&lat>=-90&&lat<=90&&typeof lon==='number'&&Number.isFinite(lon)&&lon>=-180&&lon<=180;
-      let latitude:number;
-      let longitude:number;
-      let locationLabel:string;
-      const useMappedBoundary=selectedPlot?.boundary_status==='mapped'&&validCoordinates(selectedPlot.centroid_latitude,selectedPlot.centroid_longitude);
-      const useVerifiedPlotPoint=selectedPlot?.mapping_method==='point'&&selectedPlot.centroid_source==='phone_gps'&&selectedPlot.centroid_accuracy_m!==null&&selectedPlot.centroid_accuracy_m<=100&&validCoordinates(selectedPlot.centroid_latitude,selectedPlot.centroid_longitude);
-      const useVerifiedFarmGps=savedFarm?.location_source==='phone_gps'&&typeof savedFarm.location_accuracy_m==='number'&&savedFarm.location_accuracy_m<=100&&validCoordinates(savedFarm.latitude,savedFarm.longitude);
-      const useManualFarmPin=savedFarm?.location_source==='manual_pin'&&validCoordinates(savedFarm.latitude,savedFarm.longitude);
-      const useAdministrativeArea=savedFarm?.location_source==='administrative_area'&&validCoordinates(savedFarm.latitude,savedFarm.longitude);
-      if(useMappedBoundary||useVerifiedPlotPoint){
-        latitude=selectedPlot!.centroid_latitude; longitude=selectedPlot!.centroid_longitude;
-        locationLabel=useMappedBoundary?'Mapped plot forecast':'GPS plot-point forecast';
-      } else if(useVerifiedFarmGps){
-        latitude=savedFarm!.latitude!; longitude=savedFarm!.longitude!;
-        locationLabel='Farm GPS forecast';
-      } else if(useManualFarmPin){
-        latitude=savedFarm!.latitude!; longitude=savedFarm!.longitude!;
-        locationLabel='Approximate farm-pin forecast';
-      } else if(useAdministrativeArea){
-        latitude=savedFarm!.latitude!; longitude=savedFarm!.longitude!;
-        locationLabel='District-centre forecast for selected village';
-      } else {
-        // A district selection is sufficient for a district-level forecast.
-        // Do not block farmers just because they have not mapped a plot yet.
-        latitude=farm.district.latitude; longitude=farm.district.longitude;
-        locationLabel='District-centre estimate';
-      }
-      if(!validCoordinates(latitude,longitude)) throw new Error('This farm or district does not have valid weather coordinates yet.');
+      const latitude=savedFarm?.location_source==='administrative_area'&&Number.isFinite(savedFarm.latitude)?Number(savedFarm.latitude):farm.district.latitude;
+      const longitude=savedFarm?.location_source==='administrative_area'&&Number.isFinite(savedFarm.longitude)?Number(savedFarm.longitude):farm.district.longitude;
+      if(!Number.isFinite(latitude)||!Number.isFinite(longitude)) throw new Error('This farm’s district does not have valid weather coordinates yet.');
       const response=await fetch(`/api/weather?latitude=${latitude}&longitude=${longitude}`,{headers});
       if(response.status===401) throw new Error('Your session has expired. Please sign in again.');
       if(!response.ok) throw new Error('Failed to retrieve weather forecast.');
       const result=await response.json() as WeatherData;
       if(requestId!==weatherRequestId.current) return;
-      setWeatherData(result);
-      setWeatherDistrictId(farm.district.id);
-      setWeatherLocationLabel(locationLabel);
+      setWeatherData(result); setWeatherDistrictId(farm.district.id);
+      setWeatherLocationLabel(savedFarm?.location_source==='administrative_area'?'Farm district forecast':'District-centre forecast');
     } catch(err:unknown) {
       if(requestId!==weatherRequestId.current) return;
       console.error('Weather fetch error:',err);
       setWeatherError(err instanceof Error?err.message:'Unable to connect to weather services. Please try again.');
-    } finally {
-      if(requestId===weatherRequestId.current) setLoadingWeather(false);
-    }
+    } finally { if(requestId===weatherRequestId.current) setLoadingWeather(false); }
   };
-  useEffect(()=>{if(activeFarm) void fetchWeather(activeFarm,selectedActivePlot);},[activeFarm?.id,activeFarm?.latitude,activeFarm?.longitude,activeFarm?.locationSource,selectedActivePlot?.id,selectedActivePlot?.centroid_latitude,selectedActivePlot?.centroid_longitude,selectedActivePlot?.boundary_status]);
+  useEffect(()=>{if(activeFarm) void fetchWeather(activeFarm);},[activeFarm?.id,activeFarm?.latitude,activeFarm?.longitude,activeFarm?.locationSource,activeFarm?.district.latitude,activeFarm?.district.longitude]);
 
   const handleAddFarm=()=>{setFarmSaveNotice('');setShowFarmManager(false);setFarmSetupMode('add');};
   const handleSaveFarmSetup=async(result:FarmSetupResult)=>{
@@ -538,7 +509,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       {showKnowledgeCentre&&<KnowledgeCentre onBack={()=>setShowKnowledgeCentre(false)} onAskKato={(question)=>{setPendingKatoQuestion(question);setShowKnowledgeCentre(false);setActiveTab('kato');}}/>}
       {pinCheckComplete && requiresPinSetup && <FarmerPinSetup onComplete={()=>setRequiresPinSetup(false)}/>}
       {pinCheckError && !requiresPinSetup && <div role="status" className="fixed bottom-24 left-4 right-4 z-30 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">We could not check your farmer PIN. Your account is still available; open Account and try again later.</div>}
-      {showFarmManager&&<FarmManager farms={farms} activeFarmId={activeFarm.id} activePlotId={selectedActivePlot?.id ?? null} userId={userId} savedNotice={farmSaveNotice} onAdd={handleAddFarm} onEdit={(farm)=>void handleCaptureFarmLocation(farm)} onSelectFarm={handleSelectFarm} onSelectPlot={(plot,farmId,cropName)=>setActivePlot({...plot,farmId,cropName:cropName||farms.find(farm=>farm.id===farmId)?.crop||DEFAULT_CROP})} onClose={()=>setShowFarmManager(false)}/>}
+      {showFarmManager&&<FarmManager farms={farms} activeFarmId={activeFarm.id} savedNotice={farmSaveNotice} onAdd={handleAddFarm} onEdit={(farm)=>void handleCaptureFarmLocation(farm)} onSelectFarm={handleSelectFarm} onClose={()=>setShowFarmManager(false)}/>}
       {farmSetupMode==='add'&&<FarmSetup title="Add another farm" initialLabel={`Farm ${farms.length + 1}`} onCancel={()=>setFarmSetupMode(null)} onSave={handleSaveFarmSetup}/>}
       {farmSetupMode==='recapture'&&<FarmSetup title="Edit farm details" initialLabel={activeFarm.label} initialFarmerRole={activeFarm.farmerRole ?? 'unknown'} initialBoundarySummary={farmSetupInitialBoundarySummary} initialCrops={farmSetupInitialCrops} initialLivestock={farmSetupInitialLivestock} initialFarmQuestionnaire={farmSetupInitialQuestionnaire} initialCropDetails={farmSetupInitialCropDetails} initialLocation={{
         latitude:activeFarm.latitude ?? activeFarm.district.latitude,
