@@ -247,7 +247,7 @@ function assetsMatch(farm: any, crops: any[], livestock: any[], item: any) {
 
 export async function createFarmerNotifications(db: SupabaseClient, item: any) {
   const { data: farms, error: farmsError } = await db.from('farms')
-    .select('id,user_id,label,crop,region,district_name,village,parish,subcounty');
+    .select('id,user_id,label,crop,region,district_name,village,parish,subcounty,location_verification_status');
   if (farmsError) throw farmsError;
   const farmIds = (farms || []).map(farm => farm.id);
   if (!farmIds.length) return 0;
@@ -258,7 +258,7 @@ export async function createFarmerNotifications(db: SupabaseClient, item: any) {
   if (cropResult.error) throw cropResult.error;
   if (animalResult.error) throw animalResult.error;
 
-  const matches = (farms || []).filter(farm => geographyMatches(farm, item) && assetsMatch(farm, cropResult.data || [], animalResult.data || [], item));
+  const matches = (farms || []).filter(farm => farm.location_verification_status === 'verified' && geographyMatches(farm, item) && assetsMatch(farm, cropResult.data || [], animalResult.data || [], item));
   if (!matches.length) return 0;
   const records = matches.map(farm => {
     const farmCropNames = (cropResult.data || []).filter(row => row.farm_id === farm.id).map(row => row.crop_name);
