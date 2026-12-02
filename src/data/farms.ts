@@ -50,7 +50,11 @@ type FarmRow = {
   latitude: number;
   longitude: number;
   location_accuracy_m: number | null;
-  location_source: 'phone_gps' | 'manual_pin' | 'legacy_district';
+  location_source: 'phone_gps' | 'manual_pin' | 'legacy_district' | 'administrative_area';
+  district_unit_id: string | null;
+  subcounty_unit_id: string | null;
+  parish_unit_id: string | null;
+  village_unit_id: string | null;
   location_captured_at: string | null;
   location_label: string | null;
   village: string | null;
@@ -75,6 +79,10 @@ function fromRow(row: FarmRow): Farm {
     latitude: Number(row.latitude), longitude: Number(row.longitude),
     locationAccuracyM: row.location_accuracy_m,
     locationSource: row.location_source || 'legacy_district',
+    districtUnitId: row.district_unit_id ?? null,
+    subcountyUnitId: row.subcounty_unit_id ?? null,
+    parishUnitId: row.parish_unit_id ?? null,
+    villageUnitId: row.village_unit_id ?? null,
     locationCapturedAt: row.location_captured_at,
     locationLabel: row.location_label,
     village: row.village,
@@ -96,6 +104,10 @@ function toRow(userId: string, farm: Farm) {
     longitude: farm.longitude ?? farm.district.longitude,
     location_accuracy_m: farm.locationAccuracyM ?? null,
     location_source: farm.locationSource ?? 'legacy_district',
+    district_unit_id: farm.districtUnitId ?? null,
+    subcounty_unit_id: farm.subcountyUnitId ?? null,
+    parish_unit_id: farm.parishUnitId ?? null,
+    village_unit_id: farm.villageUnitId ?? null,
     location_captured_at: farm.locationCapturedAt ?? null,
     location_label: farm.locationLabel ?? null,
     village: farm.village ?? null,
@@ -108,7 +120,7 @@ function toRow(userId: string, farm: Farm) {
 export async function fetchFarms(userId: string): Promise<Farm[]> {
   const { data, error } = await supabase
     .from('farms')
-    .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,farmer_role')
+    .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,district_unit_id,subcounty_unit_id,parish_unit_id,village_unit_id,farmer_role')
     .eq('user_id', userId)
     .order('created_at', { ascending: true });
   if (error) throw error;
