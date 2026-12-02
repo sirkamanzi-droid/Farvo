@@ -36,7 +36,6 @@ type Props = {
   initialCrops?: string[];
   initialLabel?: string;
   initialFarmerRole?: NonNullable<import('../types').Farm['farmerRole']>;
-  initialBoundarySummary?: string | null;
   initialLivestock?: FarmLivestockInput[];
   initialFarmQuestionnaire?: FarmQuestionnaireInput;
   initialCropDetails?: FarmCropDetailsInput[];
@@ -61,7 +60,7 @@ type Props = {
 
 const LIVESTOCK_OPTIONS = ['Cattle', 'Goats', 'Sheep', 'Pigs', 'Chicken', 'Ducks', 'Turkeys', 'Rabbits', 'Fish'];
 
-export default function FarmSetup({ title = 'Set up your farm', onCancel, initialCrops = [], initialLabel = 'My farm', initialFarmerRole = 'unknown', initialLivestock = [], initialFarmQuestionnaire, initialCropDetails = [], initialLocation, initialBoundarySummary, onSave }: Props) {
+export default function FarmSetup({ title = 'Set up your farm', onCancel, initialCrops = [], initialLabel = 'My farm', initialFarmerRole = 'unknown', initialLivestock = [], initialFarmQuestionnaire, initialCropDetails = [], initialLocation, onSave }: Props) {
   const [stage, setStage] = useState(0);
   const [selectedLocation, setSelectedLocation] = useState<FarmAdministrativeLocation | null>(null);
   const [farmName, setFarmName] = useState(initialLabel);
@@ -294,7 +293,6 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
             <div><dt className="text-xs font-medium text-[#7b867d]">Location</dt><dd className="mt-0.5 text-[#405148]">{selectedLocation?.locationLabel || 'Not selected yet'}</dd></div>
             <div><dt className="text-xs font-medium text-[#7b867d]">Crops</dt><dd className="mt-0.5 text-[#405148]">{crops.length ? crops.join(', ') : 'None selected'}</dd></div>
             <div><dt className="text-xs font-medium text-[#7b867d]">Livestock</dt><dd className="mt-0.5 text-[#405148]">{livestock.length ? livestock.map(item => item.species).join(', ') : 'None selected'}</dd></div>
-            <div><dt className="text-xs font-medium text-[#7b867d]">Boundary</dt><dd className="mt-0.5 text-[#405148]">{initialBoundarySummary || 'Not mapped yet · add boundaries later under Manage Plots'}</dd></div>
           </dl>
         </section>
 

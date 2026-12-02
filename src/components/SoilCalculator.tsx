@@ -119,7 +119,6 @@ export default function SoilCalculator({ userId, farmId, plotId, initialCrop, in
   const [locationLabel, setLocationLabel] = useState(initialLocation);
   const [latitude, setLatitude] = useState(initialLatitude);
   const [longitude, setLongitude] = useState(initialLongitude);
-  const [usingExactLocation, setUsingExactLocation] = useState(false);
   const [phInput, setPhInput] = useState('');
   const [soilPhoto, setSoilPhoto] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState('');
@@ -180,21 +179,6 @@ export default function SoilCalculator({ userId, farmId, plotId, initialCrop, in
     void load();
     return () => { active = false; };
   }, [userId, farmId, plotId]);
-
-  const useMyLocation = () => {
-    if (!navigator.geolocation) { setError('Location is not available on this device.'); return; }
-    setError('');
-    navigator.geolocation.getCurrentPosition(
-      position => {
-        setLatitude(position.coords.latitude);
-        setLongitude(position.coords.longitude);
-        setUsingExactLocation(true);
-        setLocationLabel(current => current.trim() || 'My farm location');
-      },
-      () => setError('Location permission was not granted. You can continue with your selected farm district.'),
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
-    );
-  };
 
   const analyseSoilPhoto = async () => {
     if (!soilPhoto) { setError('Take or upload a clear soil photo first.'); return; }
@@ -258,7 +242,7 @@ export default function SoilCalculator({ userId, farmId, plotId, initialCrop, in
       const report = await streamKatoReport({
         token, farmId, crop, location: locationLabel.trim(), weather: weatherData,
         ph: measuredPH, texture, drainage, soilProfile,
-        locationPrecision: usingExactLocation ? 'farmer-approved device GPS coordinates' : 'selected district-centre coordinates; village name is a text label only',
+        locationPrecision: 'saved farm administrative-area coordinates',
         photoObservations,
       });
       setAiReport(report);
@@ -279,17 +263,17 @@ export default function SoilCalculator({ userId, farmId, plotId, initialCrop, in
         texture !== 'unknown' ? `Farmer-observed texture: ${textureLabels[texture]}.` : 'Texture not assessed.',
         drainage !== 'unknown' ? `Farmer-observed drainage: ${drainageLabels[drainage]}.` : 'Drainage not assessed.',
         `Soil photo visual observations: ${photoObservations}`,
-        usingExactLocation ? 'Location source: farmer-approved device GPS.' : 'Location source: selected farm district coordinates.',
+        'Location source: saved farm administrative-area coordinates.',
       ];
       const { data, error: saveError } = await supabase.from('soil_assessments').insert({
-        user_id: userId, farm_id: farmId, plot_id: plotId ?? null, crop, mode: measuredPH === null ? 'guided' : 'tested',
+        user_id: userId, farm_id: farmId, plot_id: null, crop, mode: measuredPH === null ? 'guided' : 'tested',
         measured_ph: measuredPH, texture, drainage, findings,
         location_label: reportLocation, latitude, longitude,
         weather_snapshot: weather, ai_report: aiReport,
       }).select('id,created_at').single();
       if (saveError) throw saveError;
       await recordFarmEvent({
-        userId, farmId, plotId, eventType: 'soil_assessment', source: 'farmer',
+        userId, farmId, plotId: null, eventType: 'soil_assessment', source: 'farmer',
         sourceRecordType: 'soil_assessments', sourceRecordId: data.id,
         occurredAt: data.created_at,
         payload: { crop, mode: measuredPH === null ? 'guided' : 'tested', measured_ph: measuredPH, texture, drainage, location_label: reportLocation },
