@@ -11,7 +11,9 @@ ALTER TABLE public.farm_plots
 -- Existing plot records are preserved. GPS polygons are explicitly identified;
 -- point-only plots remain without a validated polygon.
 UPDATE public.farm_plots
-SET area_source = 'gps_polygon'
-WHERE area_source = 'unknown'
-  AND boundary_geojson IS NOT NULL
-  AND mapping_method = 'gps_walk';
+SET area_source = CASE
+  WHEN boundary_geojson IS NOT NULL AND mapping_method = 'gps_walk' THEN 'gps_polygon'
+  WHEN boundary_geojson IS NULL AND area_acres IS NOT NULL THEN 'farmer_reported'
+  ELSE 'unknown'
+END
+WHERE area_source = 'unknown';
