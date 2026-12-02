@@ -8,6 +8,7 @@ export type FarmQuestionnaireInput = {
   seasonBeforePreviousCrops: string[];
   waterPoolsAfterRain: boolean | null;
   waterAccess: string;
+  biggestChallenge?: string | null;
 };
 
 export type FarmCropDetailsInput = {
@@ -61,6 +62,10 @@ type FarmRow = {
   parish: string | null;
   subcounty: string | null;
   farmer_role: NonNullable<Farm['farmerRole']>;
+  farm_size_value: number | null;
+  farm_size_unit: string | null;
+  biggest_challenge: string | null;
+  location_verification_status: 'verified' | 'location_unverified' | 'legacy';
 };
 
 function fromRow(row: FarmRow): Farm {
@@ -89,6 +94,9 @@ function fromRow(row: FarmRow): Farm {
     parish: row.parish,
     subcounty: row.subcounty,
     farmerRole: row.farmer_role || 'unknown',
+    farmSizeAcres: row.farm_size_value === null ? null : Number(row.farm_size_value),
+    biggestChallenge: row.biggest_challenge,
+    locationVerificationStatus: row.location_verification_status || 'legacy',
   };
 }
 
@@ -114,13 +122,17 @@ function toRow(userId: string, farm: Farm) {
     parish: farm.parish ?? null,
     subcounty: farm.subcounty ?? null,
     farmer_role: farm.farmerRole ?? 'unknown',
+    farm_size_value: farm.farmSizeAcres ?? null,
+    farm_size_unit: farm.farmSizeAcres == null ? null : 'acres',
+    biggest_challenge: farm.biggestChallenge ?? null,
+    location_verification_status: farm.locationVerificationStatus ?? 'legacy',
   };
 }
 
 export async function fetchFarms(userId: string): Promise<Farm[]> {
   const { data, error } = await supabase
     .from('farms')
-    .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,district_unit_id,subcounty_unit_id,parish_unit_id,village_unit_id,farmer_role')
+    .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,district_unit_id,subcounty_unit_id,parish_unit_id,village_unit_id,farmer_role,farm_size_value,farm_size_unit,biggest_challenge,location_verification_status')
     .eq('user_id', userId)
     .order('created_at', { ascending: true });
   if (error) throw error;
@@ -131,7 +143,7 @@ export async function insertFarm(userId: string, farm: Farm): Promise<Farm> {
   const { data, error } = await supabase
     .from('farms')
     .insert(toRow(userId, farm))
-    .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,farmer_role')
+    .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,farmer_role,farm_size_value,farm_size_unit,biggest_challenge,location_verification_status')
     .single();
   if (error) throw error;
   return fromRow(data as FarmRow);
@@ -245,6 +257,7 @@ export async function saveFarmQuestionnaire(
     season_before_previous_crops: answers.seasonBeforePreviousCrops,
     water_pools_after_rain: answers.waterPoolsAfterRain,
     water_access: answers.waterAccess || null,
+    biggest_challenge: answers.biggestChallenge || null,
   }).eq('id', farmId).eq('user_id', userId);
   if (error) throw error;
 }
@@ -252,7 +265,7 @@ export async function saveFarmQuestionnaire(
 export async function saveFarmCropDetails(
   userId: string,
   farmId: string,
-  plotId: string,
+  plotId: string | null,
   details: FarmCropDetailsInput[],
 ): Promise<void> {
   for (const item of details) {
@@ -262,7 +275,7 @@ export async function saveFarmCropDetails(
       area_share_percent: item.areaSharePercent,
       input_source: item.inputSource,
       fertiliser_manure_applied: item.fertiliserManureApplied,
-    }).eq('user_id', userId).eq('farm_id', farmId).eq('plot_id', plotId).eq('crop_name', item.cropName).eq('is_active', true);
+    }).eq('user_id', userId).eq('farm_id', farmId).eq('crop_name', item.cropName).eq('is_active', true);
     if (error) throw error;
   }
 }
