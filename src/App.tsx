@@ -334,17 +334,29 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   const handleAddFarm=()=>{setFarmSaveNotice('');setShowFarmManager(false);setFarmSetupMode('add');};
   const handleSaveFarmSetup=async(result:FarmSetupResult)=>{
     const crop=result.crops[0] || DEFAULT_CROP;
-    const latitude=result.boundary?.centroidLatitude ?? result.latitude;
-    const longitude=result.boundary?.centroidLongitude ?? result.longitude;
+    const existingTarget = farmSetupMode === 'recapture' && farmSetupTargetId
+      ? farms.find(item => item.id === farmSetupTargetId) ?? null
+      : null;
+    const preserveExistingCoordinates = Boolean(
+      existingTarget &&
+      existingTarget.district.name.toLowerCase() === result.district.name.toLowerCase() &&
+      ['phone_gps', 'manual_pin'].includes(existingTarget.locationSource ?? '') &&
+      Number.isFinite(existingTarget.latitude) && Number.isFinite(existingTarget.longitude)
+    );
+    const latitude=preserveExistingCoordinates ? existingTarget!.latitude! : result.boundary?.centroidLatitude ?? result.latitude;
+    const longitude=preserveExistingCoordinates ? existingTarget!.longitude! : result.boundary?.centroidLongitude ?? result.longitude;
+    const locationAccuracyM=preserveExistingCoordinates ? existingTarget!.locationAccuracyM ?? null : result.accuracyM;
+    const locationSource=preserveExistingCoordinates ? existingTarget!.locationSource! : result.locationSource;
+    const locationCapturedAt=preserveExistingCoordinates ? existingTarget!.locationCapturedAt ?? null : result.capturedAt;
     const farm:Farm={
       ...createFarm(result.district,crop,farms.length),
       label:result.label,
       farmerRole:result.farmerRole,
       latitude,
       longitude,
-      locationAccuracyM:result.accuracyM,
-      locationSource:result.locationSource,
-      locationCapturedAt:result.capturedAt,
+      locationAccuracyM,
+      locationSource,
+      locationCapturedAt,
       districtUnitId:result.districtUnitId,
       subcountyUnitId:result.subcountyUnitId,
       parishUnitId:result.parishUnitId,
@@ -369,12 +381,12 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       }
       setFarms(current=>[...current,savedFarm]);
     } else if(farmSetupMode==='recapture'&&farmSetupTargetId){
-      const target=farms.find(item=>item.id===farmSetupTargetId);
+      const target=existingTarget;
       if(!target) throw new Error('Could not find the farm to update. Please reload and try again.');
       savedFarm=await updateFarm(userId,{
         ...target,label:result.label,district:result.district,crop,
         latitude,longitude,
-        locationAccuracyM:result.accuracyM,locationSource:result.locationSource,locationCapturedAt:result.capturedAt,
+        locationAccuracyM,locationSource,locationCapturedAt,
         locationLabel:result.locationLabel,village:result.village,parish:result.parish,subcounty:result.subcounty,
         districtUnitId:result.districtUnitId,subcountyUnitId:result.subcountyUnitId,parishUnitId:result.parishUnitId,villageUnitId:result.villageUnitId,
       });
