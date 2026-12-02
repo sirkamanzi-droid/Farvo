@@ -19,6 +19,9 @@ export type AgriculturalSignal = {
 export type PlotAssessment = {
   plotId: string;
   plotName: string;
+  boundary: { status: string; validationStatus: string; captureMethod: string; capturedAt: string | null; pointCount: number | null; meanGpsAccuracyMetres: number | null };
+  area: { acres: number | null; hectares: number | null; source: string };
+  location: { latitude: number | null; longitude: number | null; source: string | null; accuracyMetres: number | null };
   crops: Array<{
     crop: string;
     growthStage: string | null;
@@ -203,6 +206,25 @@ export function buildAgriculturalAssessment(
     return {
       plotId: String(plot.id),
       plotName: text(plot.label) || 'Unnamed plot',
+      boundary: {
+        status: text(plot.boundary_status) || 'needs_boundary',
+        validationStatus: text(plot.boundary_validation_status) || 'unverified',
+        captureMethod: text(plot.mapping_method) || 'point',
+        capturedAt: text(plot.boundary_captured_at),
+        pointCount: finite(plot.boundary_point_count),
+        meanGpsAccuracyMetres: finite(plot.boundary_mean_accuracy_m),
+      },
+      area: {
+        acres: finite(plot.area_acres),
+        hectares: finite(plot.area_hectares),
+        source: text(plot.area_source) || 'unknown',
+      },
+      location: {
+        latitude: finite(plot.centroid_latitude),
+        longitude: finite(plot.centroid_longitude),
+        source: text(plot.centroid_source),
+        accuracyMetres: finite(plot.centroid_accuracy_m),
+      },
       crops: plotCrops.map((crop) => ({
         crop: text(crop.crop_name) || 'Unspecified crop',
         growthStage: text(crop.growth_stage),
@@ -318,6 +340,7 @@ export function buildAgriculturalAssessment(
   const limitations: string[] = [];
   if (!context.crops.length) limitations.push('No active crop records are saved for this farm.');
   if (!context.plots.length) limitations.push('No plots are saved for this farm.');
+  else if (!context.plots.some((plot) => plot.boundary_status === 'mapped' && plot.boundary_validation_status === 'valid')) limitations.push('No plot has a validated GPS boundary. Point-only locations and farmer-reported acreage provide geographic context but are not polygon boundaries.');
   if (!context.soilAssessments.length) limitations.push('No saved soil assessments are available.');
   if (!weatherAvailable) limitations.push('Weather data was not supplied to the engine.');
   if (!selectedPlotId) limitations.push('No individual plot was selected; plot-specific conclusions are limited.');
@@ -332,7 +355,7 @@ export function buildAgriculturalAssessment(
     evidenceCoverage: {
       weather: weatherAvailable ? 'available' : 'missing',
       registeredCrops: context.crops.length,
-      mappedPlots: context.plots.length,
+      mappedPlots: context.plots.filter((plot) => plot.boundary_status === 'mapped' && plot.boundary_validation_status === 'valid').length,
       soilAssessments: context.soilAssessments.length,
       recentFarmEvents: context.farmEvents.length,
       verifiedExternalItems: context.intelligenceItems.length,
