@@ -5,6 +5,7 @@ import {
   closePolygonRing,
   polygonAreaSquareMetres,
   polygonCentroid,
+  haversineMetres,
   trackDistanceMetres,
   validatePlotRing,
   type GpsPoint,
@@ -86,7 +87,13 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, initialBoun
     ? points.reduce((sum, point) => sum + point.accuracy, 0) / points.length
     : null, [points]);
   const ring = useMemo(() => closePolygonRing(points), [points]);
-  const ringError = points.length >= 3 ? validatePlotRing(ring) : null;
+  const closureGap = points.length >= 2 ? haversineMetres(points[0], points[points.length - 1]) : 0;
+  const maximumClosureGap = averageAccuracy === null ? 20 : Math.max(20, Math.min(40, averageAccuracy * 2));
+  const ringError = points.length >= 3
+    ? closureGap > maximumClosureGap
+      ? 'Walk back near your starting point before stopping. The GPS track currently ends ' + Math.round(closureGap) + ' m from the start.'
+      : validatePlotRing(ring)
+    : null;
   const areaSquareMetres = points.length >= 3 && !ringError ? polygonAreaSquareMetres(ring) : null;
   const tracePath = useMemo(() => {
     if (!points.length) return '';
