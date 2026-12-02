@@ -293,8 +293,8 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, initialBoun
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-[#f4f7f1] p-1">
-        <button type="button" onClick={() => { stopWatch(); setMode('walk'); setError(''); }} className={mode === 'walk' ? 'rounded-lg bg-white px-2 py-2.5 text-xs font-semibold text-[#174432] shadow-sm' : 'rounded-lg px-2 py-2.5 text-xs font-medium text-[#66746b]'}>Walk boundary</button>
-        <button type="button" onClick={() => { stopWatch(); setMode('point'); setError(''); }} className={mode === 'point' ? 'rounded-lg bg-white px-2 py-2.5 text-xs font-semibold text-[#174432] shadow-sm' : 'rounded-lg px-2 py-2.5 text-xs font-medium text-[#66746b]'}>Approximate area</button>
+        <button type="button" onClick={() => { stopWatch(); setMode('walk'); setPaused(false); setError(''); }} className={mode === 'walk' ? 'rounded-lg bg-white px-2 py-2.5 text-xs font-semibold text-[#174432] shadow-sm' : 'rounded-lg px-2 py-2.5 text-xs font-medium text-[#66746b]'}>Walk boundary</button>
+        <button type="button" onClick={() => { stopWatch(); setMode('point'); setPaused(false); setError(''); }} className={mode === 'point' ? 'rounded-lg bg-white px-2 py-2.5 text-xs font-semibold text-[#174432] shadow-sm' : 'rounded-lg px-2 py-2.5 text-xs font-medium text-[#66746b]'}>Approximate area</button>
       </div>
 
       {mode === 'walk' ? (
