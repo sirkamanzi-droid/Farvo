@@ -17,6 +17,7 @@ type Props = {
   userId: string;
   center: [number, number];
   initialBoundary: PolygonGeometry | null;
+  validationStatus: 'unverified' | 'valid' | 'needs_review';
   onSaved: () => void;
 };
 
@@ -116,7 +117,7 @@ function polygonFeature(snapshot: any[]): any | null {
   return snapshot.find(item => item?.properties?.mode === 'polygon' && item?.geometry?.type === 'Polygon') || null;
 }
 
-export default function PlotBoundaryEditor({ plotId, farmId, userId, center, initialBoundary, onSaved }: Props) {
+export default function PlotBoundaryEditor({ plotId, farmId, userId, center, initialBoundary, validationStatus, onSaved }: Props) {
   const mapElement = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const drawRef = useRef<any>(null);
@@ -255,23 +256,23 @@ export default function PlotBoundaryEditor({ plotId, farmId, userId, center, ini
       {!expanded ? (
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#1d2d27]">{initialBoundary ? 'Plot boundary saved' : 'Map this plot'}</p>
+            <p className="text-xs font-semibold text-[#1d2d27]">{validationStatus === 'needs_review' ? 'Plot boundary needs review' : initialBoundary ? 'Plot boundary saved' : 'Map this plot'}</p>
             <p className="mt-0.5 text-[10px] text-[#66746b]">
               {initialBoundary
-                ? areaSqM !== null ? `Area: ${(areaSqM / 10000).toFixed(2)} ha · edit boundary anytime` : 'Saved polygon · edit boundary anytime'
+                ? validationStatus === 'needs_review' ? 'This older outline crosses itself. Adjust the corners or redraw it to validate.' : areaSqM !== null ? `Area: ${(areaSqM / 10000).toFixed(2)} ha · edit boundary anytime` : 'Saved polygon · edit boundary anytime'
                 : 'Draw around the plot on the map to calculate its area.'}
             </p>
           </div>
           <button type="button" onClick={() => setExpanded(true)} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#174432] px-3 py-2 text-[11px] font-semibold text-white">
             {initialBoundary ? <Pencil className="h-3.5 w-3.5"/> : <MapPin className="h-3.5 w-3.5"/>}
-            {initialBoundary ? 'Edit boundary' : 'Map plot'}
+            {validationStatus === 'needs_review' ? 'Review boundary' : initialBoundary ? 'Edit boundary' : 'Map plot'}
           </button>
         </div>
       ) : (
         <>
           <div className="mb-2 flex items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold text-[#1d2d27]">Draw your plot boundary</p>
+              <p className="text-xs font-semibold text-[#1d2d27]">{validationStatus === 'needs_review' ? 'Correct this plot boundary' : 'Draw your plot boundary'}</p>
               <p className="text-[10px] text-[#66746b]">Tap the map to add corners. Select a boundary to move its corners.</p>
             </div>
             <button type="button" onClick={() => setExpanded(false)} aria-label="Close map" className="rounded-lg p-2 text-[#66746b]"><X className="h-4 w-4"/></button>
