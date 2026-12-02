@@ -343,7 +343,7 @@ export function buildAgriculturalAssessment(
       : plots,
     satelliteObservations: context.satelliteObservations
       .filter((observation) => context.plots.some((plot) => String(plot.id) === String(observation.plot_id)))
-      .filter((observation) => !selectedPlotExists || String(observation.plot_id) === selectedPlotId)
+      .filter((observation) => selectedPlotId ? selectedPlotExists && String(observation.plot_id) === selectedPlotId : true)
       .slice(0, 24)
       .map((observation) => ({
         plotId: String(observation.plot_id),
