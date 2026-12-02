@@ -48,8 +48,10 @@ function priorityFromSignal(signal: AgriculturalSignal): FarmDecisionPriority {
  * This is deterministic and evidence-led: it does not diagnose, infer stages,
  * prescribe chemical inputs, or claim that a district forecast is a field sensor.
  */
-export function buildFarmDecisionBrief(assessment: AgriculturalAssessment): FarmDecisionBrief {
-  const priorities: FarmDecisionPriority[] = assessment.farmSignals.map(priorityFromSignal);
+export function buildFarmDecisionBrief(assessment: Omit<AgriculturalAssessment, 'decisionBrief'>): FarmDecisionBrief {
+  const priorities: FarmDecisionPriority[] = assessment.farmSignals
+    .filter(signal => signal.id !== 'crop-care-review-due')
+    .map(priorityFromSignal);
 
   for (const plan of assessment.careFollowUps) {
     if (!plan.reviewDue || resolvedStatuses.has(normalise(plan.status))) continue;
