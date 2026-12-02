@@ -305,6 +305,7 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
           {stage > 0 && <button type="button" onClick={() => setStage(current => Math.max(0, current - 1))} className="flex-1 rounded-xl border border-[#b9c8b8] bg-white px-4 py-3.5 text-sm font-semibold text-[#285b40]">Back</button>}
           {stage < 2 ? <button type="button" onClick={() => {
             if (stage === 0 && !farmName.trim()) { setSaveError('Enter a name for this farm before continuing.'); return; }
+            if (stage === 0 && !selectedLocation) { setSaveError('Select the district, subcounty and village before continuing.'); return; }
             if (stage === 1 && crops.length === 0) { setSaveError('Select at least one crop grown on this farm.'); return; }
             setSaveError('');
             setStage(current => Math.min(2, current + 1));
