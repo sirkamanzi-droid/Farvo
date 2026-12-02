@@ -94,7 +94,7 @@ function fromRow(row: FarmRow): Farm {
     parish: row.parish,
     subcounty: row.subcounty,
     farmerRole: row.farmer_role || 'unknown',
-    farmSizeAcres: row.farm_size_value === null ? null : Number(row.farm_size_value),
+    farmSizeAcres: row.farm_size_value === null || row.farm_size_unit !== 'acres' ? null : Number(row.farm_size_value),
     biggestChallenge: row.biggest_challenge,
     locationVerificationStatus: row.location_verification_status || 'legacy',
   };
