@@ -185,7 +185,7 @@ export default function FarmSetup({ title = 'Set up your farm', onCancel, initia
 
         <div className="mb-5">
           <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#56715f]"><span>STEP {stage + 1} OF 3</span><span>{['Farm identity & location','Crops & land','Livestock & review'][stage]}</span></div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-[#e2dac9]"><div className="h-full rounded-full bg-[#285b40] transition-all" style={{ width: `${((stage + 1) / 4) * 100}%` }}/></div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-[#e2dac9]"><div className="h-full rounded-full bg-[#285b40] transition-all" style={{ width: `${((stage + 1) / 3) * 100}%` }}/></div>
         </div>
         {stage === 0 && <>
         <section className="mb-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
