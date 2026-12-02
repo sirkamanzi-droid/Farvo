@@ -1,6 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-import proj4 from 'proj4';
 
 const TOKEN_URL = 'https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token';
 const PROCESS_URL = 'https://sh.dataspace.copernicus.eu/process/v1';
@@ -86,6 +85,46 @@ function getUtmEpsg(longitude: number): number {
   return longitude < 30 ? 32635 : 32636;
 }
 
+function projectToUtm(longitude: number, latitude: number, epsg: number): [number, number] {
+  // WGS84 Transverse Mercator forward projection for Uganda's UTM zones 35N/36N.
+  const a = 6378137;
+  const f = 1 / 298.257223563;
+  const k0 = 0.9996;
+  const e2 = f * (2 - f);
+  const ep2 = e2 / (1 - e2);
+  const zone = epsg - 32600;
+  const phi = latitude * Math.PI / 180;
+  const lambda = longitude * Math.PI / 180;
+  const lambda0 = ((zone - 1) * 6 - 180 + 3) * Math.PI / 180;
+  const sinPhi = Math.sin(phi);
+  const cosPhi = Math.cos(phi);
+  const tanPhi = Math.tan(phi);
+  const n = a / Math.sqrt(1 - e2 * sinPhi * sinPhi);
+  const t = tanPhi * tanPhi;
+  const c = ep2 * cosPhi * cosPhi;
+  const aa = cosPhi * (lambda - lambda0);
+  const e4 = e2 * e2;
+  const e6 = e4 * e2;
+  const m = a * (
+    (1 - e2 / 4 - 3 * e4 / 64 - 5 * e6 / 256) * phi
+    - (3 * e2 / 8 + 3 * e4 / 32 + 45 * e6 / 1024) * Math.sin(2 * phi)
+    + (15 * e4 / 256 + 45 * e6 / 1024) * Math.sin(4 * phi)
+    - (35 * e6 / 3072) * Math.sin(6 * phi)
+  );
+  const easting = 500000 + k0 * n * (
+    aa + (1 - t + c) * Math.pow(aa, 3) / 6
+    + (5 - 18 * t + t * t + 72 * c - 58 * ep2) * Math.pow(aa, 5) / 120
+  );
+  const northing = k0 * (
+    m + n * tanPhi * (
+      aa * aa / 2
+      + (5 - t + 9 * c + 4 * c * c) * Math.pow(aa, 4) / 24
+      + (61 - 58 * t + t * t + 600 * c - 330 * ep2) * Math.pow(aa, 6) / 720
+    )
+  );
+  return [easting, northing];
+}
+
 async function handleNdviRequest(req: VercelRequest, res: VercelResponse) {
   const authorization = req.headers.authorization || '';
   const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
@@ -164,7 +203,7 @@ async function handleNdviRequest(req: VercelRequest, res: VercelResponse) {
     const epsg = getUtmEpsg(Number(plot.centroid_longitude));
     const utmCrs = `http://www.opengis.net/def/crs/EPSG/0/${epsg}`;
     const projectedRing = (ring as number[][]).map(([longitude, latitude]) =>
-      proj4('EPSG:4326', `EPSG:${epsg}`, [longitude, latitude])
+      projectToUtm(longitude, latitude, epsg)
     );
     const requestBody = {
       input: {
