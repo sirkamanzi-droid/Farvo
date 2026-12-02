@@ -44,6 +44,7 @@ BEGIN
   NEW.centroid_latitude := extensions.ST_Y(v_centroid);
   NEW.centroid_longitude := extensions.ST_X(v_centroid);
   NEW.boundary_status := 'mapped';
+  IF NEW.mapping_method = 'point' THEN NEW.mapping_method := 'manual_draw'; END IF;
 
   RETURN NEW;
 END;
@@ -140,3 +141,8 @@ CREATE POLICY "Farmers update own plot satellite cache"
   ));
 REVOKE ALL ON TABLE public.plot_satellite_cache FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.plot_satellite_cache TO authenticated;
+
+-- Backfill the spatial column for any boundaries created before this migration.
+UPDATE public.farm_plots
+SET boundary_geojson = boundary_geojson
+WHERE boundary_geojson IS NOT NULL;
