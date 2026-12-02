@@ -90,4 +90,7 @@ export interface Farm {
   parish?: string | null;
   subcounty?: string | null;
   farmerRole?: 'owner' | 'manager' | 'tenant' | 'worker' | 'family_member' | 'shared' | 'other' | 'unknown';
+  farmSizeAcres?: number | null;
+  biggestChallenge?: string | null;
+  locationVerificationStatus?: 'verified' | 'location_unverified' | 'legacy';
 }
