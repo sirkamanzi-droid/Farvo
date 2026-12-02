@@ -274,5 +274,5 @@ export function buildAgriculturalAssessment(
     careFollowUps,
     limitations,
   };
-  return { ...assessment, decisionBrief: buildFarmDecisionBrief(assessment as AgriculturalAssessment) };
+  return { ...assessment, decisionBrief: buildFarmDecisionBrief(assessment) };
 }
