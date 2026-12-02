@@ -53,7 +53,7 @@ function loadMapLibraries(): Promise<void> {
       script.dataset[`omulimi${item.key.replace(/(^|-)([a-z])/g, (_m, _h, letter) => letter.toUpperCase())}`] = 'true';
       script.dataset.loaded = 'false';
       script.onload = () => { script.dataset.loaded = 'true'; loadAt(index + 1); };
-      script.onerror = () => reject(new Error('The mapping tools could not load. Check your internet connection and try again.'));
+      script.onerror = () => { script.remove(); reject(new Error('The mapping tools could not load. Check your internet connection and try again.')); };
       if (!existing) document.head.appendChild(script);
       else if (existing.dataset.loaded !== 'true') {
         existing.addEventListener('load', () => { existing.dataset.loaded = 'true'; loadAt(index + 1); }, { once: true });
