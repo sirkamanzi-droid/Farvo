@@ -71,7 +71,7 @@ export function buildFarmDecisionBrief(assessment: Omit<AgriculturalAssessment, 
   for (const activity of assessment.recentActivity) {
     if (activity.type !== 'crop care task' || normalise(activity.status || '') !== 'needs_help') continue;
     priorities.push({
-      id: `help-request-${activity.crop || 'crop'}-${activity.occurredAt || 'recent'}`,
+      id: `help-request-${(activity.crop || 'crop').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${activity.occurredAt || 'recent'}`,
       urgency: 'now',
       score: 98,
       title: `Farmer requested help with ${activity.crop || 'a crop task'}`,
