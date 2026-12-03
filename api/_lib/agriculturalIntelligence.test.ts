@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { buildAgriculturalAssessment } from './agriculturalIntelligence.js';
 import { buildFarmDecisionBrief } from './farmDecisionEngine.js';
 import { buildCarePlanFollowUps, buildGuidanceQualitySignals } from './farmFeedback.js';
+import { buildIntelligenceMonitoring } from './intelligenceMonitoring.js';
 import type { FarmContext } from './farmContext.js';
 
 function context(overrides: Partial<FarmContext> = {}): FarmContext {
@@ -231,4 +232,30 @@ test('quality signals exclude unsure reports from outcome percentages', () => {
   assert.equal(signal.concernRate, 0);
   assert.equal(signal.usableReports, 1);
   assert.equal(signal.unsure, 4);
+});
+
+test('intelligence monitoring flags evidence gaps without labelling them as farm risks', () => {
+  const now = Date.parse('2026-12-03T12:00:00Z');
+  const result = buildIntelligenceMonitoring([{ id: 'farm-1', label: 'Home farm', district_name: 'Ntungamo', subcounty: 'Rubaare', location_verification_status: 'location_unverified' }], [{ id: 'crop-1', farm_id: 'farm-1', crop_name: 'Maize', planting_date: null, growth_stage: null }], [], [], now);
+  assert.ok(result.signals.some(signal => signal.title === 'Farm location needs confirmation'));
+  assert.ok(result.signals.some(signal => signal.title === 'Planting date missing: Maize'));
+  assert.ok(result.signals.some(signal => signal.title === 'Growth stage not confirmed: Maize'));
+  assert.ok(result.signals.some(signal => signal.title === 'No soil assessment saved'));
+  assert.equal(result.counts.farmsReviewed, 1);
+  assert.equal(result.counts.dataGaps, 4);
+  assert.ok(result.signals.every(signal => !/disease|yield loss|crop failure/i.test(signal.title + ' ' + signal.detail)));
+});
+
+test('intelligence monitoring detects overdue reviews and soil evidence older than 180 days', () => {
+  const now = Date.parse('2026-12-03T12:00:00Z');
+  const result = buildIntelligenceMonitoring([{ id: 'farm-2', label: 'Second farm', location_verification_status: 'verified' }], [{ id: 'crop-2', farm_id: 'farm-2', crop_name: 'Beans', planting_date: '2026-10-01', growth_stage: 'flowering' }], [{ farm_id: 'farm-2', created_at: '2026-04-01T00:00:00Z' }], [{ id: 'plan-2', farm_id: 'farm-2', crop_name: 'Beans', issue_name: 'Leaf spots', status: 'open', next_review_at: '2026-12-01T00:00:00Z' }], now);
+  assert.ok(result.signals.some(signal => signal.category === 'stale_evidence'));
+  assert.ok(result.signals.some(signal => signal.category === 'follow_up' && signal.severity === 'attention'));
+  assert.equal(result.counts.farmsNeedingAttention, 1);
+});
+
+test('intelligence monitoring ignores future and closed care-plan reviews', () => {
+  const result = buildIntelligenceMonitoring([{ id: 'farm-3', location_verification_status: 'verified' }], [], [], [{ id: 'future', farm_id: 'farm-3', status: 'open', next_review_at: '2026-12-10T00:00:00Z' }, { id: 'done', farm_id: 'farm-3', status: 'resolved', next_review_at: '2026-12-01T00:00:00Z' }], Date.parse('2026-12-03T12:00:00Z'));
+  assert.equal(result.counts.followUps, 0);
+  assert.equal(result.counts.farmsNeedingAttention, 0);
 });
