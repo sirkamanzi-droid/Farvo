@@ -64,7 +64,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const assessment = buildAgriculturalAssessment(context, safeWeather(body.weather));
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.status(200).json({ decisionBrief: assessment.decisionBrief });
+    const supportUpdates = context.farmEvents
+      .filter(event => event.source === 'agronomist' && event.related_event_id)
+      .flatMap(event => {
+        const payload = event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload) ? event.payload as Record<string, unknown> : {};
+        if (payload.kind !== 'farm_support_update' || !['investigating', 'guidance_sent', 'resolved'].includes(String(payload.status))) return [];
+        return [{
+          requestId: String(event.related_event_id),
+          status: payload.status,
+          note: typeof payload.note === 'string' ? payload.note.slice(0, 500) : '',
+          updatedAt: typeof event.occurred_at === 'string' ? event.occurred_at : null,
+        }];
+      })
+      .sort((left, right) => String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')))
+      .slice(0, 5);
+    return res.status(200).json({ decisionBrief: assessment.decisionBrief, supportUpdates });
   } catch (error) {
     console.error('Farm decision request failed:', error instanceof Error ? error.message : 'Unknown error');
     return res.status(503).json({ error: 'Farm priorities are temporarily unavailable. Please try again shortly.' });
