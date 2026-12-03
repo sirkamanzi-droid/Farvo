@@ -46,7 +46,7 @@ export type AgriculturalAssessment = {
   farmCrops: FarmCropAssessment[];
   livestock: Array<{ species: string; count: number | null }>;
   farmSignals: AgriculturalSignal[];
-  recentActivity: Array<{ type: string; source: string | null; occurredAt: string | null; crop?: string | null; details?: string | null; status?: string | null }>;
+  recentActivity: Array<{ type: string; source: string | null; occurredAt: string | null; crop?: string | null; details?: string | null; status?: string | null; priorityId?: string | null; action?: string | null }>;
   soilAssessments: Array<{ crop: string | null; type: string; pH: number | null; texture: string | null; drainage: string | null; recordedAt: string | null }>;
   verifiedAdvisories: Array<{ title: string; summary: string | null; source: string | null; category: string | null; publishedAt: string | null; expiresAt: string | null; confidence: number | null; evidenceType: string | null; affectedCrops: string[] }>;
   careFollowUps: Array<{ crop: string; issue: string; status: string; nextReviewAt: string | null; reviewDue: boolean }>;
@@ -248,14 +248,21 @@ export function buildAgriculturalAssessment(
     recentActivity: context.farmEvents.slice(0, 20).map((event: Record<string, any>) => {
       const payload = event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload) ? event.payload : {};
       const isCropCareTask = payload.kind === 'crop_care_task';
+      const isDecisionResponse = payload.kind === 'farm_decision_response';
       return {
-        type: isCropCareTask ? 'crop care task' : (text(event.event_type) || 'farm activity'),
+        type: isCropCareTask ? 'crop care task' : isDecisionResponse ? 'farm decision response' : (text(event.event_type) || 'farm activity'),
         source: text(event.source),
         occurredAt: text(event.occurred_at),
         ...(isCropCareTask ? {
           crop: text(payload.crop_name),
           details: text(payload.activity),
           status: text(payload.status),
+        } : {}),
+        ...(isDecisionResponse ? {
+          priorityId: text(payload.priority_id),
+          action: text(payload.action),
+          crop: text(payload.crop),
+          details: text(payload.priority_title),
         } : {}),
       };
     }),
