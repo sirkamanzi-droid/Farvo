@@ -14,6 +14,8 @@ type Priority = {
   confidence: 'limited' | 'moderate';
 };
 type SupportUpdate = { requestId: string; status: 'investigating' | 'guidance_sent' | 'resolved'; note: string; updatedAt: string | null };
+type FeedbackOutcome = 'improved' | 'unchanged' | 'worsened' | 'unsure';
+type CarePlanFollowUp = { id: string; crop: string; issue: string; startedAt: string | null; reviewDueAt: string; latestOutcome: FeedbackOutcome | null; latestFeedbackAt: string | null };
 type DecisionBrief = {
   generatedAt: string;
   headline: string;
@@ -35,6 +37,9 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
   const [responseSaving, setResponseSaving] = useState('');
   const [responseMessage, setResponseMessage] = useState('');
   const [supportUpdates, setSupportUpdates] = useState<SupportUpdate[]>([]);
+  const [carePlanFollowUps, setCarePlanFollowUps] = useState<CarePlanFollowUp[]>([]);
+  const [feedbackSaving, setFeedbackSaving] = useState('');
+  const [feedbackMessage, setFeedbackMessage] = useState('');
 
   const loadBrief = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -57,6 +62,7 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
       }
       setBrief(result.decisionBrief as DecisionBrief);
       setSupportUpdates(Array.isArray(result.supportUpdates) ? result.supportUpdates as SupportUpdate[] : []);
+      setCarePlanFollowUps(Array.isArray(result.carePlanFollowUps) ? result.carePlanFollowUps as CarePlanFollowUp[] : []);
     } catch (cause) {
       if (cause instanceof Error && cause.name === 'AbortError') return;
       setError(cause instanceof Error ? cause.message : 'Farm priorities could not be loaded.');
@@ -69,7 +75,30 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
   useEffect(() => {
     const controller = new AbortController();
     void loadBrief(controller.signal);
-    return () => controller.abort();
+    const reportGuidanceOutcome = async (plan: CarePlanFollowUp, outcome: FeedbackOutcome) => {
+    if (feedbackSaving) return;
+    setFeedbackSaving(plan.id);
+    setFeedbackMessage('');
+    setError('');
+    try {
+      const { data, error: sessionError } = await supabase.auth.getSession();
+      const session = data.session;
+      if (sessionError || !session?.user?.id) throw new Error('Please sign in again before sending feedback.');
+      const { error: saveError } = await supabase.from('farm_events').insert({
+        user_id: session.user.id, farm_id: farmId, event_type: 'follow_up', source: 'farmer',
+        occurred_at: new Date().toISOString(),
+        payload: { kind: 'farm_guidance_feedback', care_plan_id: plan.id, crop: plan.crop, issue: plan.issue, outcome, evidence_type: 'farmer_reported' },
+        idempotency_key: 'guidance-feedback-' + plan.id + '-' + outcome + '-' + Date.now(),
+      });
+      if (saveError) throw new Error('Your feedback could not be saved. Please try again.');
+      const labels: Record<FeedbackOutcome, string> = { improved: 'improved', unchanged: 'stayed the same', worsened: 'got worse', unsure: 'is not clear yet' };
+      setFeedbackMessage('Thanks. You reported that ' + plan.crop.toLowerCase() + ' ' + labels[outcome] + ' after the care guidance.');
+      await loadBrief();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Your feedback could not be saved.');
+    } finally { setFeedbackSaving(''); }
+  };
+  return () => controller.abort();
   }, [loadBrief]);
 
   const respondToPriority = async (priority: Priority, action: 'handled' | 'needs_help') => {
@@ -192,6 +221,16 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
               {update.note && <p className="mt-1 text-[11px] leading-relaxed text-[#52645a]">{update.note}</p>}
               {update.updatedAt && <p className="mt-1 text-[10px] text-[#899188]">{new Date(update.updatedAt).toLocaleString('en-UG')}</p>}
             </div>)}</div>
+          </div>}
+          {carePlanFollowUps.length > 0 && <div className="mt-4 border-t border-[#e7dfd0] pt-3">
+            <h4 className="text-xs font-semibold text-[#1d2d27]">Did the care guidance help?</h4>
+            <p className="mt-1 text-[10px] leading-relaxed text-[#78857b]">A quick check after the planned review date helps us understand what happened on your farm. Your answer is farmer-reported, not a verified diagnosis.</p>
+            <div className="mt-2 space-y-3">{carePlanFollowUps.map(plan => <div key={plan.id} className="rounded-xl border border-[#e2dccf] bg-white/70 p-3">
+              <p className="text-[11px] font-semibold text-[#1d2d27]">{plan.crop} · {plan.issue}</p>
+              {plan.latestOutcome && <p className="mt-1 text-[10px] text-[#66746b]">Last reported: {({ improved: 'Improved', unchanged: 'No change', worsened: 'Worsened', unsure: 'Not sure' } as Record<FeedbackOutcome, string>)[plan.latestOutcome]}</p>}
+              <div className="mt-2 flex flex-wrap gap-1.5">{([{ value: 'improved', label: 'Improved' }, { value: 'unchanged', label: 'No change' }, { value: 'worsened', label: 'Worsened' }, { value: 'unsure', label: 'Not sure' }] as const).map(option => <button key={option.value} type="button" disabled={!!feedbackSaving || loading} onClick={() => void reportGuidanceOutcome(plan, option.value)} className={'rounded-lg border px-2.5 py-1.5 text-[10px] font-semibold disabled:opacity-50 ' + (plan.latestOutcome === option.value ? 'border-[#285b40] bg-[#e7eddf] text-[#285b40]' : 'border-[#e2dccf] bg-white text-[#52645a]')}>{feedbackSaving === plan.id ? <Loader2 className="inline h-3 w-3 animate-spin" /> : null}{option.label}</button>)}</div>
+            </div>)}</div>
+            {feedbackMessage && <p role="status" className="mt-2 text-[10px] font-medium text-[#285b40]">{feedbackMessage}</p>}
           </div>}
           <p className="mt-4 border-t border-[#e7dfd0] pt-3 text-[10px] leading-relaxed text-[#899188]">{brief.evidenceNote}</p>
         </div>
