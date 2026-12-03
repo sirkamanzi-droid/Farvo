@@ -4,14 +4,15 @@ import { Activity, ArrowLeft, Building2, CheckCircle2, ClipboardList, Loader2, L
 import { supabase } from '../lib/supabase';
 import WatchdogConsole from './WatchdogConsole';
 
-type View = 'overview' | 'farmers' | 'cooperatives' | 'settings' | 'activity' | 'watchdog';
+type SupportRequest = { id: string; farmer: string; farmerCode: string | null; farm: string; district: string | null; subcounty: string | null; crop: string | null; title: string; occurredAt: string; status: 'open' | 'investigating' | 'guidance_sent' | 'resolved'; updatedAt: string | null; note: string };
+type View = 'overview' | 'farmers' | 'cooperatives' | 'settings' | 'activity' | 'support' | 'watchdog';
 type Farmer = { id: string; full_name: string; farmer_code: string; cooperativeName?: string; created_at: string };
 type Cooperative = { id: string; name: string; is_active: boolean; farmerCount: number; created_at: string };
 type Audit = { id: number; action: string; target_type: string; target_id: string | null; created_at: string };
 const nav: { id: View; label: string; icon: typeof Activity }[] = [
   { id: 'overview', label: 'Overview', icon: Activity }, { id: 'farmers', label: 'Farmers', icon: Users },
   { id: 'cooperatives', label: 'Cooperatives', icon: Building2 }, { id: 'settings', label: 'App settings', icon: Megaphone },
-  { id: 'activity', label: 'Audit trail', icon: ClipboardList }, { id: 'watchdog', label: 'Agricultural intelligence', icon: ShieldCheck },
+  { id: 'activity', label: 'Audit trail', icon: ClipboardList }, { id: 'support', label: 'Farmer support', icon: CircleAlert }, { id: 'watchdog', label: 'Agricultural intelligence', icon: ShieldCheck },
 ];
 const date = (value: string) => new Date(value).toLocaleDateString('en-UG', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -22,7 +23,7 @@ export default function CommandCentre({ session }: { session: Session | null }) 
   const [view, setView] = useState<View>('overview'); const [refresh, setRefresh] = useState(0);
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [farmers, setFarmers] = useState<Farmer[]>([]); const [recent, setRecent] = useState<Farmer[]>([]);
-  const [coops, setCoops] = useState<Cooperative[]>([]); const [activity, setActivity] = useState<Audit[]>([]);
+  const [coops, setCoops] = useState<Cooperative[]>([]); const [activity, setActivity] = useState<Audit[]>([]); const [supportRequests, setSupportRequests] = useState<SupportRequest[]>([]);
   const [announcement, setAnnouncement] = useState(''); const [draft, setDraft] = useState('');
   const [mfaMode, setMfaMode] = useState<'checking' | 'enroll' | 'challenge' | 'verified' | 'error'>('checking');
   const [mfaFactorId, setMfaFactorId] = useState('');
@@ -99,6 +100,7 @@ export default function CommandCentre({ session }: { session: Session | null }) 
         if (view === 'cooperatives') setCoops(data.cooperatives || []);
         if (view === 'settings') { setAnnouncement(data.settings?.announcement || ''); setDraft(data.settings?.announcement || ''); }
         if (view === 'activity') setActivity(data.activity || []);
+        if (view === 'support') setSupportRequests(data.requests || []);
       } catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : 'Unable to load this section.'); }
       finally { if (!cancelled) setLoading(false); }
     })();
@@ -120,6 +122,22 @@ export default function CommandCentre({ session }: { session: Session | null }) 
       const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Could not publish announcement.');
       setAnnouncement(data.announcement); setDraft(data.announcement); setNotice('Announcement published in the farmer app.');
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not publish announcement.'); }
+    finally { setBusy(false); }
+  };
+  const updateSupportRequest = async (request: SupportRequest, status: SupportRequest['status']) => {
+    if (!session || status === 'open') return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const response = await fetch('/api/command', {
+        method: 'PATCH',
+        headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update-farm-support', requestId: request.id, status }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not update the support request.');
+      setSupportRequests(items => items.map(item => item.id === request.id ? { ...item, status, updatedAt: data.updatedAt } : item));
+      setNotice('Support request updated.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not update the support request.'); }
     finally { setBusy(false); }
   };
   const toggleCoop = async (coop: Cooperative) => {
@@ -171,6 +189,14 @@ export default function CommandCentre({ session }: { session: Session | null }) 
           {view === 'settings' && <section className="max-w-2xl rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-5"><div className="flex items-start gap-3"><Megaphone className="h-6 w-6 text-[#285b40]"/><div><h3 className="font-bold">Farmer app announcement</h3><p className="text-xs text-[#52645a]">Publish a short notice visible in the farmer app.</p></div></div><textarea rows={4} maxLength={240} value={draft} onChange={e => setDraft(e.target.value)} placeholder="Write a farmer-facing announcement…" className="mt-5 w-full rounded-xl border border-[#ded5c3] bg-white p-3 text-sm"/><div className="mt-2 flex items-center justify-between"><span className="text-xs text-[#52645a]">{draft.length}/240</span><button disabled={busy} onClick={() => void publish()} className="rounded-xl bg-[#174432] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Publishing…' : 'Publish announcement'}</button></div><div className="mt-4 rounded-xl border border-dashed border-[#cfc4ae] bg-white/70 p-3"><p className="text-[10px] font-bold uppercase text-[#52645a]">Live preview</p><p className="mt-2 text-sm">{draft.trim() || 'Your announcement will appear here.'}</p></div><p className="mt-3 text-xs text-[#52645a]">Do not publish passwords, personal data or confidential information.</p></section>}
           {view === 'watchdog' && session && <WatchdogConsole session={session}/>}
           {view === 'activity' && <section className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4"><h3 className="font-bold">Administrative audit trail</h3><p className="mb-3 text-xs text-[#52645a]">Latest 100 actions performed through this console.</p>{activity.length ? activity.map(a => <div key={a.id} className="border-t border-[#e5dccb] py-3"><div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-semibold">{a.action.replaceAll('_',' ')}</p><span className="text-xs text-[#52645a]">{date(a.created_at)}</span></div><p className="mt-1 text-xs text-[#52645a]">{a.target_type}{a.target_id ? ' · ' + a.target_id : ''}</p></div>) : <p className="py-6 text-center text-sm text-[#52645a]">No admin actions recorded yet.</p>}</section>}
+          {view === 'support' && <section className="space-y-3">
+            <div className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4"><h3 className="font-bold">Incoming farmer help requests</h3><p className="mt-1 text-xs text-[#52645a]">Requests are created when a farmer selects “Need help” on a farm priority. Updates are recorded in the farm event history.</p><div className="mt-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-[#f4ead4] px-2.5 py-1 font-semibold text-[#805b2b]">{supportRequests.filter(item => item.status === 'open').length} open</span><span className="rounded-full bg-[#e7eddf] px-2.5 py-1 font-semibold text-[#174432]">{supportRequests.filter(item => item.status !== 'open' && item.status !== 'resolved').length} in progress</span><span className="rounded-full bg-white px-2.5 py-1 font-semibold text-[#52645a]">{supportRequests.filter(item => item.status === 'resolved').length} resolved</span></div></div>
+            {supportRequests.length ? supportRequests.map(request => <article key={request.id} className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-bold">{request.title}</p><p className="mt-1 text-xs text-[#52645a]">{request.farmer}{request.farmerCode ? ' · ' + request.farmerCode : ''} · {request.farm}</p><p className="mt-1 text-xs text-[#78857b]">{[request.subcounty, request.district].filter(Boolean).join(', ') || 'Location not recorded'} · {request.crop || 'Crop not specified'}</p></div><span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold uppercase text-[#52645a]">{request.status.replaceAll('_',' ')}</span></div>
+              <p className="mt-3 text-[11px] text-[#78857b]">Requested {new Date(request.occurredAt).toLocaleString('en-UG')}</p>
+              <div className="mt-3 flex flex-wrap items-center gap-2"><label className="text-xs font-semibold text-[#52645a]" htmlFor={'support-status-' + request.id}>Update status</label><select id={'support-status-' + request.id} value={request.status} disabled={busy || request.status === 'resolved'} onChange={event => void updateSupportRequest(request, event.target.value as SupportRequest['status'])} className="rounded-lg border border-[#ded5c3] bg-white px-3 py-2 text-xs"><option value="open">Open</option><option value="investigating">Investigating</option><option value="guidance_sent">Guidance sent</option><option value="resolved">Resolved</option></select></div>
+            </article>) : <div className="rounded-2xl border border-dashed border-[#cfc4ae] bg-[#f8f4eb] p-8 text-center text-sm text-[#52645a]">No farmer help requests have been recorded yet.</div>}
+          </section>}
         </>}
       </main>
     </div><footer className="mx-auto max-w-7xl px-4 pb-6 text-xs text-[#52645a] sm:px-6"><ShieldCheck className="mr-1 inline h-3 w-3"/>Server-verified administrator access</footer></div>;
