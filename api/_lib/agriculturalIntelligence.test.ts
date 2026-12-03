@@ -126,3 +126,32 @@ test('decision brief turns missing evidence into record-improvement steps, not i
   assert.ok(brief.priorities.some(item => item.id === 'record-planting-date-beans'));
   assert.ok(brief.evidenceNote.includes('not a diagnosis'));
 });
+
+
+test('farmer can mark a decision priority handled and it leaves the active queue', () => {
+  const assessment = buildAgriculturalAssessment(context(), null, null, Date.parse('2026-12-02T12:00:00Z'));
+  const priorityId = 'refresh-weather-evidence';
+  const withResponse = buildAgriculturalAssessment(context({
+    farmEvents: [{
+      event_type: 'follow_up', source: 'farmer', occurred_at: '2026-12-02T13:00:00Z',
+      payload: { kind: 'farm_decision_response', priority_id: priorityId, action: 'handled', priority_title: 'Refresh farm weather information' },
+    }],
+  }), null, null, Date.parse('2026-12-02T14:00:00Z'));
+  assert.ok(assessment.decisionBrief.priorities.some(item => item.id === priorityId));
+  assert.ok(!withResponse.decisionBrief.priorities.some(item => item.id === priorityId));
+});
+
+test('farmer request for help becomes a visible follow-up priority', () => {
+  const priorityId = 'record-soil-evidence';
+  const assessment = buildAgriculturalAssessment(context({
+    farmEvents: [{
+      event_type: 'follow_up', source: 'farmer', occurred_at: '2026-12-02T13:00:00Z',
+      payload: { kind: 'farm_decision_response', priority_id: priorityId, action: 'needs_help', priority_title: 'Add soil evidence before choosing soil inputs', crop: 'Maize' },
+    }],
+  }), null, null, Date.parse('2026-12-02T14:00:00Z'));
+  assert.ok(!assessment.decisionBrief.priorities.some(item => item.id === priorityId));
+  const help = assessment.decisionBrief.priorities.find(item => item.id === `farmer-help-${priorityId}`);
+  assert.ok(help);
+  assert.equal(help.urgency, 'now');
+  assert.match(help.title, /You requested help/);
+});
