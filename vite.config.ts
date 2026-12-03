@@ -37,6 +37,19 @@ export default defineConfig(() => {
         },
       }),
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('/node_modules/')) return;
+            if (id.includes('/@google/genai/')) return 'vendor-genai';
+            if (id.includes('/recharts/') || id.includes('/victory-vendor/')) return 'vendor-charts';
+            if (id.includes('/@supabase/')) return 'vendor-supabase';
+            if (id.includes('/motion/')) return 'vendor-motion';
+          },
+        },
+      },
+    },
     resolve: {
       alias: { '@': path.resolve(__dirname, '.') },
     },
