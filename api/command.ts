@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { buildGuidanceQualitySignals } from './_lib/farmFeedback.js';
-import { buildIntelligenceMonitoring } from './_lib/intelligenceMonitoring.js';
+import { applyMonitoringResolutions, buildIntelligenceMonitoring } from './_lib/intelligenceMonitoring.js';
 
 const fail = (res: VercelResponse, status: number, message: string) => res.status(status).json({ error: message });
 const noStore = (res: VercelResponse) => { res.setHeader('Cache-Control', 'no-store, max-age=0'); res.setHeader('Pragma', 'no-cache'); };
@@ -121,16 +121,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .eq('target_type', 'intelligence_monitoring_signal')
           .order('created_at', { ascending: false }).limit(2000);
         if (resolutionError) throw resolutionError;
-        const latestResolution = new Map<string, Record<string, any>>();
-        for (const entry of resolutions || []) {
-          if (entry.target_id && !latestResolution.has(entry.target_id)) latestResolution.set(entry.target_id, entry);
-        }
-        const signals = monitoring.signals.map(signal => {
-          const entry = latestResolution.get(signal.id);
-          const details = entry?.details && typeof entry.details === 'object' ? entry.details as Record<string, unknown> : {};
-          const resolved = entry?.action === 'resolved_intelligence_monitoring_signal';
-          return { ...signal, resolutionStatus: resolved ? 'resolved' : 'open', resolutionNote: typeof details.note === 'string' ? details.note : '', resolvedAt: resolved ? entry?.created_at || null : null };
-        });
+        const signals = applyMonitoringResolutions(monitoring.signals, resolutions || []);
         return res.status(200).json({ ...monitoring, signals });
       }
       if (view === 'feedback') {
