@@ -85,7 +85,7 @@ export function buildGuidanceQualitySignals(
     if (!previous || at > previousAt) latestByPlan.set(payload.care_plan_id, report);
   }
 
-  const groups = new Map<string, { crop: string; issue: string; farmers: Set<string>; counts: Record<CarePlanFeedbackOutcome, number>; plans: number }>();
+  const groups = new Map<string, { crop: string; issue: string; farmers: Set<string>; counts: Record<CarePlanFeedbackOutcome, number>; plans: Set<string>; latestByFarmer: Map<string, { at: string; outcome: CarePlanFeedbackOutcome }> }>();
   for (const report of latestByPlan.values()) {
     const payload = report.payload as Record<string, unknown>;
     const crop = typeof payload.crop === 'string' && payload.crop.trim() ? payload.crop.trim() : 'Unspecified crop';
@@ -93,13 +93,20 @@ export function buildGuidanceQualitySignals(
     const key = crop.toLocaleLowerCase() + '::' + issue.toLocaleLowerCase();
     let group = groups.get(key);
     if (!group) {
-      group = { crop, issue, farmers: new Set<string>(), counts: { improved: 0, unchanged: 0, worsened: 0, unsure: 0 }, plans: 0 };
+      group = { crop, issue, farmers: new Set<string>(), counts: { improved: 0, unchanged: 0, worsened: 0, unsure: 0 }, plans: new Set<string>(), latestByFarmer: new Map() };
       groups.set(key, group);
     }
     const farmerId = typeof report.user_id === 'string' ? report.user_id : '';
-    if (farmerId) group.farmers.add(farmerId);
-    group.plans += 1;
-    group.counts[payload.outcome as CarePlanFeedbackOutcome] += 1;
+    const planId = typeof payload.care_plan_id === 'string' ? payload.care_plan_id : '';
+    if (planId) group.plans.add(planId);
+    if (!farmerId) continue;
+    group.farmers.add(farmerId);
+    const at = typeof report.occurred_at === 'string' ? report.occurred_at : '';
+    const previous = group.latestByFarmer.get(farmerId);
+    if (!previous || at > previous.at) group.latestByFarmer.set(farmerId, { at, outcome: payload.outcome as CarePlanFeedbackOutcome });
+  }
+  for (const group of groups.values()) {
+    for (const report of group.latestByFarmer.values()) group.counts[report.outcome] += 1;
   }
 
   return [...groups.values()].map(group => {
@@ -120,7 +127,7 @@ export function buildGuidanceQualitySignals(
         : 'An early farmer-feedback pattern is visible. Continue collecting reports and review the field context.';
     return {
       crop: group.crop, issue: group.issue, distinctFarmers: group.farmers.size,
-      carePlansReviewed: group.plans, usableReports, improved, unchanged, worsened, unsure,
+      carePlansReviewed: group.plans.size, usableReports, improved, unchanged, worsened, unsure,
       positiveRate, concernRate, evidenceLevel, interpretation,
     };
   }).sort((a, b) => {
