@@ -98,6 +98,40 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (error) throw error;
         return res.status(200).json({ activity: data || [] });
       }
+      if (view === 'feedback') {
+        const { data: reports, error: reportError } = await db.from('farm_events')
+          .select('id,user_id,farm_id,occurred_at,payload')
+          .eq('event_type', 'follow_up').eq('source', 'farmer')
+          .filter('payload->>kind', 'eq', 'farm_guidance_feedback')
+          .order('occurred_at', { ascending: false }).limit(150);
+        if (reportError) throw reportError;
+        const rows = reports || [];
+        if (!rows.length) return res.status(200).json({ feedback: [] });
+        const farmIds = [...new Set(rows.map(row => row.farm_id).filter(Boolean))];
+        const userIds = [...new Set(rows.map(row => row.user_id).filter(Boolean))];
+        const [farms, profiles] = await Promise.all([
+          db.from('farms').select('id,label,district_name').in('id', farmIds),
+          db.from('profiles').select('id,full_name,farmer_code').in('id', userIds),
+        ]);
+        const failure = [farms, profiles].find(result => result.error)?.error;
+        if (failure) throw failure;
+        const farmById = new Map((farms.data || []).map(item => [item.id, item]));
+        const profileById = new Map((profiles.data || []).map(item => [item.id, item]));
+        const validOutcomes = ['improved', 'unchanged', 'worsened', 'unsure'];
+        return res.status(200).json({ feedback: rows.flatMap(row => {
+          const payload = row.payload && typeof row.payload === 'object' && !Array.isArray(row.payload) ? row.payload as Record<string, unknown> : {};
+          if (!validOutcomes.includes(String(payload.outcome))) return [];
+          const profile = profileById.get(row.user_id);
+          const farm = farmById.get(row.farm_id);
+          return [{
+            id: row.id, farmer: profile?.full_name || 'Farmer', farmerCode: profile?.farmer_code || null,
+            farm: farm?.label || 'Farm', district: farm?.district_name || null,
+            crop: typeof payload.crop === 'string' ? payload.crop.slice(0, 80) : 'Crop not specified',
+            issue: typeof payload.issue === 'string' ? payload.issue.slice(0, 120) : 'Care plan',
+            outcome: payload.outcome, occurredAt: row.occurred_at,
+          }];
+        }) });
+      }
       if (view === 'support') {
         const { data: requests, error: requestError } = await db.from('farm_events')
           .select('id,user_id,farm_id,occurred_at,payload')
