@@ -75,7 +75,9 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
   useEffect(() => {
     const controller = new AbortController();
     void loadBrief(controller.signal);
-    const reportGuidanceOutcome = async (plan: CarePlanFollowUp, outcome: FeedbackOutcome) => {
+
+
+  const reportGuidanceOutcome = async (plan: CarePlanFollowUp, outcome: FeedbackOutcome) => {
     if (feedbackSaving) return;
     setFeedbackSaving(plan.id);
     setFeedbackMessage('');
