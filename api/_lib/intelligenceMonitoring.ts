@@ -9,6 +9,9 @@ export type MonitoringSignal = {
   title: string;
   detail: string;
   action: string;
+  resolutionStatus?: 'open' | 'resolved';
+  resolutionNote?: string;
+  resolvedAt?: string | null;
 };
 
 type Row = Record<string, any>;
@@ -123,4 +126,27 @@ export function buildIntelligenceMonitoring(
     farmsNeedingAttention: new Set(signals.filter(item => item.severity === 'attention').map(item => item.farmId)).size,
   };
   return { generatedAt: new Date(now).toISOString(), counts, signals: signals.slice(0, 150), truncated: signals.length > 150 };
+}
+
+export function applyMonitoringResolutions(
+  signals: MonitoringSignal[],
+  entries: Row[],
+): MonitoringSignal[] {
+  const latest = new Map<string, Row>();
+  for (const entry of entries) {
+    const targetId = asText(entry.target_id);
+    if (targetId && !latest.has(targetId)) latest.set(targetId, entry);
+  }
+  return signals.map(signal => {
+    const entry = latest.get(signal.id);
+    const details = entry?.details && typeof entry.details === 'object' && !Array.isArray(entry.details)
+      ? entry.details as Record<string, unknown> : {};
+    const resolved = entry?.action === 'resolved_intelligence_monitoring_signal';
+    return {
+      ...signal,
+      resolutionStatus: resolved ? 'resolved' : 'open',
+      resolutionNote: typeof details.note === 'string' ? details.note : '',
+      resolvedAt: resolved ? asText(entry?.created_at) : null,
+    };
+  });
 }
