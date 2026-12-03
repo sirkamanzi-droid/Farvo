@@ -13,6 +13,7 @@ type Priority = {
   evidence: string[];
   confidence: 'limited' | 'moderate';
 };
+type SupportUpdate = { requestId: string; status: 'investigating' | 'guidance_sent' | 'resolved'; note: string; updatedAt: string | null };
 type DecisionBrief = {
   generatedAt: string;
   headline: string;
@@ -33,6 +34,7 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
   const [error, setError] = useState('');
   const [responseSaving, setResponseSaving] = useState('');
   const [responseMessage, setResponseMessage] = useState('');
+  const [supportUpdates, setSupportUpdates] = useState<SupportUpdate[]>([]);
 
   const loadBrief = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -54,6 +56,7 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
         throw new Error('The farm decision service returned an incomplete response.');
       }
       setBrief(result.decisionBrief as DecisionBrief);
+      setSupportUpdates(Array.isArray(result.supportUpdates) ? result.supportUpdates as SupportUpdate[] : []);
     } catch (cause) {
       if (cause instanceof Error && cause.name === 'AbortError') return;
       setError(cause instanceof Error ? cause.message : 'Farm priorities could not be loaded.');
@@ -182,6 +185,14 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
             </p>
           )}
           {responseMessage && <p role="status" className="mt-3 text-[11px] font-medium text-[#285b40]">{responseMessage}</p>}
+          {supportUpdates.length > 0 && <div className="mt-4 border-t border-[#e7dfd0] pt-3">
+            <h4 className="text-xs font-semibold text-[#1d2d27]">Your support updates</h4>
+            <div className="mt-2 space-y-2">{supportUpdates.map(update => <div key={update.requestId} className="rounded-xl border border-[#e2dccf] bg-white/70 p-3">
+              <p className="text-[11px] font-semibold text-[#285b40]">{update.status === 'investigating' ? 'Your request is being reviewed' : update.status === 'guidance_sent' ? 'Guidance has been sent' : 'Your support request is resolved'}</p>
+              {update.note && <p className="mt-1 text-[11px] leading-relaxed text-[#52645a]">{update.note}</p>}
+              {update.updatedAt && <p className="mt-1 text-[10px] text-[#899188]">{new Date(update.updatedAt).toLocaleString('en-UG')}</p>}
+            </div>)}</div>
+          </div>}
           <p className="mt-4 border-t border-[#e7dfd0] pt-3 text-[10px] leading-relaxed text-[#899188]">{brief.evidenceNote}</p>
         </div>
       ) : null}
