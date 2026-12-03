@@ -339,8 +339,8 @@ export default function FarmSetup({
               : <button type="button" onClick={advanceCropQuestion} disabled={saving || (currentQuestion.key === 'plantingDate' && !currentDetails?.plantingDate)} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#174432] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-50">
                 {saving ? <><Loader2 className="h-4 w-4 animate-spin"/>Saving farm…</> : cropQuestionIndex === 3 && cropFlowIndex === crops.length - 1 ? <><Sprout className="h-4 w-4"/>Save farm profile</> : 'Next question'}
               </button>}
-          {stage === 2 && currentQuestion.optional && <button type="button" onClick={skipCropQuestion} disabled={saving} className="mt-2 w-full py-2 text-sm font-medium text-[#66746b]">Skip this question</button>}
         </div>
+        {stage === 2 && currentQuestion.optional && <button type="button" onClick={skipCropQuestion} disabled={saving} className="mt-2 w-full py-2 text-sm font-medium text-[#66746b]">Skip this question</button>}
         {onCancel && <button onClick={onCancel} className="mt-3 w-full py-2 text-sm text-[#66746b]">Cancel</button>}
       </div>
     </div>
