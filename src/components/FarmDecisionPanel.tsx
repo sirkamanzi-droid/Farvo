@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { WeatherData } from '../types';
-import { AlertCircle, CheckCircle2, Clock3, RefreshCw, Sprout } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock3, RefreshCw, Sprout, CircleHelp, Loader2 } from 'lucide-react';
 
 type Priority = {
   id: string;
@@ -31,6 +31,8 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
   const [brief, setBrief] = useState<DecisionBrief | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [responseSaving, setResponseSaving] = useState('');
+  const [responseMessage, setResponseMessage] = useState('');
 
   const loadBrief = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -66,6 +68,43 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
     void loadBrief(controller.signal);
     return () => controller.abort();
   }, [loadBrief]);
+
+  const respondToPriority = async (priority: Priority, action: 'handled' | 'needs_help') => {
+    if (responseSaving) return;
+    setResponseSaving(priority.id);
+    setResponseMessage('');
+    setError('');
+    try {
+      const { data, error: sessionError } = await supabase.auth.getSession();
+      const session = data.session;
+      if (sessionError || !session?.user?.id) throw new Error('Please sign in again before updating a priority.');
+      const occurredAt = new Date().toISOString();
+      const { error: saveError } = await supabase.from('farm_events').insert({
+        user_id: session.user.id,
+        farm_id: farmId,
+        event_type: 'follow_up',
+        source: 'farmer',
+        occurred_at: occurredAt,
+        payload: {
+          kind: 'farm_decision_response',
+          priority_id: priority.id,
+          priority_title: priority.title,
+          crop: priority.crop,
+          action,
+        },
+        idempotency_key: `farm-decision-${priority.id}-${action}-${Date.now()}`,
+      });
+      if (saveError) throw new Error('Could not save your update. Please try again.');
+      setResponseMessage(action === 'handled'
+        ? 'Marked as handled. Your priorities are updating.'
+        : 'Help requested. This has been added to your farm follow-up.');
+      await loadBrief();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save your update.');
+    } finally {
+      setResponseSaving('');
+    }
+  };
 
   return (
     <section className="mb-7">
@@ -124,6 +163,15 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
                   <p className="ml-7 mt-1.5 text-[11px] leading-relaxed text-[#66746b]">{item.reason}</p>
                   <p className="ml-7 mt-1.5 text-[11px] leading-relaxed text-[#42584a]"><span className="font-semibold">Next:</span> {item.recommendedAction}</p>
                   {item.evidence[0] && <p className="ml-7 mt-1 text-[10px] text-[#899188]">Evidence: {item.evidence[0]}</p>}
+                  <div className="ml-7 mt-3 flex flex-wrap items-center gap-2">
+                    <button type="button" disabled={!!responseSaving || loading} onClick={() => void respondToPriority(item, 'handled')} className="inline-flex items-center gap-1.5 rounded-lg bg-[#174432] px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-50">
+                      {responseSaving === item.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />}
+                      Mark handled
+                    </button>
+                    <button type="button" disabled={!!responseSaving || loading} onClick={() => void respondToPriority(item, 'needs_help')} className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2d3b5] bg-white px-3 py-2 text-[10px] font-semibold text-[#8b6531] disabled:opacity-50">
+                      <CircleHelp className="h-3 w-3" /> Need help
+                    </button>
+                  </div>
                 </li>
               ))}
             </ol>
@@ -133,6 +181,7 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
               No high-priority action is identified from the information currently saved. Keep checking crops and updating farm records.
             </p>
           )}
+          {responseMessage && <p role="status" className="mt-3 text-[11px] font-medium text-[#285b40]">{responseMessage}</p>}
           <p className="mt-4 border-t border-[#e7dfd0] pt-3 text-[10px] leading-relaxed text-[#899188]">{brief.evidenceNote}</p>
         </div>
       ) : null}
