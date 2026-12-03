@@ -6,6 +6,7 @@ import WatchdogConsole from './WatchdogConsole';
 
 type SupportRequest = { id: string; farmer: string; farmerCode: string | null; farm: string; district: string | null; subcounty: string | null; crop: string | null; title: string; occurredAt: string; status: 'open' | 'investigating' | 'guidance_sent' | 'resolved'; updatedAt: string | null; note: string };
 type GuidanceFeedback = { id: string; farmer: string; farmerCode: string | null; farm: string; district: string | null; crop: string; issue: string; outcome: 'improved' | 'unchanged' | 'worsened' | 'unsure'; occurredAt: string };
+type GuidanceQualitySignal = { crop: string; issue: string; distinctFarmers: number; carePlansReviewed: number; usableReports: number; improved: number; unchanged: number; worsened: number; unsure: number; positiveRate: number | null; concernRate: number | null; evidenceLevel: 'insufficient' | 'early_signal' | 'review_recommended'; interpretation: string };
 type View = 'overview' | 'farmers' | 'cooperatives' | 'settings' | 'activity' | 'support' | 'feedback' | 'watchdog';
 type Farmer = { id: string; full_name: string; farmer_code: string; cooperativeName?: string; created_at: string };
 type Cooperative = { id: string; name: string; is_active: boolean; farmerCount: number; created_at: string };
@@ -24,7 +25,7 @@ export default function CommandCentre({ session }: { session: Session | null }) 
   const [view, setView] = useState<View>('overview'); const [refresh, setRefresh] = useState(0);
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [farmers, setFarmers] = useState<Farmer[]>([]); const [recent, setRecent] = useState<Farmer[]>([]);
-  const [coops, setCoops] = useState<Cooperative[]>([]); const [activity, setActivity] = useState<Audit[]>([]); const [supportRequests, setSupportRequests] = useState<SupportRequest[]>([]); const [supportNotes, setSupportNotes] = useState<Record<string, string>>({}); const [guidanceFeedback, setGuidanceFeedback] = useState<GuidanceFeedback[]>([]);
+  const [coops, setCoops] = useState<Cooperative[]>([]); const [activity, setActivity] = useState<Audit[]>([]); const [supportRequests, setSupportRequests] = useState<SupportRequest[]>([]); const [supportNotes, setSupportNotes] = useState<Record<string, string>>({}); const [guidanceFeedback, setGuidanceFeedback] = useState<GuidanceFeedback[]>([]); const [qualitySignals, setQualitySignals] = useState<GuidanceQualitySignal[]>([]);
   const [announcement, setAnnouncement] = useState(''); const [draft, setDraft] = useState('');
   const [mfaMode, setMfaMode] = useState<'checking' | 'enroll' | 'challenge' | 'verified' | 'error'>('checking');
   const [mfaFactorId, setMfaFactorId] = useState('');
@@ -102,7 +103,7 @@ export default function CommandCentre({ session }: { session: Session | null }) 
         if (view === 'settings') { setAnnouncement(data.settings?.announcement || ''); setDraft(data.settings?.announcement || ''); }
         if (view === 'activity') setActivity(data.activity || []);
         if (view === 'support') setSupportRequests(data.requests || []);
-        if (view === 'feedback') setGuidanceFeedback(data.feedback || []);
+        if (view === 'feedback') { setGuidanceFeedback(data.feedback || []); setQualitySignals(data.qualitySignals || []); }
       } catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : 'Unable to load this section.'); }
       finally { if (!cancelled) setLoading(false); }
     })();
@@ -192,6 +193,24 @@ export default function CommandCentre({ session }: { session: Session | null }) 
           {view === 'watchdog' && session && <WatchdogConsole session={session}/>}
           {view === 'activity' && <section className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4"><h3 className="font-bold">Administrative audit trail</h3><p className="mb-3 text-xs text-[#52645a]">Latest 100 actions performed through this console.</p>{activity.length ? activity.map(a => <div key={a.id} className="border-t border-[#e5dccb] py-3"><div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-semibold">{a.action.replaceAll('_',' ')}</p><span className="text-xs text-[#52645a]">{date(a.created_at)}</span></div><p className="mt-1 text-xs text-[#52645a]">{a.target_type}{a.target_id ? ' · ' + a.target_id : ''}</p></div>) : <p className="py-6 text-center text-sm text-[#52645a]">No admin actions recorded yet.</p>}</section>}
           {view === 'feedback' && <section className="space-y-3">
+            <div className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-bold">Guidance quality signals</h3><p className="mt-1 text-xs text-[#52645a]">Patterns are grouped by crop and issue. Each farmer contributes only their latest report per group.</p></div><span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-[#52645a]">Minimum 5 farmers</span></div>
+              <div className="mt-3 space-y-2">
+                {qualitySignals.length ? qualitySignals.map((signal, index) => <article key={signal.crop + signal.issue + index} className="rounded-xl border border-[#e5dccb] bg-white/80 p-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-bold">{signal.crop} · {signal.issue}</p><p className="mt-1 text-[10px] text-[#52645a]">{signal.distinctFarmers} distinct farmers · {signal.carePlansReviewed} care plans reviewed</p></div>
+                    <span className={'rounded-full px-2.5 py-1 text-[10px] font-bold ' + (signal.evidenceLevel === 'review_recommended' ? 'bg-[#f8e8df] text-[#8a432d]' : signal.evidenceLevel === 'early_signal' ? 'bg-[#e7eddf] text-[#174432]' : 'bg-[#eeeae1] text-[#625c50]')}>{signal.evidenceLevel === 'review_recommended' ? 'Human review recommended' : signal.evidenceLevel === 'early_signal' ? 'Early signal' : 'Collecting evidence'}</span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div><p className="text-lg font-bold tabular-nums">{signal.positiveRate === null ? '—' : signal.positiveRate + '%'}</p><p className="text-[10px] text-[#52645a]">Reported improved</p></div>
+                    <div><p className="text-lg font-bold tabular-nums">{signal.concernRate === null ? '—' : signal.concernRate + '%'}</p><p className="text-[10px] text-[#52645a]">Reported worsened</p></div>
+                    <div><p className="text-lg font-bold tabular-nums">{signal.unchanged}</p><p className="text-[10px] text-[#52645a]">No change</p></div>
+                    <div><p className="text-lg font-bold tabular-nums">{signal.unsure}</p><p className="text-[10px] text-[#52645a]">Unsure</p></div>
+                  </div>
+                  <p className="mt-2 text-[10px] leading-relaxed text-[#52645a]">{signal.interpretation}</p>
+                </article>) : <p className="py-4 text-center text-xs text-[#52645a]">No feedback patterns can be calculated yet.</p>}
+              </div>
+              <p className="mt-2 text-[10px] text-[#78857b]">Percentages exclude “not sure” reports. These are observational signals, not proof of treatment effectiveness.</p>
+            </div>
             <div className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4">
               <h3 className="font-bold">Farmer-reported guidance outcomes</h3>
               <p className="mt-1 text-xs text-[#52645a]">These are farmer reports after care-plan review dates. They are useful feedback signals, not independently verified diagnoses or proof that a treatment caused an outcome.</p>
