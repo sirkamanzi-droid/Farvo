@@ -30,7 +30,6 @@ export function buildIntelligenceMonitoring(
   now = Date.now(),
 ) {
   const signals: MonitoringSignal[] = [];
-  const farmById = new Map(farms.map(farm => [String(farm.id), farm]));
   const cropsByFarm = new Map<string, Row[]>();
   const soilsByFarm = new Map<string, Row[]>();
   const plansByFarm = new Map<string, Row[]>();
