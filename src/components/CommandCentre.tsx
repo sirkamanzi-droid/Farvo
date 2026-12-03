@@ -23,7 +23,7 @@ export default function CommandCentre({ session }: { session: Session | null }) 
   const [view, setView] = useState<View>('overview'); const [refresh, setRefresh] = useState(0);
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [farmers, setFarmers] = useState<Farmer[]>([]); const [recent, setRecent] = useState<Farmer[]>([]);
-  const [coops, setCoops] = useState<Cooperative[]>([]); const [activity, setActivity] = useState<Audit[]>([]); const [supportRequests, setSupportRequests] = useState<SupportRequest[]>([]);
+  const [coops, setCoops] = useState<Cooperative[]>([]); const [activity, setActivity] = useState<Audit[]>([]); const [supportRequests, setSupportRequests] = useState<SupportRequest[]>([]); const [supportNotes, setSupportNotes] = useState<Record<string, string>>({});
   const [announcement, setAnnouncement] = useState(''); const [draft, setDraft] = useState('');
   const [mfaMode, setMfaMode] = useState<'checking' | 'enroll' | 'challenge' | 'verified' | 'error'>('checking');
   const [mfaFactorId, setMfaFactorId] = useState('');
@@ -131,11 +131,11 @@ export default function CommandCentre({ session }: { session: Session | null }) 
       const response = await fetch('/api/command', {
         method: 'PATCH',
         headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'update-farm-support', requestId: request.id, status }),
+        body: JSON.stringify({ action: 'update-farm-support', requestId: request.id, status, note: supportNotes[request.id] || '' }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not update the support request.');
-      setSupportRequests(items => items.map(item => item.id === request.id ? { ...item, status, updatedAt: data.updatedAt } : item));
+      setSupportRequests(items => items.map(item => item.id === request.id ? { ...item, status, updatedAt: data.updatedAt, note: supportNotes[request.id] || '' } : item));
       setNotice('Support request updated.');
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not update the support request.'); }
     finally { setBusy(false); }
@@ -194,6 +194,7 @@ export default function CommandCentre({ session }: { session: Session | null }) 
             {supportRequests.length ? supportRequests.map(request => <article key={request.id} className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4">
               <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-bold">{request.title}</p><p className="mt-1 text-xs text-[#52645a]">{request.farmer}{request.farmerCode ? ' · ' + request.farmerCode : ''} · {request.farm}</p><p className="mt-1 text-xs text-[#78857b]">{[request.subcounty, request.district].filter(Boolean).join(', ') || 'Location not recorded'} · {request.crop || 'Crop not specified'}</p></div><span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold uppercase text-[#52645a]">{request.status.replaceAll('_',' ')}</span></div>
               <p className="mt-3 text-[11px] text-[#78857b]">Requested {new Date(request.occurredAt).toLocaleString('en-UG')}</p>
+              {request.status !== 'resolved' && <label className="mt-3 block text-xs font-semibold text-[#52645a]">Message for farmer<textarea rows={2} maxLength={500} value={supportNotes[request.id] ?? request.note ?? ''} onChange={event => setSupportNotes(current => ({ ...current, [request.id]: event.target.value }))} placeholder="Write practical follow-up guidance or an update…" className="mt-1 w-full rounded-xl border border-[#ded5c3] bg-white p-3 text-xs font-normal"/></label>}
               <div className="mt-3 flex flex-wrap items-center gap-2"><label className="text-xs font-semibold text-[#52645a]" htmlFor={'support-status-' + request.id}>Update status</label><select id={'support-status-' + request.id} value={request.status} disabled={busy || request.status === 'resolved'} onChange={event => void updateSupportRequest(request, event.target.value as SupportRequest['status'])} className="rounded-lg border border-[#ded5c3] bg-white px-3 py-2 text-xs"><option value="open">Open</option><option value="investigating">Investigating</option><option value="guidance_sent">Guidance sent</option><option value="resolved">Resolved</option></select></div>
             </article>) : <div className="rounded-2xl border border-dashed border-[#cfc4ae] bg-[#f8f4eb] p-8 text-center text-sm text-[#52645a]">No farmer help requests have been recorded yet.</div>}
           </section>}
