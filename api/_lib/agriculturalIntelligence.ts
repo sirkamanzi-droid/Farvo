@@ -1,4 +1,5 @@
 import type { FarmContext } from './farmContext.js';
+import { assessFarmDataIntegrity } from './intelligenceDataIntegrity.js';
 import { buildFarmDecisionBrief, type FarmDecisionBrief } from './farmDecisionEngine.js';
 
 type NumericRecord = Record<string, unknown>;
@@ -51,6 +52,7 @@ export type AgriculturalAssessment = {
   verifiedAdvisories: Array<{ title: string; summary: string | null; source: string | null; category: string | null; publishedAt: string | null; expiresAt: string | null; confidence: number | null; evidenceType: string | null; affectedCrops: string[] }>;
   careFollowUps: Array<{ crop: string; issue: string; status: string; nextReviewAt: string | null; reviewDue: boolean }>;
   limitations: string[];
+  dataIntegrity: { issueCount: number; attentionCount: number; watchCount: number; issues: ReturnType<typeof assessFarmDataIntegrity> };
   decisionBrief: FarmDecisionBrief;
 };
 
@@ -97,7 +99,18 @@ export function buildAgriculturalAssessment(
       lastInputRecord: text(crop.fertiliser_manure_applied),
     };
   });
+  const dataIntegrityIssues = assessFarmDataIntegrity(context.farm, crops, context.soilAssessments, now);
   const farmSignals: AgriculturalSignal[] = [];
+  for (const issue of dataIntegrityIssues) {
+    farmSignals.push(makeSignal(
+      `data-integrity-${issue.id}`,
+      issue.severity === 'attention' ? 'attention' : 'watch',
+      issue.title,
+      issue.detail,
+      [`Record type: ${issue.recordType}`, `Record ID: ${issue.recordId}`],
+      'limited',
+    ));
+  }
   const verification = text(context.farm.location_verification_status) || 'legacy';
   const locationScope = verification === 'location_unverified' ? 'unconfirmed' :
     (text(context.farm.subcounty) && verification === 'verified' ? 'subcounty' : 'district');
@@ -280,6 +293,12 @@ export function buildAgriculturalAssessment(
     })),
     careFollowUps,
     limitations,
+    dataIntegrity: {
+      issueCount: dataIntegrityIssues.length,
+      attentionCount: dataIntegrityIssues.filter(issue => issue.severity === 'attention').length,
+      watchCount: dataIntegrityIssues.filter(issue => issue.severity === 'watch').length,
+      issues: dataIntegrityIssues,
+    },
   };
   return { ...assessment, decisionBrief: buildFarmDecisionBrief(assessment) };
 }
