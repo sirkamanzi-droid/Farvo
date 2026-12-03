@@ -7,7 +7,7 @@ import WatchdogConsole from './WatchdogConsole';
 type SupportRequest = { id: string; farmer: string; farmerCode: string | null; farm: string; district: string | null; subcounty: string | null; crop: string | null; title: string; occurredAt: string; status: 'open' | 'investigating' | 'guidance_sent' | 'resolved'; updatedAt: string | null; note: string };
 type GuidanceFeedback = { id: string; farmer: string; farmerCode: string | null; farm: string; district: string | null; crop: string; issue: string; outcome: 'improved' | 'unchanged' | 'worsened' | 'unsure'; occurredAt: string };
 type GuidanceQualitySignal = { crop: string; issue: string; distinctFarmers: number; carePlansReviewed: number; usableReports: number; improved: number; unchanged: number; worsened: number; unsure: number; positiveRate: number | null; concernRate: number | null; evidenceLevel: 'insufficient' | 'early_signal' | 'review_recommended'; interpretation: string };
-type MonitoringSignal = { id: string; farmId: string; farm: string; district: string | null; subcounty: string | null; category: 'data_gap' | 'stale_evidence' | 'follow_up'; severity: 'attention' | 'watch' | 'info'; title: string; detail: string; action: string };
+type MonitoringSignal = { id: string; farmId: string; farm: string; district: string | null; subcounty: string | null; category: 'data_gap' | 'stale_evidence' | 'follow_up'; severity: 'attention' | 'watch' | 'info'; title: string; detail: string; action: string; resolutionStatus?: 'open' | 'resolved'; resolutionNote?: string; resolvedAt?: string | null };
 type MonitoringData = { generatedAt: string; counts: { farmsReviewed: number; signals: number; dataGaps: number; staleEvidence: number; followUps: number; farmsNeedingAttention: number }; signals: MonitoringSignal[]; truncated: boolean };
 type View = 'overview' | 'farmers' | 'cooperatives' | 'settings' | 'activity' | 'support' | 'feedback' | 'monitoring' | 'watchdog';
 type Farmer = { id: string; full_name: string; farmer_code: string; cooperativeName?: string; created_at: string };
@@ -28,7 +28,7 @@ export default function CommandCentre({ session }: { session: Session | null }) 
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [farmers, setFarmers] = useState<Farmer[]>([]); const [recent, setRecent] = useState<Farmer[]>([]);
   const [coops, setCoops] = useState<Cooperative[]>([]); const [activity, setActivity] = useState<Audit[]>([]); const [supportRequests, setSupportRequests] = useState<SupportRequest[]>([]); const [supportNotes, setSupportNotes] = useState<Record<string, string>>({}); const [guidanceFeedback, setGuidanceFeedback] = useState<GuidanceFeedback[]>([]); const [qualitySignals, setQualitySignals] = useState<GuidanceQualitySignal[]>([]);
-  const [announcement, setAnnouncement] = useState(''); const [draft, setDraft] = useState(''); const [monitoring, setMonitoring] = useState<MonitoringData | null>(null);
+  const [announcement, setAnnouncement] = useState(''); const [draft, setDraft] = useState(''); const [monitoring, setMonitoring] = useState<MonitoringData | null>(null); const [monitoringNotes, setMonitoringNotes] = useState<Record<string, string>>({});
   const [mfaMode, setMfaMode] = useState<'checking' | 'enroll' | 'challenge' | 'verified' | 'error'>('checking');
   const [mfaFactorId, setMfaFactorId] = useState('');
   const [mfaChallengeId, setMfaChallengeId] = useState('');
@@ -146,6 +146,27 @@ export default function CommandCentre({ session }: { session: Session | null }) 
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not update the support request.'); }
     finally { setBusy(false); }
   };
+  const updateMonitoringSignal = async (signal: MonitoringSignal, status: 'open' | 'resolved') => {
+    if (!session) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const response = await fetch('/api/command', {
+        method: 'PATCH',
+        headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update-monitoring-signal', signalId: signal.id, status, note: monitoringNotes[signal.id] || signal.resolutionNote || '' }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not update this monitoring item.');
+      setMonitoring(current => current ? {
+        ...current,
+        signals: current.signals.map(item => item.id === signal.id
+          ? { ...item, resolutionStatus: status, resolutionNote: data.note, resolvedAt: status === 'resolved' ? data.updatedAt : null }
+          : item),
+      } : current);
+      setNotice(status === 'resolved' ? 'Monitoring item marked resolved.' : 'Monitoring item reopened.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not update this monitoring item.'); }
+    finally { setBusy(false); }
+  };
   const toggleCoop = async (coop: Cooperative) => {
     if (!session || !window.confirm((coop.is_active ? 'Deactivate ' : 'Activate ') + coop.name + '?')) return;
     setBusy(true); setError(''); setNotice('');
@@ -195,14 +216,17 @@ export default function CommandCentre({ session }: { session: Session | null }) 
           {view === 'settings' && <section className="max-w-2xl rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-5"><div className="flex items-start gap-3"><Megaphone className="h-6 w-6 text-[#285b40]"/><div><h3 className="font-bold">Farmer app announcement</h3><p className="text-xs text-[#52645a]">Publish a short notice visible in the farmer app.</p></div></div><textarea rows={4} maxLength={240} value={draft} onChange={e => setDraft(e.target.value)} placeholder="Write a farmer-facing announcement…" className="mt-5 w-full rounded-xl border border-[#ded5c3] bg-white p-3 text-sm"/><div className="mt-2 flex items-center justify-between"><span className="text-xs text-[#52645a]">{draft.length}/240</span><button disabled={busy} onClick={() => void publish()} className="rounded-xl bg-[#174432] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Publishing…' : 'Publish announcement'}</button></div><div className="mt-4 rounded-xl border border-dashed border-[#cfc4ae] bg-white/70 p-3"><p className="text-[10px] font-bold uppercase text-[#52645a]">Live preview</p><p className="mt-2 text-sm">{draft.trim() || 'Your announcement will appear here.'}</p></div><p className="mt-3 text-xs text-[#52645a]">Do not publish passwords, personal data or confidential information.</p></section>}
                     {view === 'monitoring' && <section className="space-y-4">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {[["Farms reviewed", monitoring?.counts.farmsReviewed], ["Evidence gaps", monitoring?.counts.dataGaps], ["Stale evidence", monitoring?.counts.staleEvidence], ["Overdue follow-ups", monitoring?.counts.followUps], ["Farms needing attention", monitoring?.counts.farmsNeedingAttention], ["Total signals", monitoring?.counts.signals]].map(([label, value]) => <div key={String(label)} className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4"><p className="text-2xl font-bold tabular-nums">{value ?? '—'}</p><p className="mt-1 text-xs font-semibold text-[#52645a]">{label}</p></div>)}
+              {[["Farms reviewed", monitoring?.counts.farmsReviewed], ["Open items", monitoring?.signals.filter(item => item.resolutionStatus !== 'resolved').length], ["Resolved", monitoring?.signals.filter(item => item.resolutionStatus === 'resolved').length], ["Evidence gaps", monitoring?.counts.dataGaps], ["Stale evidence", monitoring?.counts.staleEvidence], ["Overdue follow-ups", monitoring?.counts.followUps]].map(([label, value]) => <div key={String(label)} className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4"><p className="text-2xl font-bold tabular-nums">{value ?? '—'}</p><p className="mt-1 text-xs font-semibold text-[#52645a]">{label}</p></div>)}
             </div>
             <div className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4">
               <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-bold">Farm evidence and follow-up queue</h3><p className="mt-1 text-xs text-[#52645a]">Checks registration completeness, stale soil evidence and due care-plan reviews. Missing data is not treated as proof of agronomic risk.</p></div><span className="rounded-full bg-white px-2.5 py-1 text-[10px] text-[#52645a]">{monitoring?.counts.farmsReviewed ?? 0} farms scanned</span></div>
               <div className="mt-3 space-y-2">
                 {monitoring?.signals.length ? monitoring.signals.map(signal => <article key={signal.id} className="rounded-xl border border-[#e5dccb] bg-white/80 p-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-bold">{signal.title}</p><p className="mt-1 text-[10px] text-[#52645a]">{signal.farm}{signal.district ? ' · ' + signal.district : ''}{signal.subcounty ? ' · ' + signal.subcounty : ''}</p></div><span className={'rounded-full px-2.5 py-1 text-[10px] font-bold ' + (signal.severity === 'attention' ? 'bg-[#f8e8df] text-[#8a432d]' : signal.severity === 'watch' ? 'bg-[#e7eddf] text-[#174432]' : 'bg-[#eeeae1] text-[#625c50]')}>{signal.severity === 'attention' ? 'Follow up' : signal.severity === 'watch' ? 'Check record' : 'Data gap'}</span></div>
+                  <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-bold">{signal.title}</p><p className="mt-1 text-[10px] text-[#52645a]">{signal.farm}{signal.district ? ' · ' + signal.district : ''}{signal.subcounty ? ' · ' + signal.subcounty : ''}</p></div><div className="flex flex-wrap gap-1"><span className={'rounded-full px-2.5 py-1 text-[10px] font-bold ' + (signal.severity === 'attention' ? 'bg-[#f8e8df] text-[#8a432d]' : signal.severity === 'watch' ? 'bg-[#e7eddf] text-[#174432]' : 'bg-[#eeeae1] text-[#625c50]')}>{signal.severity === 'attention' ? 'Follow up' : signal.severity === 'watch' ? 'Check record' : 'Data gap'}</span><span className={'rounded-full px-2.5 py-1 text-[10px] font-bold ' + (signal.resolutionStatus === 'resolved' ? 'bg-[#e7eddf] text-[#174432]' : 'bg-[#f4ead4] text-[#805b2b]')}>{signal.resolutionStatus === 'resolved' ? 'Resolved' : 'Open'}</span></div></div>
                   <p className="mt-2 text-xs leading-relaxed text-[#52645a]">{signal.detail}</p><p className="mt-2 text-xs font-semibold text-[#285b40]">Next action: {signal.action}</p>
+                  {signal.resolutionStatus === 'resolved' && signal.resolutionNote && <p className="mt-2 rounded-lg bg-[#e7eddf] p-2 text-xs text-[#174432]">Resolution note: {signal.resolutionNote}</p>}
+                  <label className="mt-3 block text-xs font-semibold text-[#52645a]">{signal.resolutionStatus === 'resolved' ? 'Update resolution note' : 'Resolution / follow-up note'}<textarea rows={2} maxLength={500} value={monitoringNotes[signal.id] ?? signal.resolutionNote ?? ''} onChange={event => setMonitoringNotes(current => ({ ...current, [signal.id]: event.target.value }))} placeholder="Record what was checked or corrected…" className="mt-1 w-full rounded-xl border border-[#ded5c3] bg-white p-3 text-xs font-normal"/></label>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] text-[#78857b]">{signal.resolvedAt ? 'Resolved ' + new Date(signal.resolvedAt).toLocaleString('en-UG') : 'Awaiting review'}</p><button type="button" disabled={busy} onClick={() => void updateMonitoringSignal(signal, signal.resolutionStatus === 'resolved' ? 'open' : 'resolved')} className="rounded-xl bg-[#174432] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{busy ? 'Saving…' : signal.resolutionStatus === 'resolved' ? 'Reopen item' : 'Mark resolved'}</button></div>
                 </article>) : <p className="py-5 text-center text-sm text-[#52645a]">No monitoring signals found in the farms reviewed.</p>}
               </div>
               {monitoring?.truncated && <p className="mt-3 text-xs text-[#8a432d]">Showing the first 150 signals. Refine the queue in a later monitoring pass.</p>}
