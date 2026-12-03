@@ -98,6 +98,51 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (error) throw error;
         return res.status(200).json({ activity: data || [] });
       }
+      if (view === 'support') {
+        const { data: requests, error: requestError } = await db.from('farm_events')
+          .select('id,user_id,farm_id,occurred_at,payload')
+          .eq('event_type', 'follow_up').eq('source', 'farmer')
+          .filter('payload->>kind', 'eq', 'farm_decision_response')
+          .filter('payload->>action', 'eq', 'needs_help')
+          .order('occurred_at', { ascending: false }).limit(100);
+        if (requestError) throw requestError;
+        const rows = requests || [];
+        if (!rows.length) return res.status(200).json({ requests: [] });
+        const ids = rows.map(row => row.id);
+        const farmIds = [...new Set(rows.map(row => row.farm_id).filter(Boolean))];
+        const userIds = [...new Set(rows.map(row => row.user_id).filter(Boolean))];
+        const [updates, farms, profiles] = await Promise.all([
+          db.from('farm_events').select('related_event_id,occurred_at,payload').in('related_event_id', ids).eq('source', 'admin').order('occurred_at', { ascending: false }),
+          db.from('farms').select('id,label,district_name,subcounty').in('id', farmIds),
+          db.from('profiles').select('id,full_name,farmer_code').in('id', userIds),
+        ]);
+        const failure = [updates, farms, profiles].find(result => result.error)?.error;
+        if (failure) throw failure;
+        const latest = new Map<string, Record<string, any>>();
+        for (const update of updates.data || []) {
+          if (update.related_event_id && !latest.has(update.related_event_id)) latest.set(update.related_event_id, update);
+        }
+        const farmById = new Map((farms.data || []).map(item => [item.id, item]));
+        const profileById = new Map((profiles.data || []).map(item => [item.id, item]));
+        return res.status(200).json({ requests: rows.map(row => {
+          const payload = row.payload && typeof row.payload === 'object' && !Array.isArray(row.payload) ? row.payload as Record<string, unknown> : {};
+          const update = latest.get(row.id);
+          const updatePayload = update?.payload && typeof update.payload === 'object' && !Array.isArray(update.payload) ? update.payload as Record<string, unknown> : {};
+          return {
+            id: row.id, userId: row.user_id, farmId: row.farm_id, occurredAt: row.occurred_at,
+            title: typeof payload.priority_title === 'string' ? payload.priority_title.slice(0, 180) : 'Farm support requested',
+            crop: typeof payload.crop === 'string' ? payload.crop.slice(0, 80) : null,
+            farmer: profileById.get(row.user_id)?.full_name || 'Farmer',
+            farmerCode: profileById.get(row.user_id)?.farmer_code || null,
+            farm: farmById.get(row.farm_id)?.label || 'Farm',
+            district: farmById.get(row.farm_id)?.district_name || null,
+            subcounty: farmById.get(row.farm_id)?.subcounty || null,
+            status: ['investigating', 'guidance_sent', 'resolved'].includes(String(updatePayload.status)) ? updatePayload.status : 'open',
+            updatedAt: update?.occurred_at || null,
+            note: typeof updatePayload.note === 'string' ? updatePayload.note.slice(0, 500) : '',
+          };
+        }) });
+      }
       return fail(res, 400, 'Unknown Command Centre view.');
     }
 
@@ -112,6 +157,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (error) throw error;
       await audit('updated_announcement', 'app_settings', 'command_centre', { announcementLength: announcement.length });
       return res.status(200).json({ success: true, announcement });
+    }
+    if (body.action === 'update-farm-support') {
+      const requestId = typeof body.requestId === 'string' ? body.requestId.trim() : '';
+      const status = typeof body.status === 'string' ? body.status : '';
+      const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
+      if (!requestId || requestId.length > 100 || !['investigating', 'guidance_sent', 'resolved'].includes(status)) {
+        return fail(res, 400, 'A valid support request and status are required.');
+      }
+      const { data: request, error: requestError } = await db.from('farm_events')
+        .select('id,user_id,farm_id,payload').eq('id', requestId)
+        .eq('event_type', 'follow_up').eq('source', 'farmer').maybeSingle();
+      if (requestError) throw requestError;
+      const payload = request?.payload && typeof request.payload === 'object' && !Array.isArray(request.payload) ? request.payload as Record<string, unknown> : {};
+      if (!request || payload.kind !== 'farm_decision_response' || payload.action !== 'needs_help') {
+        return fail(res, 404, 'That support request could not be found.');
+      }
+      const occurredAt = new Date().toISOString();
+      const { error: insertError } = await db.from('farm_events').insert({
+        user_id: request.user_id, farm_id: request.farm_id, event_type: 'follow_up', source: 'admin',
+        occurred_at: occurredAt, related_event_id: request.id,
+        payload: { kind: 'farm_support_update', status, note, updated_by: authData.user.id },
+        idempotency_key: `farm-support-${request.id}-${status}-${Date.now()}`,
+      });
+      if (insertError) throw insertError;
+      await audit('updated_farm_support_request', 'farm_support_request', request.id, { status, noteLength: note.length });
+      return res.status(200).json({ success: true, requestId, status, updatedAt: occurredAt });
     }
     if (body.action === 'set-cooperative-status') {
       if (typeof body.cooperativeId !== 'string' || typeof body.isActive !== 'boolean') return fail(res, 400, 'A cooperative and valid status are required.');
