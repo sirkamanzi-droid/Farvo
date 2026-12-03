@@ -13,7 +13,7 @@
     "test:plot": "tsx --test src/utils/plotGeometry.test.ts",
     "test:agri": "tsx --test api/_lib/agriculturalIntelligence.test.ts",
     "test:crop-weather": "tsx --test src/utils/cropWeatherIntelligence.test.ts",
-    "test:integrity": "tsx --test api/_lib/intelligenceDataIntegrity.test.ts"
+    "test:integrity": "tsx --test api/_lib/intelligenceDataIntegrity.test.ts api/_lib/intelligenceMonitoring.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
