@@ -112,7 +112,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const farmIds = [...new Set(rows.map(row => row.farm_id).filter(Boolean))];
         const userIds = [...new Set(rows.map(row => row.user_id).filter(Boolean))];
         const [updates, farms, profiles] = await Promise.all([
-          db.from('farm_events').select('related_event_id,occurred_at,payload').in('related_event_id', ids).eq('source', 'admin').order('occurred_at', { ascending: false }),
+          db.from('farm_events').select('related_event_id,occurred_at,payload').in('related_event_id', ids).eq('source', 'agronomist').order('occurred_at', { ascending: false }),
           db.from('farms').select('id,label,district_name,subcounty').in('id', farmIds),
           db.from('profiles').select('id,full_name,farmer_code').in('id', userIds),
         ]);
@@ -175,7 +175,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       const occurredAt = new Date().toISOString();
       const { error: insertError } = await db.from('farm_events').insert({
-        user_id: request.user_id, farm_id: request.farm_id, event_type: 'follow_up', source: 'admin',
+        user_id: request.user_id, farm_id: request.farm_id, event_type: 'follow_up', source: 'agronomist',
         occurred_at: occurredAt, related_event_id: request.id,
         payload: { kind: 'farm_support_update', status, note, updated_by: authData.user.id },
         idempotency_key: `farm-support-${request.id}-${status}-${Date.now()}`,
