@@ -60,7 +60,7 @@ export function assessFarmDataIntegrity(
       add(`crop-name-missing-${id}`, 'attention', 'crop', id, 'Crop name is missing',
         'This crop record has no usable crop name and cannot be matched to crop-specific guidance.');
     } else {
-      const key = name.toLocaleLowerCase().replace(/\\s+/g, ' ').trim();
+      const key = name.toLocaleLowerCase().replace(/\s+/g, ' ').trim();
       cropNames.set(key, [...(cropNames.get(key) || []), crop]);
     }
 
