@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { buildGuidanceQualitySignals } from './_lib/farmFeedback.js';
 
 const fail = (res: VercelResponse, status: number, message: string) => res.status(status).json({ error: message });
 const noStore = (res: VercelResponse) => { res.setHeader('Cache-Control', 'no-store, max-age=0'); res.setHeader('Pragma', 'no-cache'); };
@@ -118,19 +119,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const farmById = new Map((farms.data || []).map(item => [item.id, item]));
         const profileById = new Map((profiles.data || []).map(item => [item.id, item]));
         const validOutcomes = ['improved', 'unchanged', 'worsened', 'unsure'];
-        return res.status(200).json({ feedback: rows.flatMap(row => {
+        const feedback = rows.flatMap(row => {
           const payload = row.payload && typeof row.payload === 'object' && !Array.isArray(row.payload) ? row.payload as Record<string, unknown> : {};
           if (!validOutcomes.includes(String(payload.outcome))) return [];
           const profile = profileById.get(row.user_id);
           const farm = farmById.get(row.farm_id);
           return [{
-            id: row.id, farmer: profile?.full_name || 'Farmer', farmerCode: profile?.farmer_code || null,
+            id: row.id, farmerId: row.user_id, carePlanId: typeof payload.care_plan_id === 'string' ? payload.care_plan_id : null,
+            farmer: profile?.full_name || 'Farmer', farmerCode: profile?.farmer_code || null,
             farm: farm?.label || 'Farm', district: farm?.district_name || null,
             crop: typeof payload.crop === 'string' ? payload.crop.slice(0, 80) : 'Crop not specified',
             issue: typeof payload.issue === 'string' ? payload.issue.slice(0, 120) : 'Care plan',
             outcome: payload.outcome, occurredAt: row.occurred_at,
           }];
-        }) });
+        });
+        const qualitySignals = buildGuidanceQualitySignals(rows);
+        return res.status(200).json({ feedback, qualitySignals });
       }
       if (view === 'support') {
         const { data: requests, error: requestError } = await db.from('farm_events')
