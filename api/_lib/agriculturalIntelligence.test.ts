@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildAgriculturalAssessment } from './agriculturalIntelligence.js';
 import { buildFarmDecisionBrief } from './farmDecisionEngine.js';
-import { buildCarePlanFollowUps } from './farmFeedback.js';
+import { buildCarePlanFollowUps, buildGuidanceQualitySignals } from './farmFeedback.js';
 import type { FarmContext } from './farmContext.js';
 
 function context(overrides: Partial<FarmContext> = {}): FarmContext {
@@ -186,4 +186,49 @@ test('guidance feedback ignores invalid outcomes and completed plans', () => {
   ], Date.parse('2026-12-03T12:00:00Z'));
   assert.equal(queue.length, 1);
   assert.equal(queue[0].latestOutcome, null);
+});
+
+
+test('quality signals wait for five distinct farmers and deduplicate repeat care plans', () => {
+  const reports = [
+    { id: '1', user_id: 'farmer-1', event_type: 'follow_up', source: 'farmer', occurred_at: '2026-12-01T10:00:00Z', payload: { kind: 'farm_guidance_feedback', care_plan_id: 'p1', crop: 'Maize', issue: 'Leaf spots', outcome: 'improved' } },
+    { id: '2', user_id: 'farmer-1', event_type: 'follow_up', source: 'farmer', occurred_at: '2026-12-02T10:00:00Z', payload: { kind: 'farm_guidance_feedback', care_plan_id: 'p2', crop: 'Maize', issue: 'Leaf spots', outcome: 'worsened' } },
+    { id: '3', user_id: 'farmer-2', event_type: 'follow_up', source: 'farmer', occurred_at: '2026-12-02T10:00:00Z', payload: { kind: 'farm_guidance_feedback', care_plan_id: 'p3', crop: 'Maize', issue: 'Leaf spots', outcome: 'improved' } },
+    { id: '4', user_id: 'farmer-3', event_type: 'follow_up', source: 'farmer', occurred_at: '2026-12-02T10:00:00Z', payload: { kind: 'farm_guidance_feedback', care_plan_id: 'p4', crop: 'Maize', issue: 'Leaf spots', outcome: 'unchanged' } },
+    { id: '5', user_id: 'farmer-4', event_type: 'follow_up', source: 'farmer', occurred_at: '2026-12-02T10:00:00Z', payload: { kind: 'farm_guidance_feedback', care_plan_id: 'p5', crop: 'Maize', issue: 'Leaf spots', outcome: 'unsure' } },
+  ];
+  const signal = buildGuidanceQualitySignals(reports)[0];
+  assert.equal(signal.distinctFarmers, 4);
+  assert.equal(signal.carePlansReviewed, 5);
+  assert.equal(signal.worsened, 1);
+  assert.equal(signal.improved, 1);
+  assert.equal(signal.evidenceLevel, 'insufficient');
+});
+
+test('quality signals recommend human review only after enough distinct farmers report worsening', () => {
+  const outcomes = ['worsened', 'worsened', 'improved', 'unchanged', 'improved'];
+  const reports = outcomes.map((outcome, index) => ({
+    id: String(index), user_id: 'farmer-' + index, event_type: 'follow_up', source: 'farmer',
+    occurred_at: '2026-12-02T10:00:00Z',
+    payload: { kind: 'farm_guidance_feedback', care_plan_id: 'plan-' + index, crop: 'Beans', issue: 'Aphids', outcome },
+  }));
+  const signal = buildGuidanceQualitySignals(reports)[0];
+  assert.equal(signal.distinctFarmers, 5);
+  assert.equal(signal.usableReports, 5);
+  assert.equal(signal.concernRate, 40);
+  assert.equal(signal.evidenceLevel, 'review_recommended');
+  assert.match(signal.interpretation, /human agronomy review/i);
+});
+
+test('quality signals exclude unsure reports from outcome percentages', () => {
+  const reports = ['improved', 'unsure', 'unsure', 'unsure', 'unsure'].map((outcome, index) => ({
+    id: String(index), user_id: 'farmer-' + index, event_type: 'follow_up', source: 'farmer',
+    occurred_at: '2026-12-02T10:00:00Z',
+    payload: { kind: 'farm_guidance_feedback', care_plan_id: 'plan-' + index, crop: 'Coffee', issue: 'Rust', outcome },
+  }));
+  const signal = buildGuidanceQualitySignals(reports)[0];
+  assert.equal(signal.positiveRate, 100);
+  assert.equal(signal.concernRate, 0);
+  assert.equal(signal.usableReports, 1);
+  assert.equal(signal.unsure, 4);
 });
