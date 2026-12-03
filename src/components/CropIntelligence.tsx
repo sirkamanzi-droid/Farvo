@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, CheckCircle2, ChevronDown, CloudRain, Leaf, Loader2, Sprout, Sun, AlertTriangle } from 'lucide-react';
+import { CalendarDays, CheckCircle2, ChevronDown, CloudRain, Leaf, Loader2, Sprout, Sun, AlertTriangle, Wind, CircleHelp, SkipForward } from 'lucide-react';
+import { buildCropWeatherRisks } from '../utils/cropWeatherIntelligence';
 import { supabase } from '../lib/supabase';
 import type { WeatherData } from '../types';
 
@@ -63,32 +64,55 @@ function normaliseCrop(value: string) {
   return crop;
 }
 
-function getWeatherPriority(weather: WeatherData | null) {
-  if (!weather?.daily?.length) return null;
-  const nextThree = weather.daily.slice(0, 3);
-  const rain = nextThree.reduce((sum, day) => sum + (Number.isFinite(day.precipitation) ? day.precipitation : 0), 0);
-  const highChance = nextThree.some(day => Number.isFinite(day.precipitationProbability) && day.precipitationProbability >= 70);
-  if (rain >= 25 || highChance) return {
-    kind: 'rain' as const,
-    title: 'Rain is likely soon',
-    detail: 'Check drainage and postpone soil-disturbing work when the field is wet. Avoid walking or working on saturated soil.',
-  };
-  if (rain <= 1) return {
-    kind: 'dry' as const,
-    title: 'Little rain appears in the next three days',
-    detail: 'Check actual soil moisture and water access before deciding whether young or flowering crops need attention.',
-  };
-  return null;
-}
-
-function CropCard({ row, rowKey, userId, farmId, weather }: { row: any; rowKey: string; userId: string; farmId: string; weather: WeatherData | null }) {
+function CropCard({ row, rowKey, userId, farmId, weather }: { key?: React.Key; row: any; rowKey: string; userId: string; farmId: string; weather: WeatherData | null }) {
   const plan = PLANS.find(item => item.crop === normaliseCrop(row.crop_name));
   const [stage, setStage] = useState<string>(row.growth_stage || '');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [taskEvents, setTaskEvents] = useState<any[]>([]);
+  const [taskSaving, setTaskSaving] = useState('');
+  const [taskError, setTaskError] = useState('');
   useEffect(() => { setStage(row.growth_stage || ''); }, [rowKey, row.growth_stage]);
+  useEffect(() => {
+    let cancelled = false;
+    const loadTaskEvents = async () => {
+      const { data, error } = await supabase.from('farm_events')
+        .select('id,payload,occurred_at')
+        .eq('user_id', userId).eq('farm_id', farmId).eq('event_type', 'follow_up')
+        .order('occurred_at', { ascending: false }).limit(200);
+      if (cancelled) return;
+      if (error) {
+        console.error('Could not load crop-care activity history:', error);
+        setTaskError('Activity history is temporarily unavailable.');
+        return;
+      }
+      setTaskEvents((data || []).filter((event: any) => event.payload?.kind === 'crop_care_task' && event.payload?.crop_id === row.id));
+    };
+    void loadTaskEvents();
+    return () => { cancelled = true; };
+  }, [row.id, userId, farmId]);
+  const recordTaskStatus = async (index: number, status: 'completed' | 'skipped' | 'needs_help') => {
+    if (!activeStage) return;
+    const taskKey = `${row.id}:${stage}:${index}`;
+    setTaskSaving(taskKey);
+    setTaskError('');
+    const occurredAt = new Date().toISOString();
+    const payload = { kind: 'crop_care_task', task_key: taskKey, crop_id: row.id, crop_name: row.crop_name, stage_id: stage, activity: activeStage.actions[index], status };
+    const { data, error } = await supabase.from('farm_events').insert({
+      user_id: userId, farm_id: farmId, event_type: 'follow_up', source: 'farmer',
+      occurred_at: occurredAt, payload,
+      idempotency_key: `crop-care-${row.id}-${stage}-${index}-${status}-${Date.now()}`,
+    }).select('id,payload,occurred_at').single();
+    setTaskSaving('');
+    if (error) {
+      console.error('Could not save crop-care activity:', error);
+      setTaskError('Could not save that update. Please try again.');
+      return;
+    }
+    setTaskEvents(previous => [data, ...previous]);
+  };
   const activeStage = plan?.stages.find(item => item.id === stage);
-  const weatherPriority = getWeatherPriority(weather);
+  const weatherRisks = buildCropWeatherRisks(normaliseCrop(row.crop_name), stage, weather);
   const updateStage = async (value: string) => {
     setStage(value);
     setSaving(true);
@@ -132,14 +156,33 @@ function CropCard({ row, rowKey, userId, farmId, weather }: { row: any; rowKey: 
       {activeStage ? <>
         <p className="mt-3 rounded-xl bg-[#e9eee3] px-3 py-2.5 text-xs leading-relaxed text-[#42584a]">{activeStage.cue}</p>
         <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-[#285b40]"><CalendarDays className="h-4 w-4" /> Priorities for this stage</div>
-        <ul className="mt-2 space-y-2">
-          {activeStage.actions.map((action, index) => <li key={index} className="flex gap-2 text-xs leading-relaxed text-[#52645a]"><span className="mt-0.5 text-[#9a8659]">•</span><span>{action}</span></li>)}
+        <ul className="mt-2 space-y-3">
+          {activeStage.actions.map((action, index) => {
+            const taskKey = `${row.id}:${stage}:${index}`;
+            const latest = taskEvents.find(event => event.payload?.task_key === taskKey);
+            const status = latest?.payload?.status as string | undefined;
+            return <li key={taskKey} className="rounded-xl border border-[#e6dcc8] bg-white/70 p-3">
+              <p className="text-xs leading-relaxed text-[#52645a]">{action}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {status === 'completed' ? <span className="inline-flex items-center gap-1 rounded-full bg-[#e4eee3] px-2 py-1 text-[10px] font-semibold text-[#285b40]"><CheckCircle2 className="h-3 w-3" />Completed</span>
+                  : status === 'skipped' ? <span className="rounded-full bg-[#f1eee7] px-2 py-1 text-[10px] font-semibold text-[#716b5e]">Skipped</span>
+                  : status === 'needs_help' ? <span className="inline-flex items-center gap-1 rounded-full bg-[#f5ebd2] px-2 py-1 text-[10px] font-semibold text-[#8b6531]"><CircleHelp className="h-3 w-3" />Needs help</span>
+                  : <span className="rounded-full bg-[#f1eee7] px-2 py-1 text-[10px] text-[#716b5e]">Not updated</span>}
+                <button type="button" disabled={!!taskSaving} onClick={() => void recordTaskStatus(index, 'completed')} className="rounded-lg border border-[#cbd9c9] px-2.5 py-1.5 text-[10px] font-semibold text-[#285b40] disabled:opacity-50">Done</button>
+                <button type="button" disabled={!!taskSaving} onClick={() => void recordTaskStatus(index, 'needs_help')} className="rounded-lg border border-[#e2d3b5] px-2.5 py-1.5 text-[10px] font-semibold text-[#8b6531] disabled:opacity-50">Need help</button>
+                <button type="button" disabled={!!taskSaving} onClick={() => void recordTaskStatus(index, 'skipped')} className="rounded-lg border border-[#ded8c9] px-2.5 py-1.5 text-[10px] text-[#66746b] disabled:opacity-50"><SkipForward className="inline h-3 w-3" /> Skip</button>
+                {taskSaving === taskKey && <Loader2 className="h-3 w-3 animate-spin text-[#285b40]" />}
+              </div>
+            </li>;
+          })}
         </ul>
+        {taskError && <p className="mt-2 text-[11px] text-[#9a553b]">{taskError}</p>}
+        <p className="mt-2 text-[10px] text-[#899188]">Your updates are saved to this farm’s activity history and can inform future Kato guidance.</p>
       </> : <p className="mt-3 text-xs leading-relaxed text-[#66746b]">Select the stage that best matches what you see. Omulimi will not guess a stage from the planting date alone.</p>}
-      {weatherPriority && <div className="mt-3 flex gap-2 rounded-xl bg-[#f5ebd2] p-3">
-        {weatherPriority.kind === 'rain' ? <CloudRain className="mt-0.5 h-4 w-4 shrink-0 text-[#8b6531]" /> : <Sun className="mt-0.5 h-4 w-4 shrink-0 text-[#8b6531]" />}
-        <div><p className="text-xs font-semibold text-[#5e4d30]">{weatherPriority.title}</p><p className="mt-1 text-[11px] leading-relaxed text-[#6f624d]">{weatherPriority.detail}</p></div>
-      </div>}
+      {weatherRisks.map(risk => <div key={risk.id} className="mt-3 flex gap-2 rounded-xl bg-[#f5ebd2] p-3">
+        {risk.id === 'wet_conditions' ? <CloudRain className="mt-0.5 h-4 w-4 shrink-0 text-[#8b6531]" /> : risk.id === 'strong_wind' ? <Wind className="mt-0.5 h-4 w-4 shrink-0 text-[#8b6531]" /> : <Sun className="mt-0.5 h-4 w-4 shrink-0 text-[#8b6531]" />}
+        <div><p className="text-xs font-semibold text-[#5e4d30]">{risk.title}</p><p className="mt-1 text-[11px] leading-relaxed text-[#6f624d]">{risk.detail}</p></div>
+      </div>)}
     </article>
   );
 }
@@ -180,7 +223,7 @@ export default function CropIntelligence({ userId, farmId, weather }: { userId: 
       {loading ? <div className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-5 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-[#285b40]" /><p className="mt-2 text-xs text-[#66746b]">Loading your crops…</p></div>
         : error ? <div className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4 text-xs text-[#66746b]">{error}</div>
         : crops.length === 0 ? <div className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4"><p className="text-sm font-semibold text-[#1d2d27]">No crop records yet</p><p className="mt-1 text-xs leading-relaxed text-[#66746b]">Add your crops and planting details in Manage Farm to receive stage-specific priorities.</p></div>
-        : <div className="space-y-3">{crops.map(row => <CropCard rowKey={String(row.id)} row={row} userId={userId} farmId={farmId} weather={weather} />)}</div>}
+        : <div className="space-y-3">{crops.map(row => <CropCard key={row.id} rowKey={String(row.id)} row={row} userId={userId} farmId={farmId} weather={weather} />)}</div>}
       <p className="mt-2 flex items-start gap-1.5 text-[10px] leading-relaxed text-[#899188]"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />General field guidance, not a substitute for checking the crop or consulting your local extension worker. Weather signals use the district forecast, not a sensor in your field.</p>
     </section>
   );

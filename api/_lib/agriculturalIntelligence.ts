@@ -1,4 +1,6 @@
 import type { FarmContext } from './farmContext.js';
+import { assessFarmDataIntegrity } from './intelligenceDataIntegrity.js';
+import { buildFarmDecisionBrief, type FarmDecisionBrief } from './farmDecisionEngine.js';
 
 type NumericRecord = Record<string, unknown>;
 export type IntelligenceWeather = { current?: NumericRecord; daily?: NumericRecord[] };
@@ -45,11 +47,13 @@ export type AgriculturalAssessment = {
   farmCrops: FarmCropAssessment[];
   livestock: Array<{ species: string; count: number | null }>;
   farmSignals: AgriculturalSignal[];
-  recentActivity: Array<{ type: string; source: string | null; occurredAt: string | null }>;
+  recentActivity: Array<{ type: string; source: string | null; occurredAt: string | null; crop?: string | null; details?: string | null; status?: string | null; priorityId?: string | null; action?: string | null }>;
   soilAssessments: Array<{ crop: string | null; type: string; pH: number | null; texture: string | null; drainage: string | null; recordedAt: string | null }>;
   verifiedAdvisories: Array<{ title: string; summary: string | null; source: string | null; category: string | null; publishedAt: string | null; expiresAt: string | null; confidence: number | null; evidenceType: string | null; affectedCrops: string[] }>;
   careFollowUps: Array<{ crop: string; issue: string; status: string; nextReviewAt: string | null; reviewDue: boolean }>;
   limitations: string[];
+  dataIntegrity: { issueCount: number; attentionCount: number; watchCount: number; issues: ReturnType<typeof assessFarmDataIntegrity> };
+  decisionBrief: FarmDecisionBrief;
 };
 
 function finite(value: unknown): number | null {
@@ -95,7 +99,18 @@ export function buildAgriculturalAssessment(
       lastInputRecord: text(crop.fertiliser_manure_applied),
     };
   });
+  const dataIntegrityIssues = assessFarmDataIntegrity(context.farm, crops, context.soilAssessments, now);
   const farmSignals: AgriculturalSignal[] = [];
+  for (const issue of dataIntegrityIssues) {
+    farmSignals.push(makeSignal(
+      `data-integrity-${issue.id}`,
+      issue.severity === 'attention' ? 'attention' : 'watch',
+      issue.title,
+      issue.detail,
+      [`Record type: ${issue.recordType}`, `Record ID: ${issue.recordId}`],
+      'limited',
+    ));
+  }
   const verification = text(context.farm.location_verification_status) || 'legacy';
   const locationScope = verification === 'location_unverified' ? 'unconfirmed' :
     (text(context.farm.subcounty) && verification === 'verified' ? 'subcounty' : 'district');
@@ -215,7 +230,7 @@ export function buildAgriculturalAssessment(
   if (!weatherAvailable) limitations.push('Weather data was not supplied to the engine.');
   if (verification !== 'verified') limitations.push('Farm location is not fully verified; local intelligence must remain at district scope.');
   if (weatherAvailable && daily.length < 7) limitations.push(`Only ${daily.length} forecast days were supplied.`);
-  return {
+  const assessment: Omit<AgriculturalAssessment, 'decisionBrief'> = {
     generatedAt: new Date(now).toISOString(),
     farmId: String(context.farm.id),
     farmLabel: text(context.farm.label) || 'Selected farm',
@@ -243,11 +258,27 @@ export function buildAgriculturalAssessment(
       count: finite(animal.animal_count),
     })),
     farmSignals,
-    recentActivity: context.farmEvents.slice(0, 12).map((event: Record<string, any>) => ({
-      type: text(event.event_type) || 'farm activity',
-      source: text(event.source),
-      occurredAt: text(event.occurred_at),
-    })),
+    recentActivity: context.farmEvents.slice(0, 20).map((event: Record<string, any>) => {
+      const payload = event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload) ? event.payload : {};
+      const isCropCareTask = payload.kind === 'crop_care_task';
+      const isDecisionResponse = payload.kind === 'farm_decision_response';
+      return {
+        type: isCropCareTask ? 'crop care task' : isDecisionResponse ? 'farm decision response' : (text(event.event_type) || 'farm activity'),
+        source: text(event.source),
+        occurredAt: text(event.occurred_at),
+        ...(isCropCareTask ? {
+          crop: text(payload.crop_name),
+          details: text(payload.activity),
+          status: text(payload.status),
+        } : {}),
+        ...(isDecisionResponse ? {
+          priorityId: text(payload.priority_id),
+          action: text(payload.action),
+          crop: text(payload.crop),
+          details: text(payload.priority_title),
+        } : {}),
+      };
+    }),
     soilAssessments,
     verifiedAdvisories: context.intelligenceItems.slice(0, 12).map((item: Record<string, any>) => ({
       title: text(item.title) || 'Verified agricultural update',
@@ -262,5 +293,12 @@ export function buildAgriculturalAssessment(
     })),
     careFollowUps,
     limitations,
+    dataIntegrity: {
+      issueCount: dataIntegrityIssues.length,
+      attentionCount: dataIntegrityIssues.filter(issue => issue.severity === 'attention').length,
+      watchCount: dataIntegrityIssues.filter(issue => issue.severity === 'watch').length,
+      issues: dataIntegrityIssues,
+    },
   };
+  return { ...assessment, decisionBrief: buildFarmDecisionBrief(assessment) };
 }

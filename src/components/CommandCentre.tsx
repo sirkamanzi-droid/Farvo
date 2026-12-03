@@ -4,14 +4,19 @@ import { Activity, ArrowLeft, Building2, CheckCircle2, ClipboardList, Loader2, L
 import { supabase } from '../lib/supabase';
 import WatchdogConsole from './WatchdogConsole';
 
-type View = 'overview' | 'farmers' | 'cooperatives' | 'settings' | 'activity' | 'watchdog';
+type SupportRequest = { id: string; farmer: string; farmerCode: string | null; farm: string; district: string | null; subcounty: string | null; crop: string | null; title: string; occurredAt: string; status: 'open' | 'investigating' | 'guidance_sent' | 'resolved'; updatedAt: string | null; note: string };
+type GuidanceFeedback = { id: string; farmer: string; farmerCode: string | null; farm: string; district: string | null; crop: string; issue: string; outcome: 'improved' | 'unchanged' | 'worsened' | 'unsure'; occurredAt: string };
+type GuidanceQualitySignal = { crop: string; issue: string; distinctFarmers: number; carePlansReviewed: number; usableReports: number; improved: number; unchanged: number; worsened: number; unsure: number; positiveRate: number | null; concernRate: number | null; evidenceLevel: 'insufficient' | 'early_signal' | 'review_recommended'; interpretation: string };
+type MonitoringSignal = { id: string; farmId: string; farm: string; district: string | null; subcounty: string | null; category: 'data_gap' | 'stale_evidence' | 'follow_up'; severity: 'attention' | 'watch' | 'info'; title: string; detail: string; action: string; resolutionStatus?: 'open' | 'resolved'; resolutionNote?: string; resolvedAt?: string | null };
+type MonitoringData = { generatedAt: string; counts: { farmsReviewed: number; signals: number; dataGaps: number; staleEvidence: number; followUps: number; farmsNeedingAttention: number }; signals: MonitoringSignal[]; truncated: boolean };
+type View = 'overview' | 'farmers' | 'cooperatives' | 'settings' | 'activity' | 'support' | 'feedback' | 'monitoring' | 'watchdog';
 type Farmer = { id: string; full_name: string; farmer_code: string; cooperativeName?: string; created_at: string };
 type Cooperative = { id: string; name: string; is_active: boolean; farmerCount: number; created_at: string };
 type Audit = { id: number; action: string; target_type: string; target_id: string | null; created_at: string };
 const nav: { id: View; label: string; icon: typeof Activity }[] = [
   { id: 'overview', label: 'Overview', icon: Activity }, { id: 'farmers', label: 'Farmers', icon: Users },
   { id: 'cooperatives', label: 'Cooperatives', icon: Building2 }, { id: 'settings', label: 'App settings', icon: Megaphone },
-  { id: 'activity', label: 'Audit trail', icon: ClipboardList }, { id: 'watchdog', label: 'Agricultural intelligence', icon: ShieldCheck },
+  { id: 'activity', label: 'Audit trail', icon: ClipboardList }, { id: 'support', label: 'Farmer support', icon: CircleAlert }, { id: 'feedback', label: 'Guidance outcomes', icon: CheckCircle2 }, { id: 'monitoring', label: 'Intelligence monitoring', icon: ShieldCheck }, { id: 'watchdog', label: 'Agricultural intelligence', icon: ShieldCheck },
 ];
 const date = (value: string) => new Date(value).toLocaleDateString('en-UG', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -22,8 +27,8 @@ export default function CommandCentre({ session }: { session: Session | null }) 
   const [view, setView] = useState<View>('overview'); const [refresh, setRefresh] = useState(0);
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [farmers, setFarmers] = useState<Farmer[]>([]); const [recent, setRecent] = useState<Farmer[]>([]);
-  const [coops, setCoops] = useState<Cooperative[]>([]); const [activity, setActivity] = useState<Audit[]>([]);
-  const [announcement, setAnnouncement] = useState(''); const [draft, setDraft] = useState('');
+  const [coops, setCoops] = useState<Cooperative[]>([]); const [activity, setActivity] = useState<Audit[]>([]); const [supportRequests, setSupportRequests] = useState<SupportRequest[]>([]); const [supportNotes, setSupportNotes] = useState<Record<string, string>>({}); const [guidanceFeedback, setGuidanceFeedback] = useState<GuidanceFeedback[]>([]); const [qualitySignals, setQualitySignals] = useState<GuidanceQualitySignal[]>([]);
+  const [announcement, setAnnouncement] = useState(''); const [draft, setDraft] = useState(''); const [monitoring, setMonitoring] = useState<MonitoringData | null>(null); const [monitoringNotes, setMonitoringNotes] = useState<Record<string, string>>({});
   const [mfaMode, setMfaMode] = useState<'checking' | 'enroll' | 'challenge' | 'verified' | 'error'>('checking');
   const [mfaFactorId, setMfaFactorId] = useState('');
   const [mfaChallengeId, setMfaChallengeId] = useState('');
@@ -99,6 +104,9 @@ export default function CommandCentre({ session }: { session: Session | null }) 
         if (view === 'cooperatives') setCoops(data.cooperatives || []);
         if (view === 'settings') { setAnnouncement(data.settings?.announcement || ''); setDraft(data.settings?.announcement || ''); }
         if (view === 'activity') setActivity(data.activity || []);
+        if (view === 'support') setSupportRequests(data.requests || []);
+        if (view === 'feedback') { setGuidanceFeedback(data.feedback || []); setQualitySignals(data.qualitySignals || []); }
+        if (view === 'monitoring') setMonitoring(data);
       } catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : 'Unable to load this section.'); }
       finally { if (!cancelled) setLoading(false); }
     })();
@@ -120,6 +128,43 @@ export default function CommandCentre({ session }: { session: Session | null }) 
       const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Could not publish announcement.');
       setAnnouncement(data.announcement); setDraft(data.announcement); setNotice('Announcement published in the farmer app.');
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not publish announcement.'); }
+    finally { setBusy(false); }
+  };
+  const updateSupportRequest = async (request: SupportRequest, status: SupportRequest['status']) => {
+    if (!session || status === 'open') return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const response = await fetch('/api/command', {
+        method: 'PATCH',
+        headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update-farm-support', requestId: request.id, status, note: supportNotes[request.id] || '' }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not update the support request.');
+      setSupportRequests(items => items.map(item => item.id === request.id ? { ...item, status, updatedAt: data.updatedAt, note: supportNotes[request.id] || '' } : item));
+      setNotice('Support request updated.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not update the support request.'); }
+    finally { setBusy(false); }
+  };
+  const updateMonitoringSignal = async (signal: MonitoringSignal, status: 'open' | 'resolved') => {
+    if (!session) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const response = await fetch('/api/command', {
+        method: 'PATCH',
+        headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update-monitoring-signal', signalId: signal.id, status, note: monitoringNotes[signal.id] || signal.resolutionNote || '' }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not update this monitoring item.');
+      setMonitoring(current => current ? {
+        ...current,
+        signals: current.signals.map(item => item.id === signal.id
+          ? { ...item, resolutionStatus: status, resolutionNote: data.note, resolvedAt: status === 'resolved' ? data.updatedAt : null }
+          : item),
+      } : current);
+      setNotice(status === 'resolved' ? 'Monitoring item marked resolved.' : 'Monitoring item reopened.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not update this monitoring item.'); }
     finally { setBusy(false); }
   };
   const toggleCoop = async (coop: Cooperative) => {
@@ -169,8 +214,70 @@ export default function CommandCentre({ session }: { session: Session | null }) 
           {view === 'farmers' && <section className="overflow-hidden rounded-2xl border border-[#ded5c3] bg-[#f8f4eb]"><div className="border-b border-[#ded5c3] p-4"><h3 className="font-bold">Farmer directory</h3><p className="text-xs text-[#52645a]">Read-only. Passwords and private credentials are never displayed.</p></div>{farmers.map(f => <div key={f.id} className="flex flex-wrap justify-between gap-2 border-b border-[#e5dccb] p-4"><div><p className="font-semibold">{f.full_name}</p><p className="text-xs text-[#52645a]">{f.farmer_code} · {f.cooperativeName}</p></div><span className="text-xs text-[#52645a]">{date(f.created_at)}</span></div>)}<p className="p-3 text-xs text-[#52645a]">Showing up to 250 farmer accounts.</p></section>}
           {view === 'cooperatives' && <section className="space-y-3"><p className="text-sm text-[#52645a]">Activate or deactivate cooperative registration access. Existing farmer records are not deleted.</p>{coops.map(c => <article key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4"><div><div className="flex items-center gap-2"><h3 className="font-bold">{c.name}</h3><span className={'rounded-full px-2 py-1 text-[10px] font-bold ' + (c.is_active ? 'bg-[#e7eddf] text-[#174432]' : 'bg-rose-100 text-rose-700')}>{c.is_active ? 'ACTIVE' : 'INACTIVE'}</span></div><p className="mt-1 text-xs text-[#52645a]">{c.farmerCount} farmers · Added {date(c.created_at)}</p></div><button disabled={busy} onClick={() => void toggleCoop(c)} className={'rounded-xl px-3 py-2 text-xs font-bold disabled:opacity-50 ' + (c.is_active ? 'border border-rose-200 text-rose-700' : 'bg-[#174432] text-white')}>{c.is_active ? 'Deactivate' : 'Activate'}</button></article>)}</section>}
           {view === 'settings' && <section className="max-w-2xl rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-5"><div className="flex items-start gap-3"><Megaphone className="h-6 w-6 text-[#285b40]"/><div><h3 className="font-bold">Farmer app announcement</h3><p className="text-xs text-[#52645a]">Publish a short notice visible in the farmer app.</p></div></div><textarea rows={4} maxLength={240} value={draft} onChange={e => setDraft(e.target.value)} placeholder="Write a farmer-facing announcement…" className="mt-5 w-full rounded-xl border border-[#ded5c3] bg-white p-3 text-sm"/><div className="mt-2 flex items-center justify-between"><span className="text-xs text-[#52645a]">{draft.length}/240</span><button disabled={busy} onClick={() => void publish()} className="rounded-xl bg-[#174432] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Publishing…' : 'Publish announcement'}</button></div><div className="mt-4 rounded-xl border border-dashed border-[#cfc4ae] bg-white/70 p-3"><p className="text-[10px] font-bold uppercase text-[#52645a]">Live preview</p><p className="mt-2 text-sm">{draft.trim() || 'Your announcement will appear here.'}</p></div><p className="mt-3 text-xs text-[#52645a]">Do not publish passwords, personal data or confidential information.</p></section>}
-          {view === 'watchdog' && session && <WatchdogConsole session={session}/>}
+                    {view === 'monitoring' && <section className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {[["Farms reviewed", monitoring?.counts.farmsReviewed], ["Open items", monitoring?.signals.filter(item => item.resolutionStatus !== 'resolved').length], ["Resolved", monitoring?.signals.filter(item => item.resolutionStatus === 'resolved').length], ["Evidence gaps", monitoring?.counts.dataGaps], ["Stale evidence", monitoring?.counts.staleEvidence], ["Overdue follow-ups", monitoring?.counts.followUps]].map(([label, value]) => <div key={String(label)} className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4"><p className="text-2xl font-bold tabular-nums">{value ?? '—'}</p><p className="mt-1 text-xs font-semibold text-[#52645a]">{label}</p></div>)}
+            </div>
+            <div className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-bold">Farm evidence and follow-up queue</h3><p className="mt-1 text-xs text-[#52645a]">Checks registration completeness, stale soil evidence and due care-plan reviews. Missing data is not treated as proof of agronomic risk.</p></div><span className="rounded-full bg-white px-2.5 py-1 text-[10px] text-[#52645a]">{monitoring?.counts.farmsReviewed ?? 0} farms scanned</span></div>
+              <div className="mt-3 space-y-2">
+                {monitoring?.signals.length ? monitoring.signals.map(signal => <article key={signal.id} className="rounded-xl border border-[#e5dccb] bg-white/80 p-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-bold">{signal.title}</p><p className="mt-1 text-[10px] text-[#52645a]">{signal.farm}{signal.district ? ' · ' + signal.district : ''}{signal.subcounty ? ' · ' + signal.subcounty : ''}</p></div><div className="flex flex-wrap gap-1"><span className={'rounded-full px-2.5 py-1 text-[10px] font-bold ' + (signal.severity === 'attention' ? 'bg-[#f8e8df] text-[#8a432d]' : signal.severity === 'watch' ? 'bg-[#e7eddf] text-[#174432]' : 'bg-[#eeeae1] text-[#625c50]')}>{signal.severity === 'attention' ? 'Follow up' : signal.severity === 'watch' ? 'Check record' : 'Data gap'}</span><span className={'rounded-full px-2.5 py-1 text-[10px] font-bold ' + (signal.resolutionStatus === 'resolved' ? 'bg-[#e7eddf] text-[#174432]' : 'bg-[#f4ead4] text-[#805b2b]')}>{signal.resolutionStatus === 'resolved' ? 'Resolved' : 'Open'}</span></div></div>
+                  <p className="mt-2 text-xs leading-relaxed text-[#52645a]">{signal.detail}</p><p className="mt-2 text-xs font-semibold text-[#285b40]">Next action: {signal.action}</p>
+                  {signal.resolutionStatus === 'resolved' && signal.resolutionNote && <p className="mt-2 rounded-lg bg-[#e7eddf] p-2 text-xs text-[#174432]">Resolution note: {signal.resolutionNote}</p>}
+                  <label className="mt-3 block text-xs font-semibold text-[#52645a]">{signal.resolutionStatus === 'resolved' ? 'Update resolution note' : 'Resolution / follow-up note'}<textarea rows={2} maxLength={500} value={monitoringNotes[signal.id] ?? signal.resolutionNote ?? ''} onChange={event => setMonitoringNotes(current => ({ ...current, [signal.id]: event.target.value }))} placeholder="Record what was checked or corrected…" className="mt-1 w-full rounded-xl border border-[#ded5c3] bg-white p-3 text-xs font-normal"/></label>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] text-[#78857b]">{signal.resolvedAt ? 'Resolved ' + new Date(signal.resolvedAt).toLocaleString('en-UG') : 'Awaiting review'}</p><button type="button" disabled={busy} onClick={() => void updateMonitoringSignal(signal, signal.resolutionStatus === 'resolved' ? 'open' : 'resolved')} className="rounded-xl bg-[#174432] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{busy ? 'Saving…' : signal.resolutionStatus === 'resolved' ? 'Reopen item' : 'Mark resolved'}</button></div>
+                </article>) : <p className="py-5 text-center text-sm text-[#52645a]">No monitoring signals found in the farms reviewed.</p>}
+              </div>
+              {monitoring?.truncated && <p className="mt-3 text-xs text-[#8a432d]">Showing the first 150 signals. Refine the queue in a later monitoring pass.</p>}
+              <p className="mt-3 text-[10px] text-[#78857b]">Generated {monitoring?.generatedAt ? date(monitoring.generatedAt) : '—'} · Up to 500 farms are reviewed per request.</p>
+            </div>
+          </section>}
+          {view === 'watchdog' && session && <WatchdogConsole session={session}/>} 
           {view === 'activity' && <section className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4"><h3 className="font-bold">Administrative audit trail</h3><p className="mb-3 text-xs text-[#52645a]">Latest 100 actions performed through this console.</p>{activity.length ? activity.map(a => <div key={a.id} className="border-t border-[#e5dccb] py-3"><div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-semibold">{a.action.replaceAll('_',' ')}</p><span className="text-xs text-[#52645a]">{date(a.created_at)}</span></div><p className="mt-1 text-xs text-[#52645a]">{a.target_type}{a.target_id ? ' · ' + a.target_id : ''}</p></div>) : <p className="py-6 text-center text-sm text-[#52645a]">No admin actions recorded yet.</p>}</section>}
+          {view === 'feedback' && <section className="space-y-3">
+            <div className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-bold">Guidance quality signals</h3><p className="mt-1 text-xs text-[#52645a]">Patterns are grouped by crop and issue. Each farmer contributes only their latest report per group.</p></div><span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-[#52645a]">Minimum 5 farmers</span></div>
+              <div className="mt-3 space-y-2">
+                {qualitySignals.length ? qualitySignals.map((signal, index) => <article key={signal.crop + signal.issue + index} className="rounded-xl border border-[#e5dccb] bg-white/80 p-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-bold">{signal.crop} · {signal.issue}</p><p className="mt-1 text-[10px] text-[#52645a]">{signal.distinctFarmers} distinct farmers · {signal.carePlansReviewed} care plans reviewed</p></div>
+                    <span className={'rounded-full px-2.5 py-1 text-[10px] font-bold ' + (signal.evidenceLevel === 'review_recommended' ? 'bg-[#f8e8df] text-[#8a432d]' : signal.evidenceLevel === 'early_signal' ? 'bg-[#e7eddf] text-[#174432]' : 'bg-[#eeeae1] text-[#625c50]')}>{signal.evidenceLevel === 'review_recommended' ? 'Human review recommended' : signal.evidenceLevel === 'early_signal' ? 'Early signal' : 'Collecting evidence'}</span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div><p className="text-lg font-bold tabular-nums">{signal.positiveRate === null ? '—' : signal.positiveRate + '%'}</p><p className="text-[10px] text-[#52645a]">Reported improved</p></div>
+                    <div><p className="text-lg font-bold tabular-nums">{signal.concernRate === null ? '—' : signal.concernRate + '%'}</p><p className="text-[10px] text-[#52645a]">Reported worsened</p></div>
+                    <div><p className="text-lg font-bold tabular-nums">{signal.unchanged}</p><p className="text-[10px] text-[#52645a]">No change</p></div>
+                    <div><p className="text-lg font-bold tabular-nums">{signal.unsure}</p><p className="text-[10px] text-[#52645a]">Unsure</p></div>
+                  </div>
+                  <p className="mt-2 text-[10px] leading-relaxed text-[#52645a]">{signal.interpretation}</p>
+                </article>) : <p className="py-4 text-center text-xs text-[#52645a]">No feedback patterns can be calculated yet.</p>}
+              </div>
+              <p className="mt-2 text-[10px] text-[#78857b]">Percentages exclude “not sure” reports. These are observational signals, not proof of treatment effectiveness.</p>
+            </div>
+            <div className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4">
+              <h3 className="font-bold">Farmer-reported guidance outcomes</h3>
+              <p className="mt-1 text-xs text-[#52645a]">These are farmer reports after care-plan review dates. They are useful feedback signals, not independently verified diagnoses or proof that a treatment caused an outcome.</p>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {([{ key: 'improved', label: 'Improved' }, { key: 'unchanged', label: 'No change' }, { key: 'worsened', label: 'Worsened' }, { key: 'unsure', label: 'Not sure' }] as const).map(item => <div key={item.key} className="rounded-xl bg-white/80 p-3"><p className="text-xl font-bold tabular-nums">{guidanceFeedback.filter(report => report.outcome === item.key).length}</p><p className="text-[10px] font-semibold text-[#52645a]">{item.label}</p></div>)}
+              </div>
+              <p className="mt-2 text-[10px] text-[#78857b]">Latest {guidanceFeedback.length} reports · up to 150 records</p>
+            </div>
+            {guidanceFeedback.length ? guidanceFeedback.map(report => <article key={report.id} className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-bold">{report.crop} · {report.issue}</p><p className="mt-1 text-xs text-[#52645a]">{report.farmer}{report.farmerCode ? ' · ' + report.farmerCode : ''} · {report.farm}</p><p className="mt-1 text-xs text-[#78857b]">{report.district || 'District not recorded'}</p></div>
+                <span className={'rounded-full px-2.5 py-1 text-[10px] font-bold ' + (report.outcome === 'improved' ? 'bg-[#e7eddf] text-[#174432]' : report.outcome === 'worsened' ? 'bg-[#f8e8df] text-[#8a432d]' : 'bg-white text-[#52645a]')}>{({ improved: 'Improved', unchanged: 'No change', worsened: 'Worsened', unsure: 'Not sure' } as Record<GuidanceFeedback['outcome'], string>)[report.outcome]}</span>
+              </div>
+              <p className="mt-3 text-[10px] text-[#78857b]">Reported {new Date(report.occurredAt).toLocaleString('en-UG')}</p>
+            </article>) : <div className="rounded-2xl border border-dashed border-[#cfc4ae] bg-[#f8f4eb] p-8 text-center text-sm text-[#52645a]">No guidance outcome reports have been submitted yet. Reports will appear here after farmers review their care plans.</div>}
+          </section>}
+          {view === 'support' && <section className="space-y-3">
+            <div className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4"><h3 className="font-bold">Incoming farmer help requests</h3><p className="mt-1 text-xs text-[#52645a]">Requests are created when a farmer selects “Need help” on a farm priority. Updates are recorded in the farm event history.</p><div className="mt-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-[#f4ead4] px-2.5 py-1 font-semibold text-[#805b2b]">{supportRequests.filter(item => item.status === 'open').length} open</span><span className="rounded-full bg-[#e7eddf] px-2.5 py-1 font-semibold text-[#174432]">{supportRequests.filter(item => item.status !== 'open' && item.status !== 'resolved').length} in progress</span><span className="rounded-full bg-white px-2.5 py-1 font-semibold text-[#52645a]">{supportRequests.filter(item => item.status === 'resolved').length} resolved</span></div></div>
+            {supportRequests.length ? supportRequests.map(request => <article key={request.id} className="rounded-2xl border border-[#ded5c3] bg-[#f8f4eb] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-bold">{request.title}</p><p className="mt-1 text-xs text-[#52645a]">{request.farmer}{request.farmerCode ? ' · ' + request.farmerCode : ''} · {request.farm}</p><p className="mt-1 text-xs text-[#78857b]">{[request.subcounty, request.district].filter(Boolean).join(', ') || 'Location not recorded'} · {request.crop || 'Crop not specified'}</p></div><span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold uppercase text-[#52645a]">{request.status.replaceAll('_',' ')}</span></div>
+              <p className="mt-3 text-[11px] text-[#78857b]">Requested {new Date(request.occurredAt).toLocaleString('en-UG')}</p>
+              {request.status !== 'resolved' && <label className="mt-3 block text-xs font-semibold text-[#52645a]">Message for farmer<textarea rows={2} maxLength={500} value={supportNotes[request.id] ?? request.note ?? ''} onChange={event => setSupportNotes(current => ({ ...current, [request.id]: event.target.value }))} placeholder="Write practical follow-up guidance or an update…" className="mt-1 w-full rounded-xl border border-[#ded5c3] bg-white p-3 text-xs font-normal"/></label>}
+              <div className="mt-3 flex flex-wrap items-center gap-2"><label className="text-xs font-semibold text-[#52645a]" htmlFor={'support-status-' + request.id}>Update status</label><select id={'support-status-' + request.id} value={request.status} disabled={busy || request.status === 'resolved'} onChange={event => void updateSupportRequest(request, event.target.value as SupportRequest['status'])} className="rounded-lg border border-[#ded5c3] bg-white px-3 py-2 text-xs"><option value="open">Open</option><option value="investigating">Investigating</option><option value="guidance_sent">Guidance sent</option><option value="resolved">Resolved</option></select></div>
+            </article>) : <div className="rounded-2xl border border-dashed border-[#cfc4ae] bg-[#f8f4eb] p-8 text-center text-sm text-[#52645a]">No farmer help requests have been recorded yet.</div>}
+          </section>}
         </>}
       </main>
     </div><footer className="mx-auto max-w-7xl px-4 pb-6 text-xs text-[#52645a] sm:px-6"><ShieldCheck className="mr-1 inline h-3 w-3"/>Server-verified administrator access</footer></div>;

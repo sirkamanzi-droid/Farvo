@@ -5,7 +5,7 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "build/**"]
 
 jobs:
   build:
@@ -26,6 +26,10 @@ jobs:
         run: npm run test:disease
       - name: Farm agricultural intelligence tests
         run: npm run test:agri
+      - name: Crop weather intelligence tests
+        run: npm run test:crop-weather
+      - name: Agricultural data integrity tests
+        run: npm run test:integrity
       - name: Build application
         run: npm run build
         env:
