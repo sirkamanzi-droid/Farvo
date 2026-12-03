@@ -1,0 +1,141 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import type { WeatherData } from '../types';
+import { AlertCircle, CheckCircle2, Clock3, RefreshCw, Sprout } from 'lucide-react';
+
+type Priority = {
+  id: string;
+  urgency: 'now' | 'soon' | 'plan';
+  title: string;
+  reason: string;
+  recommendedAction: string;
+  crop: string | null;
+  evidence: string[];
+  confidence: 'limited' | 'moderate';
+};
+type DecisionBrief = {
+  generatedAt: string;
+  headline: string;
+  nextStep: string;
+  priorities: Priority[];
+  evidenceNote: string;
+};
+
+const urgencyLabel: Record<Priority['urgency'], string> = {
+  now: 'Check today',
+  soon: 'Check soon',
+  plan: 'When convenient',
+};
+
+export default function FarmDecisionPanel({ farmId, weather }: { farmId: string; weather: WeatherData | null }) {
+  const [brief, setBrief] = useState<DecisionBrief | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const loadBrief = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true);
+    setError('');
+    try {
+      const { data, error: sessionError } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (sessionError || !token) throw new Error('Please sign in again to load your farm priorities.');
+      const response = await fetch('/api/farm-decision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ farmId, weather }),
+        cache: 'no-store',
+        signal,
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'Farm priorities could not be loaded.');
+      if (!result.decisionBrief || !Array.isArray(result.decisionBrief.priorities)) {
+        throw new Error('The farm decision service returned an incomplete response.');
+      }
+      setBrief(result.decisionBrief as DecisionBrief);
+    } catch (cause) {
+      if (cause instanceof Error && cause.name === 'AbortError') return;
+      setError(cause instanceof Error ? cause.message : 'Farm priorities could not be loaded.');
+      setBrief(null);
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, [farmId, weather]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadBrief(controller.signal);
+    return () => controller.abort();
+  }, [loadBrief]);
+
+  return (
+    <section className="mb-7">
+      <div className="mb-3 flex items-end justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <Sprout className="h-4 w-4 text-[#285b40]" />
+            <h2 className="text-xl font-semibold text-[#1d2d27]">Your farm decisions</h2>
+          </div>
+          <p className="mt-1 text-xs text-[#78857b]">The most useful next steps from your saved farm evidence</p>
+        </div>
+        <button type="button" onClick={() => void loadBrief()} disabled={loading} aria-label="Refresh farm priorities" className="rounded-full border border-[#ded8c9] bg-[#faf7ef] p-2 text-[#52645a] disabled:opacity-50">
+          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-5">
+          <div className="h-3 w-2/3 animate-pulse rounded bg-[#e8e2d5]" />
+          <div className="mt-3 h-3 w-full animate-pulse rounded bg-[#eee9df]" />
+          <div className="mt-2 h-3 w-4/5 animate-pulse rounded bg-[#eee9df]" />
+        </div>
+      ) : error ? (
+        <div className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
+          <div className="flex items-start gap-2 text-xs text-[#66746b]">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#9a553b]" />
+            <span>{error}</span>
+          </div>
+          <button type="button" onClick={() => void loadBrief()} className="mt-3 rounded-xl bg-[#174432] px-3 py-2 text-xs font-semibold text-white">Try again</button>
+        </div>
+      ) : brief ? (
+        <div className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
+          <div className="flex items-start gap-2">
+            {brief.priorities.some(item => item.urgency === 'now')
+              ? <Clock3 className="mt-0.5 h-5 w-5 shrink-0 text-[#9a6530]" />
+              : <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#285b40]" />}
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-[#1d2d27]">{brief.headline}</h3>
+              <p className="mt-1 text-xs leading-relaxed text-[#52645a]">{brief.nextStep}</p>
+            </div>
+          </div>
+          {brief.priorities.length ? (
+            <ol className="mt-4 space-y-3">
+              {brief.priorities.slice(0, 3).map((item, index) => (
+                <li key={item.id} className="border-t border-[#e7dfd0] pt-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-2">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#e7eddf] text-[10px] font-bold text-[#285b40]">{index + 1}</span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold leading-relaxed text-[#1d2d27]">{item.title}</p>
+                        {item.crop && <p className="mt-0.5 text-[10px] text-[#78857b]">{item.crop}</p>}
+                      </div>
+                    </div>
+                    <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-semibold ${item.urgency === 'now' ? 'bg-[#f5ebd2] text-[#8b6531]' : item.urgency === 'soon' ? 'bg-[#e8eee5] text-[#285b40]' : 'bg-[#eeeae1] text-[#716b5e]'}`}>{urgencyLabel[item.urgency]}</span>
+                  </div>
+                  <p className="ml-7 mt-1.5 text-[11px] leading-relaxed text-[#66746b]">{item.reason}</p>
+                  <p className="ml-7 mt-1.5 text-[11px] leading-relaxed text-[#42584a]"><span className="font-semibold">Next:</span> {item.recommendedAction}</p>
+                  {item.evidence[0] && <p className="ml-7 mt-1 text-[10px] text-[#899188]">Evidence: {item.evidence[0]}</p>}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="mt-4 flex items-start gap-2 border-t border-[#e7dfd0] pt-3 text-xs leading-relaxed text-[#52645a]">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#285b40]" />
+              No high-priority action is identified from the information currently saved. Keep checking crops and updating farm records.
+            </p>
+          )}
+          <p className="mt-4 border-t border-[#e7dfd0] pt-3 text-[10px] leading-relaxed text-[#899188]">{brief.evidenceNote}</p>
+        </div>
+      ) : null}
+    </section>
+  );
+}
