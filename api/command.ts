@@ -102,15 +102,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       if (view === 'monitoring') {
         const { data: farms, error: farmsError } = await db.from('farms')
-          .select('id,label,district_name,subcounty,location_verification_status')
+          .select('id,label,district_name,subcounty,location_verification_status,farm_size_value')
           .order('created_at', { ascending: false }).limit(500);
         if (farmsError) throw farmsError;
         const farmRows = farms || [];
         if (!farmRows.length) return res.status(200).json(buildIntelligenceMonitoring([], [], [], []));
         const farmIds = farmRows.map(farm => farm.id);
         const [crops, soils, plans] = await Promise.all([
-          db.from('farm_crops').select('id,farm_id,crop_name,planting_date,growth_stage').in('farm_id', farmIds).eq('is_active', true).limit(5000),
-          db.from('soil_assessments').select('farm_id,created_at').in('farm_id', farmIds).order('created_at', { ascending: false }).limit(5000),
+          db.from('farm_crops').select('id,farm_id,crop_name,planting_date,growth_stage,area_value,area_share_percent').in('farm_id', farmIds).eq('is_active', true).limit(5000),
+          db.from('soil_assessments').select('id,farm_id,created_at,measured_ph').in('farm_id', farmIds).order('created_at', { ascending: false }).limit(5000),
           db.from('crop_care_plans').select('id,farm_id,crop_name,issue_name,status,next_review_at').in('farm_id', farmIds).limit(5000),
         ]);
         const failure = [crops, soils, plans].find(result => result.error)?.error;
@@ -255,15 +255,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return fail(res, 400, 'A valid monitoring signal and status are required.');
       }
       const { data: farms, error: farmsError } = await db.from('farms')
-        .select('id,label,district_name,subcounty,location_verification_status')
+        .select('id,label,district_name,subcounty,location_verification_status,farm_size_value')
         .order('created_at', { ascending: false }).limit(500);
       if (farmsError) throw farmsError;
       const farmRows = farms || [];
       if (!farmRows.length) return fail(res, 404, 'Monitoring signal not found.');
       const farmIds = farmRows.map(farm => farm.id);
       const [crops, soils, plans] = await Promise.all([
-        db.from('farm_crops').select('id,farm_id,crop_name,planting_date,growth_stage').in('farm_id', farmIds).eq('is_active', true).limit(5000),
-        db.from('soil_assessments').select('farm_id,created_at').in('farm_id', farmIds).order('created_at', { ascending: false }).limit(5000),
+        db.from('farm_crops').select('id,farm_id,crop_name,planting_date,growth_stage,area_value,area_share_percent').in('farm_id', farmIds).eq('is_active', true).limit(5000),
+        db.from('soil_assessments').select('id,farm_id,created_at,measured_ph').in('farm_id', farmIds).order('created_at', { ascending: false }).limit(5000),
         db.from('crop_care_plans').select('id,farm_id,crop_name,issue_name,status,next_review_at').in('farm_id', farmIds).limit(5000),
       ]);
       const queryFailure = [crops, soils, plans].find(result => result.error)?.error;
