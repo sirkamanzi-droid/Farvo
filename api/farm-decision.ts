@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { loadFarmContext } from './_lib/farmContext.js';
+import { buildCarePlanFollowUps } from './_lib/farmFeedback.js';
 import { buildAgriculturalAssessment, type IntelligenceWeather } from './_lib/agriculturalIntelligence.js';
 
 function safeWeather(value: unknown): IntelligenceWeather | null {
@@ -78,7 +79,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       })
       .sort((left, right) => String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')))
       .slice(0, 5);
-    return res.status(200).json({ decisionBrief: assessment.decisionBrief, supportUpdates });
+    const carePlanFollowUps = buildCarePlanFollowUps(context.cropCarePlans, context.farmEvents);
+    return res.status(200).json({ decisionBrief: assessment.decisionBrief, supportUpdates, carePlanFollowUps });
   } catch (error) {
     console.error('Farm decision request failed:', error instanceof Error ? error.message : 'Unknown error');
     return res.status(503).json({ error: 'Farm priorities are temporarily unavailable. Please try again shortly.' });
