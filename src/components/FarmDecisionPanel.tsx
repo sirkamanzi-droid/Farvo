@@ -77,6 +77,9 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
     void loadBrief(controller.signal);
 
 
+  return () => controller.abort();
+  }, [loadBrief]);
+
   const reportGuidanceOutcome = async (plan: CarePlanFollowUp, outcome: FeedbackOutcome) => {
     if (feedbackSaving) return;
     setFeedbackSaving(plan.id);
@@ -100,8 +103,7 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
       setError(cause instanceof Error ? cause.message : 'Your feedback could not be saved.');
     } finally { setFeedbackSaving(''); }
   };
-  return () => controller.abort();
-  }, [loadBrief]);
+
 
   const respondToPriority = async (priority: Priority, action: 'handled' | 'needs_help') => {
     if (responseSaving) return;
