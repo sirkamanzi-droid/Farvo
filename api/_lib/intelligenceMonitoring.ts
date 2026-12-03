@@ -1,3 +1,5 @@
+import { assessFarmDataIntegrity } from './intelligenceDataIntegrity.js';
+
 export type MonitoringSignal = {
   id: string;
   farmId: string;
@@ -61,6 +63,13 @@ export function buildIntelligenceMonitoring(
     const farmCrops = cropsByFarm.get(farmId) || [];
     const farmSoils = soilsByFarm.get(farmId) || [];
     const farmPlans = plansByFarm.get(farmId) || [];
+    const integrityIssues = assessFarmDataIntegrity(farm, farmCrops, farmSoils, now);
+    for (const issue of integrityIssues) {
+      push(farm, 'data_gap', issue.severity, issue.title,
+        issue.detail,
+        'Review the saved record with the farmer and correct it at the source before relying on the affected value.',
+        'integrity-' + issue.id);
+    }
     if (asText(farm.location_verification_status) !== 'verified') {
       push(farm, 'data_gap', 'watch', 'Farm location needs confirmation',
         'The farm location is not marked as verified. Localised intelligence must remain at district scope.',
