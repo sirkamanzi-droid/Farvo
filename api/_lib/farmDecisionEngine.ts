@@ -49,9 +49,38 @@ function priorityFromSignal(signal: AgriculturalSignal): FarmDecisionPriority {
  * prescribe chemical inputs, or claim that a district forecast is a field sensor.
  */
 export function buildFarmDecisionBrief(assessment: Omit<AgriculturalAssessment, 'decisionBrief'>): FarmDecisionBrief {
+  const latestResponses = new Map<string, { action: string; occurredAt: string | null; crop: string | null; title: string | null }>();
+  for (const activity of assessment.recentActivity) {
+    if (activity.type !== 'farm decision response' || !activity.priorityId || latestResponses.has(activity.priorityId)) continue;
+    if (activity.action !== 'handled' && activity.action !== 'needs_help') continue;
+    latestResponses.set(activity.priorityId, {
+      action: activity.action,
+      occurredAt: activity.occurredAt,
+      crop: activity.crop || null,
+      title: activity.details || null,
+    });
+  }
+
   const priorities: FarmDecisionPriority[] = assessment.farmSignals
     .filter(signal => !['crop-care-review-due', 'soil-assessment-missing', 'weather-unavailable'].includes(signal.id) && !signal.id.startsWith('growth-stage-unconfirmed-'))
     .map(priorityFromSignal);
+
+  for (const [priorityId, response] of latestResponses) {
+    if (response.action === 'needs_help') {
+      const helpId = `farmer-help-${priorityId}`;
+      priorities.push({
+        id: helpId,
+        urgency: 'now',
+        score: 99,
+        title: `You requested help: ${response.title || 'farm priority'}`,
+        reason: 'You asked for support with this farm priority.',
+        recommendedAction: 'Acknowledge the request and follow up with the farmer to understand what support is needed.',
+        crop: response.crop,
+        evidence: [`Farmer requested help: ${response.occurredAt || 'time not recorded'}`],
+        confidence: 'moderate',
+      });
+    }
+  }
 
   for (const plan of assessment.careFollowUps) {
     if (!plan.reviewDue || resolvedStatuses.has(normalise(plan.status))) continue;
@@ -164,6 +193,9 @@ export function buildFarmDecisionBrief(assessment: Omit<AgriculturalAssessment, 
   for (const item of priorities) {
     const previous = unique.get(item.id);
     if (!previous || item.score > previous.score) unique.set(item.id, item);
+  }
+  for (const [priorityId, response] of latestResponses) {
+    if (response.action === 'handled' || response.action === 'needs_help') unique.delete(priorityId);
   }
   const ranked = [...unique.values()]
     .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))
