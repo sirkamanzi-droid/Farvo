@@ -18,6 +18,7 @@ export type FarmCropDetailsInput = {
   areaSharePercent: number | null;
   inputSource: string | null;
   fertiliserManureApplied: string | null;
+  growthStage?: string | null;
 };
 
 export type FarmLivestockInput = {
@@ -275,6 +276,7 @@ export async function saveFarmCropDetails(
       area_share_percent: item.areaSharePercent,
       input_source: item.inputSource,
       fertiliser_manure_applied: item.fertiliserManureApplied,
+      growth_stage: item.growthStage ?? null,
     }).eq('user_id', userId).eq('farm_id', farmId).eq('crop_name', item.cropName).eq('is_active', true);
     if (error) throw error;
   }
