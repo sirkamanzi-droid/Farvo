@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildAgriculturalAssessment } from './agriculturalIntelligence.js';
 import { buildFarmDecisionBrief } from './farmDecisionEngine.js';
 import { buildCarePlanFollowUps, buildGuidanceQualitySignals } from './farmFeedback.js';
-import { buildIntelligenceMonitoring } from './intelligenceMonitoring.js';
+import { applyMonitoringResolutions, buildIntelligenceMonitoring } from './intelligenceMonitoring.js';
 import type { FarmContext } from './farmContext.js';
 
 function context(overrides: Partial<FarmContext> = {}): FarmContext {
@@ -258,4 +258,23 @@ test('intelligence monitoring ignores future and closed care-plan reviews', () =
   const result = buildIntelligenceMonitoring([{ id: 'farm-3', location_verification_status: 'verified' }], [], [], [{ id: 'future', farm_id: 'farm-3', status: 'open', next_review_at: '2026-12-10T00:00:00Z' }, { id: 'done', farm_id: 'farm-3', status: 'resolved', next_review_at: '2026-12-01T00:00:00Z' }], Date.parse('2026-12-03T12:00:00Z'));
   assert.equal(result.counts.followUps, 0);
   assert.equal(result.counts.farmsNeedingAttention, 0);
+});
+test('monitoring resolution history uses the latest admin action and preserves its note', () => {
+  const base = buildIntelligenceMonitoring(
+    [{ id: 'farm-4', label: 'Test farm', location_verification_status: 'verified' }],
+    [], [], [], Date.parse('2026-12-03T12:00:00Z'),
+  ).signals;
+  const signal = base[0];
+  const resolved = applyMonitoringResolutions(base, [
+    { target_id: signal.id, action: 'resolved_intelligence_monitoring_signal', created_at: '2026-12-03T11:00:00Z', details: { note: 'Farmer confirmed crop records.' } },
+    { target_id: signal.id, action: 'reopened_intelligence_monitoring_signal', created_at: '2026-12-03T10:00:00Z', details: { note: 'Earlier note.' } },
+  ]);
+  assert.equal(resolved[0].resolutionStatus, 'resolved');
+  assert.equal(resolved[0].resolutionNote, 'Farmer confirmed crop records.');
+  const reopened = applyMonitoringResolutions(base, [
+    { target_id: signal.id, action: 'reopened_intelligence_monitoring_signal', created_at: '2026-12-03T12:00:00Z', details: { note: 'Still needs checking.' } },
+    { target_id: signal.id, action: 'resolved_intelligence_monitoring_signal', created_at: '2026-12-03T11:00:00Z', details: { note: 'Resolved before.' } },
+  ]);
+  assert.equal(reopened[0].resolutionStatus, 'open');
+  assert.equal(reopened[0].resolvedAt, null);
 });
