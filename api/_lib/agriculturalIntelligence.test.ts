@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildAgriculturalAssessment } from './agriculturalIntelligence.js';
 import { buildFarmDecisionBrief } from './farmDecisionEngine.js';
+import { buildCarePlanFollowUps } from './farmFeedback.js';
 import type { FarmContext } from './farmContext.js';
 
 function context(overrides: Partial<FarmContext> = {}): FarmContext {
@@ -154,4 +155,35 @@ test('farmer request for help becomes a visible follow-up priority', () => {
   assert.ok(help);
   assert.equal(help.urgency, 'now');
   assert.match(help.title, /You requested help/);
+});
+
+
+test('guidance feedback queue asks only for due active plans and preserves farmer-reported outcomes', () => {
+  const now = Date.parse('2026-12-03T12:00:00Z');
+  const plans = [
+    { id: 'due-1', crop_name: 'Maize', issue_name: 'Leaf spots', status: 'open', next_review_at: '2026-12-02T00:00:00Z' },
+    { id: 'future', crop_name: 'Beans', issue_name: 'Aphids', status: 'open', next_review_at: '2026-12-08T00:00:00Z' },
+    { id: 'done', crop_name: 'Coffee', issue_name: 'Rust', status: 'resolved', next_review_at: '2026-12-01T00:00:00Z' },
+  ];
+  const events = [
+    { event_type: 'follow_up', source: 'farmer', occurred_at: '2026-12-03T10:00:00Z', payload: { kind: 'farm_guidance_feedback', care_plan_id: 'due-1', outcome: 'improved' } },
+    { event_type: 'follow_up', source: 'farmer', occurred_at: '2026-12-03T11:00:00Z', payload: { kind: 'farm_guidance_feedback', care_plan_id: 'due-1', outcome: 'worsened' } },
+    { event_type: 'follow_up', source: 'kato', occurred_at: '2026-12-03T11:30:00Z', payload: { kind: 'farm_guidance_feedback', care_plan_id: 'due-1', outcome: 'improved' } },
+  ];
+  const queue = buildCarePlanFollowUps(plans, events, now);
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0].id, 'due-1');
+  assert.equal(queue[0].latestOutcome, 'worsened');
+  assert.equal(queue[0].latestFeedbackAt, '2026-12-03T11:00:00Z');
+});
+
+test('guidance feedback ignores invalid outcomes and completed plans', () => {
+  const queue = buildCarePlanFollowUps([
+    { id: 'done', status: 'completed', next_review_at: '2026-12-01T00:00:00Z' },
+    { id: 'active', status: 'active', next_review_at: '2026-12-01T00:00:00Z' },
+  ], [
+    { event_type: 'follow_up', source: 'farmer', occurred_at: '2026-12-03T11:00:00Z', payload: { kind: 'farm_guidance_feedback', care_plan_id: 'active', outcome: 'made-up' } },
+  ], Date.parse('2026-12-03T12:00:00Z'));
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0].latestOutcome, null);
 });
