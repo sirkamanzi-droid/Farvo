@@ -33,8 +33,8 @@ type RecordFarmEventInput = {
  * Writes a small, privacy-conscious event to the farmer's append-only timeline.
  * Event logging is best-effort: it must never block the farmer's main action.
  */
-export async function recordFarmEvent(input: RecordFarmEventInput): Promise<void> {
-  if (!input.userId || !input.farmId) return;
+export async function recordFarmEvent(input: RecordFarmEventInput): Promise<string | null> {
+  if (!input.userId || !input.farmId) return null;
 
   const payload = input.payload || {};
   let encoded = '';
@@ -42,15 +42,15 @@ export async function recordFarmEvent(input: RecordFarmEventInput): Promise<void
     encoded = JSON.stringify(payload);
   } catch {
     console.warn('Farm event skipped because its payload was not serialisable.');
-    return;
+    return null;
   }
   if (encoded.length > 12000) {
     console.warn('Farm event skipped because its payload exceeded the client safety limit.');
-    return;
+    return null;
   }
 
   try {
-    const { error } = await supabase.from('farm_events').insert({
+    const { data, error } = await supabase.from('farm_events').insert({
     user_id: input.userId,
     farm_id: input.farmId,
     plot_id: input.plotId || null,
@@ -62,10 +62,15 @@ export async function recordFarmEvent(input: RecordFarmEventInput): Promise<void
     occurred_at: input.occurredAt || new Date().toISOString(),
     idempotency_key: input.idempotencyKey || `farm-event:${crypto.randomUUID()}`,
     payload,
-  });
+  }).select('id').single();
 
-    if (error) console.error('Could not add an item to farm history:', error.message);
+    if (error) {
+      console.error('Could not add an item to farm history:', error.message);
+      return null;
+    }
+    return typeof data?.id === 'string' ? data.id : null;
   } catch (error) {
     console.error('Farm history is temporarily unavailable:', error instanceof Error ? error.message : 'Unknown error');
+    return null;
   }
 }
