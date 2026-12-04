@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { recordFarmEvent } from '../lib/farmEvents';
 import type { WeatherData } from '../types';
 import { AlertCircle, CheckCircle2, Clock3, RefreshCw, Sprout, CircleHelp, Loader2 } from 'lucide-react';
 
@@ -89,13 +90,12 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
       const { data, error: sessionError } = await supabase.auth.getSession();
       const session = data.session;
       if (sessionError || !session?.user?.id) throw new Error('Please sign in again before sending feedback.');
-      const { error: saveError } = await supabase.from('farm_events').insert({
-        user_id: session.user.id, farm_id: farmId, event_type: 'follow_up', source: 'farmer',
-        occurred_at: new Date().toISOString(),
-        payload: { kind: 'farm_guidance_feedback', care_plan_id: plan.id, crop: plan.crop, issue: plan.issue, outcome, evidence_type: 'farmer_reported' },
-        idempotency_key: 'guidance-feedback-' + plan.id + '-' + outcome + '-' + Date.now(),
+      await recordFarmEvent({
+        userId: session.user.id, farmId, eventType: 'follow_up', source: 'farmer',
+        sourceRecordType: 'crop_care_plans', sourceRecordId: plan.id,
+        payload: { kind: 'farm_guidance_feedback', care_plan_id: plan.id, crop_name: plan.crop, issue: plan.issue, outcome, evidence_type: 'farmer_reported' },
+        idempotencyKey: 'guidance-feedback-' + plan.id + '-' + outcome + '-' + Date.now(),
       });
-      if (saveError) throw new Error('Your feedback could not be saved. Please try again.');
       const labels: Record<FeedbackOutcome, string> = { improved: 'improved', unchanged: 'stayed the same', worsened: 'got worse', unsure: 'is not clear yet' };
       setFeedbackMessage('Thanks. You reported that ' + plan.crop.toLowerCase() + ' ' + labels[outcome] + ' after the care guidance.');
       await loadBrief();
@@ -114,23 +114,20 @@ export default function FarmDecisionPanel({ farmId, weather }: { farmId: string;
       const { data, error: sessionError } = await supabase.auth.getSession();
       const session = data.session;
       if (sessionError || !session?.user?.id) throw new Error('Please sign in again before updating a priority.');
-      const occurredAt = new Date().toISOString();
-      const { error: saveError } = await supabase.from('farm_events').insert({
-        user_id: session.user.id,
-        farm_id: farmId,
-        event_type: 'follow_up',
+      await recordFarmEvent({
+        userId: session.user.id,
+        farmId,
+        eventType: 'follow_up',
         source: 'farmer',
-        occurred_at: occurredAt,
         payload: {
           kind: 'farm_decision_response',
           priority_id: priority.id,
           priority_title: priority.title,
-          crop: priority.crop,
+          crop_name: priority.crop,
           action,
         },
-        idempotency_key: `farm-decision-${priority.id}-${action}-${Date.now()}`,
+        idempotencyKey: `farm-decision-${priority.id}-${action}-${Date.now()}`,
       });
-      if (saveError) throw new Error('Could not save your update. Please try again.');
       setResponseMessage(action === 'handled'
         ? 'Marked as handled. Your priorities are updating.'
         : 'Help requested. This has been added to your farm follow-up.');
