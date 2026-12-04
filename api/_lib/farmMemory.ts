@@ -12,9 +12,9 @@ export type FarmMemoryEvent = {
 const detailKeys = [
   'crop_id', 'crop_name', 'outcome', 'disease_name', 'simple_disease_name',
   'health_status', 'issue_name', 'advice', 'recommendation', 'reply',
-  'question_code', 'action', 'care_plan_id', 'diagnosis_status',
-  'confidence_score', 'message_length', 'skipped', 'answer', 'observations',
-  'status', 'reason',
+  'question_code', 'action', 'kind', 'care_plan_id', 'diagnosis_status', 'priority_title', 'evidence_type',
+  'confidence_score', 'message_length', 'skipped', 'answer', 'observations', 'area_share_percent', 'animal_count', 'species',
+  'status', 'reason', 'district_name', 'variety', 'planting_date', 'growth_stage', 'input_source', 'fertiliser_manure_applied',
 ] as const;
 
 function cleanText(value: unknown, limit = 700): string | null {
