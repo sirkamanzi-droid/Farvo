@@ -351,3 +351,98 @@ export async function createFarmerNotifications(db: SupabaseClient, item: any) {
 
   return created?.length || 0;
 }
+
+/**
+ * Vercel Cron sends its configured CRON_SECRET as a Bearer token.
+ * The database stores only the SHA-256 digest; never compare or log plaintext.
+ */
+export async function requireWatchdogCron(req: VercelRequest, db: SupabaseClient) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  if (!token) return false;
+  const { data, error } = await db.from('watchdog_cron_auth')
+    .select('token_hash').eq('id', true).maybeSingle();
+  if (error || !data?.token_hash) return false;
+  const supplied = createHash('sha256').update(token).digest('hex');
+  return supplied.length === data.token_hash.length &&
+    Buffer.from(supplied, 'hex').equals(Buffer.from(data.token_hash, 'hex'));
+}
+
+/**
+ * Queue one evidence-based care-plan check-in per opted-in farmer per
+ * rolling seven-day window. This writes to the append-only farm timeline;
+ * it does not claim a push, SMS, or WhatsApp message was delivered.
+ */
+export async function runCarePlanFollowUps(db: SupabaseClient, now = new Date()) {
+  const nowIso = now.toISOString();
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const { data: plans, error: plansError } = await db.from('crop_care_plans')
+    .select('id,user_id,farm_id,crop_name,issue_name,started_at,next_review_at,status')
+    .eq('status', 'active')
+    .not('farm_id', 'is', null)
+    .not('next_review_at', 'is', null)
+    .lte('next_review_at', nowIso)
+    .order('next_review_at', { ascending: true })
+    .limit(500);
+  if (plansError) throw plansError;
+  if (!plans?.length) return { plansChecked: 0, eligibleFarmers: 0, queued: 0 };
+
+  const userIds = [...new Set(plans.map(plan => plan.user_id).filter(Boolean))];
+  const farmIds = [...new Set(plans.map(plan => plan.farm_id).filter(Boolean))];
+  if (!userIds.length || !farmIds.length) return { plansChecked: plans.length, eligibleFarmers: 0, queued: 0 };
+
+  const [profilesResult, farmsResult, notificationsResult, eventsResult] = await Promise.all([
+    db.from('profiles').select('id,proactive_contact_consent_at,preferred_channel').in('id', userIds),
+    db.from('farms').select('id,user_id').in('id', farmIds),
+    db.from('farmer_notifications').select('user_id').in('user_id', userIds).gte('created_at', sevenDaysAgo),
+    db.from('farm_events').select('user_id,event_type,source,occurred_at').in('user_id', userIds)
+      .eq('event_type', 'follow_up').eq('source', 'system').gte('occurred_at', sevenDaysAgo).limit(1000),
+  ]);
+  if (profilesResult.error) throw profilesResult.error;
+  if (farmsResult.error) throw farmsResult.error;
+  if (notificationsResult.error) throw notificationsResult.error;
+  if (eventsResult.error) throw eventsResult.error;
+
+  const optedIn = new Set((profilesResult.data || [])
+    .filter(profile => Boolean(profile.proactive_contact_consent_at) && profile.preferred_channel === 'in_app')
+    .map(profile => profile.id));
+  const contacted = new Set([
+    ...(notificationsResult.data || []).map(row => row.user_id),
+    ...(eventsResult.data || []).map(row => row.user_id),
+  ]);
+  const farmOwners = new Map((farmsResult.data || []).map(farm => [farm.id, farm.user_id]));
+  const planByUser = new Map<string, any>();
+  for (const plan of plans) {
+    if (!optedIn.has(plan.user_id) || contacted.has(plan.user_id) || farmOwners.get(plan.farm_id) !== plan.user_id) continue;
+    if (!planByUser.has(plan.user_id)) planByUser.set(plan.user_id, plan);
+  }
+
+  const dayKey = nowIso.slice(0, 10);
+  const events = [...planByUser.values()].map(plan => ({
+    user_id: plan.user_id,
+    farm_id: plan.farm_id,
+    event_type: 'follow_up',
+    source: 'system',
+    source_record_type: 'crop_care_plans',
+    source_record_id: plan.id,
+    idempotency_key: `proactive-care-review:${plan.user_id}:${dayKey}`,
+    occurred_at: nowIso,
+    payload: {
+      trigger_type: 'care_plan_review',
+      follow_up_status: 'pending',
+      crop_name: String(plan.crop_name || '').slice(0, 80),
+      issue_name: String(plan.issue_name || '').slice(0, 160),
+      care_plan_started_at: plan.started_at,
+      review_due_at: plan.next_review_at,
+      reason: 'The saved crop-care plan reached its scheduled review date.',
+      farmer_prompt: 'Ask what the farmer has observed since the last care-plan check. Do not assume the plan was followed or that the crop improved.',
+    },
+  }));
+  if (!events.length) return { plansChecked: plans.length, eligibleFarmers: 0, queued: 0 };
+
+  const { data: created, error: insertError } = await db.from('farm_events')
+    .upsert(events, { onConflict: 'user_id,idempotency_key', ignoreDuplicates: true })
+    .select('id,user_id');
+  if (insertError) throw insertError;
+  return { plansChecked: plans.length, eligibleFarmers: planByUser.size, queued: created?.length || 0 };
+}
