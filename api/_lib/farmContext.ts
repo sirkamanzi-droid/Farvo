@@ -49,9 +49,9 @@ export async function loadFarmContext(
       .eq('user_id', userId).eq('farm_id', farmId)
       .order('created_at', { ascending: false }).limit(cropCarePlanLimit),
     supabase.from('farm_events')
-      .select('id,event_type,source,occurred_at,plot_id,payload,related_event_id')
+      .select('id,event_type,source,occurred_at,payload,related_event_id,source_record_type,source_record_id')
       .eq('user_id', userId).eq('farm_id', farmId)
-      .order('occurred_at', { ascending: false }).limit(40),
+      .order('occurred_at', { ascending: false }).limit(100),
     supabase.from('agri_intelligence_items')
       .select('id,source_name,title,summary,canonical_url,category,geography_scope,country_code,region,district,affected_crops,affected_livestock,published_at,expires_at,confidence,evidence_type,metadata')
       .eq('is_published', true).eq('verification_status', 'verified')
