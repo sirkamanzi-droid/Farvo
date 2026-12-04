@@ -248,10 +248,14 @@ async function runFollowUps(req: VercelRequest, res: VercelResponse) {
     res.setHeader('Allow', 'GET');
     return res.status(405).json({ error: 'Method not allowed.' });
   }
-  const db = createAdminDatabase();
-  const authorised = await requireWatchdogCron(req, db);
-  if (!authorised) return res.status(401).json({ error: 'Scheduled task authentication failed.' });
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret || req.headers.authorization !== `Bearer ${cronSecret}`) {
+    return res.status(401).json({ error: 'Scheduled task authentication failed.' });
+  }
   try {
+    const db = createAdminDatabase();
+    const authorised = await requireWatchdogCron(req, db);
+    if (!authorised) return res.status(401).json({ error: 'Scheduled task authentication failed.' });
     const result = await runCarePlanFollowUps(db);
     return res.status(200).json({ ok: true, ...result });
   } catch (error) {
