@@ -251,6 +251,7 @@ export async function createFarmerNotifications(db: SupabaseClient, item: any) {
   if (farmsError) throw farmsError;
   const farmIds = (farms || []).map(farm => farm.id);
   if (!farmIds.length) return 0;
+
   const [cropResult, animalResult] = await Promise.all([
     db.from('farm_crops').select('farm_id,crop_name').eq('is_active', true).in('farm_id', farmIds),
     db.from('farm_livestock').select('farm_id,species').eq('is_active', true).in('farm_id', farmIds),
@@ -258,23 +259,95 @@ export async function createFarmerNotifications(db: SupabaseClient, item: any) {
   if (cropResult.error) throw cropResult.error;
   if (animalResult.error) throw animalResult.error;
 
-  const matches = (farms || []).filter(farm => farm.location_verification_status === 'verified' && geographyMatches(farm, item) && assetsMatch(farm, cropResult.data || [], animalResult.data || [], item));
+  const matches = (farms || []).filter(farm =>
+    farm.location_verification_status === 'verified' &&
+    geographyMatches(farm, item) &&
+    assetsMatch(farm, cropResult.data || [], animalResult.data || [], item)
+  );
   if (!matches.length) return 0;
-  const records = matches.map(farm => {
+
+  // Proactive consent is separate from ordinary app access. Never create an
+  // unsolicited notification for a farmer who has not explicitly opted in.
+  const candidateUserIds = [...new Set(matches.map(farm => farm.user_id))];
+  const { data: profiles, error: profileError } = await db.from('profiles')
+    .select('id,proactive_contact_consent_at,preferred_channel')
+    .in('id', candidateUserIds);
+  if (profileError) throw profileError;
+  const optedIn = new Set((profiles || [])
+    .filter(profile => Boolean(profile.proactive_contact_consent_at) && profile.preferred_channel !== 'none')
+    .map(profile => profile.id));
+  if (!optedIn.size) return 0;
+
+  // The V1 policy is at most one proactive message per farmer in any rolling
+  // seven-day window, regardless of how many farms or alerts match.
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const { data: recentNotifications, error: recentError } = await db.from('farmer_notifications')
+    .select('user_id')
+    .in('user_id', [...optedIn])
+    .gte('created_at', sevenDaysAgo);
+  if (recentError) throw recentError;
+  const alreadyContacted = new Set((recentNotifications || []).map(row => row.user_id));
+
+  const recordsByUser = new Map<string, {
+    user_id: string; farm_id: string; item_id: string; relevance_reason: string;
+  }>();
+  for (const farm of matches) {
+    if (!optedIn.has(farm.user_id) || alreadyContacted.has(farm.user_id) || recordsByUser.has(farm.user_id)) continue;
     const farmCropNames = (cropResult.data || []).filter(row => row.farm_id === farm.id).map(row => row.crop_name);
     const farmAnimalNames = (animalResult.data || []).filter(row => row.farm_id === farm.id).map(row => row.species);
     const relevantAssets = [...farmCropNames, ...farmAnimalNames];
-    const geographicLabel = item.geography_scope === 'national' ? 'national coverage' : item.geography_scope === 'global' ? 'global relevance' : [item.region, item.district, item.metadata?.local_area].filter(Boolean).join(', ');
-    return {
+    const geographicLabel = item.geography_scope === 'national'
+      ? 'national coverage'
+      : item.geography_scope === 'global'
+        ? 'global relevance'
+        : [item.region, item.district, item.metadata?.local_area].filter(Boolean).join(', ');
+    recordsByUser.set(farm.user_id, {
       user_id: farm.user_id,
       farm_id: farm.id,
       item_id: item.id,
       relevance_reason: `Matched ${relevantAssets.length ? relevantAssets.join(', ') : farm.crop} with ${geographicLabel || 'the farm location'}.`,
-    };
-  });
-  const { data, error } = await db.from('farmer_notifications')
+    });
+  }
+
+  const records = [...recordsByUser.values()];
+  if (!records.length) return 0;
+
+  const { data: created, error } = await db.from('farmer_notifications')
     .upsert(records, { onConflict: 'user_id,farm_id,item_id', ignoreDuplicates: true })
-    .select('id');
+    .select('id,user_id,farm_id');
   if (error) throw error;
-  return data?.length || 0;
+
+  // Keep the append-only farm timeline in sync with notifications actually
+  // created. This is an in-app alert record, not proof that a push/WhatsApp
+  // message was delivered to the farmer.
+  if (created?.length) {
+    const events = created.map(notification => ({
+      user_id: notification.user_id,
+      farm_id: notification.farm_id,
+      event_type: 'alert',
+      source: 'system',
+      source_record_type: 'farmer_notifications',
+      source_record_id: notification.id,
+      idempotency_key: `watchdog-alert:${item.id}:${notification.user_id}`,
+      payload: {
+        notification_id: notification.id,
+        intelligence_item_id: item.id,
+        title: String(item.title || '').slice(0, 300),
+        category: String(item.category || '').slice(0, 40),
+        source_name: String(item.source_name || '').slice(0, 120),
+        published_at: item.published_at || null,
+        canonical_url: String(item.canonical_url || '').slice(0, 1000),
+        relevance_reason: records.find(record => record.user_id === notification.user_id)?.relevance_reason || '',
+        delivery_channel: 'in_app_inbox',
+        delivery_status: 'created_not_confirmed_read',
+      },
+    }));
+    const { error: eventError } = await db.from('farm_events').upsert(events, {
+      onConflict: 'user_id,idempotency_key',
+      ignoreDuplicates: true,
+    });
+    if (eventError) throw eventError;
+  }
+
+  return created?.length || 0;
 }
