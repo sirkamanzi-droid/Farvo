@@ -286,6 +286,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const farmCropRows = selectedFarmContext?.crops || [];
     const farmLivestockRows = selectedFarmContext?.livestock || [];
     const farmEventRows = selectedFarmContext?.farmEvents || [];
+    const linkedMessageIds = [...new Set(farmEventRows
+      .filter((event: any) => event.source_record_type === 'kato_messages' && typeof event.source_record_id === 'string')
+      .slice(0, 24)
+      .map((event: any) => event.source_record_id as string))];
+    const linkedMessageMap = new Map<string, { role: string; content: string }>();
+    if (linkedMessageIds.length) {
+      const { data: linkedMessages, error: linkedMessageError } = await supabase
+        .from('kato_messages')
+        .select('id,role,content')
+        .eq('user_id', authData.user.id)
+        .in('id', linkedMessageIds);
+      if (linkedMessageError) {
+        console.warn('Kato could not load linked farm-memory messages:', linkedMessageError.message);
+      } else {
+        for (const message of linkedMessages || []) {
+          if (typeof message.id === 'string' && typeof message.content === 'string') {
+            linkedMessageMap.set(message.id, { role: message.role, content: message.content.slice(0, 900) });
+          }
+        }
+      }
+    }
+    const farmEventsWithMessages = farmEventRows.map((event: any) => ({
+      ...event,
+      source_record_content: typeof event.source_record_id === 'string'
+        ? linkedMessageMap.get(event.source_record_id)?.content || null : null,
+      source_record_role: typeof event.source_record_id === 'string'
+        ? linkedMessageMap.get(event.source_record_id)?.role || null : null,
+    }));
     const farmerProfile = selectedFarmContext?.profile || null;
     const soilRows = selectedFarmContext?.soilAssessments || [];
     const farmIntelligenceRows = selectedFarmContext?.intelligenceItems || [];
@@ -352,7 +380,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       confidence: item.confidence === null ? null : Number(item.confidence),
     }));
 
-    const farmEventContext = buildFarmMemoryTimeline(farmEventRows, 60);
+    const farmEventContext = buildFarmMemoryTimeline(farmEventsWithMessages, 60);
 
     const soilContext = (soilRows || []).map(row => ({
       crop: row.crop,
