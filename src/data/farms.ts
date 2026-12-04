@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { recordFarmEvent } from '../lib/farmEvents';
 import { DISTRICTS } from './districts';
 import { Farm, District } from '../types';
 
@@ -236,6 +237,12 @@ export async function saveFarmAssets(
       user_id: userId, farm_id: farmId, plot_id: plotId ?? null, crop_name: cropName,
     })));
     if (error) throw error;
+    for (const cropName of newCrops) {
+      await recordFarmEvent({
+        userId, farmId, eventType: 'crop_update', source: 'farmer',
+        payload: { action: 'crop_registered', crop_name: cropName },
+      });
+    }
   }
   if (newLivestock.length > 0) {
     const { error } = await supabase.from('farm_livestock').insert(newLivestock.map(item => ({
@@ -244,6 +251,12 @@ export async function saveFarmAssets(
       vaccinated_this_year: item.vaccinatedThisYear, vaccination_details: item.vaccinationDetails,
     })));
     if (error) throw error;
+    for (const item of newLivestock) {
+      await recordFarmEvent({
+        userId, farmId, eventType: 'livestock_update', source: 'farmer',
+        payload: { action: 'livestock_registered', species: item.species, animal_count: item.animalCount },
+      });
+    }
   }
 }
 
@@ -279,6 +292,19 @@ export async function saveFarmCropDetails(
       growth_stage: item.growthStage ?? null,
     }).eq('user_id', userId).eq('farm_id', farmId).eq('crop_name', item.cropName).eq('is_active', true);
     if (error) throw error;
+    await recordFarmEvent({
+      userId, farmId, eventType: 'crop_update', source: 'farmer',
+      payload: {
+        action: 'crop_details_updated',
+        crop_name: item.cropName,
+        variety: item.variety,
+        planting_date: item.plantingDate,
+        area_share_percent: item.areaSharePercent,
+        input_source: item.inputSource,
+        fertiliser_manure_applied: item.fertiliserManureApplied,
+        growth_stage: item.growthStage ?? null,
+      },
+    });
   }
 }
 
