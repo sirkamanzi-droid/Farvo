@@ -347,12 +347,33 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
         .select('id,role,content,created_at')
         .single();
       if (saveAnswerError) throw saveAnswerError;
-      await recordFarmEvent({
+      const adviceEventId = await recordFarmEvent({
         userId, farmId, plotId, eventType: 'advice', source: 'kato',
         sourceRecordType: 'kato_messages', sourceRecordId: savedAnswer.id,
         relatedEventId: farmerReplyEventId,
-        payload: { conversation_id: conversationId, role: 'assistant', crop_name: cropName, district_name: district.name },
+        payload: {
+          conversation_id: conversationId, role: 'assistant', crop_name: cropName,
+          district_name: district.name, weather_context_included: Boolean(weatherData),
+        },
       });
+      const weatherQuestion = /weather|rain|rainfall|drought|dry spell|forecast|temperature|wind|spray|spraying|planting window|harvest window/i.test(question);
+      if (weatherQuestion && weatherData) {
+        await recordFarmEvent({
+          userId, farmId, plotId, eventType: 'weather_action', source: 'kato',
+          sourceRecordType: 'kato_messages', sourceRecordId: savedAnswer.id,
+          relatedEventId: adviceEventId || farmerReplyEventId,
+          occurredAt: savedAnswer.created_at,
+          payload: {
+            conversation_id: conversationId, crop_name: cropName, district_name: district.name,
+            weather_snapshot_date: weatherData.current.time,
+            temperature_c: weatherData.current.temperature,
+            weather_code: weatherData.current.weatherCode,
+            rainfall_probability_percent: weatherData.daily[0]?.precipitationProbability ?? null,
+            rainfall_mm: weatherData.daily[0]?.precipitation ?? null,
+            action_message: answer.slice(0, 900),
+          },
+        });
+      }
 
       setMessages(prev => [...prev, savedAnswer as ChatMessage]);
       await Promise.all([
