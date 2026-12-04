@@ -346,7 +346,7 @@ export async function createFarmerNotifications(db: SupabaseClient, item: any) {
       onConflict: 'user_id,idempotency_key',
       ignoreDuplicates: true,
     });
-    if (eventError) throw eventError;
+    if (eventError) console.error('Could not append proactive alert to farm history:', eventError.message);
   }
 
   return created?.length || 0;
