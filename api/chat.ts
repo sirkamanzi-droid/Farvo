@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { loadFarmContext } from './_lib/farmContext.js';
+import { buildFarmMemoryTimeline } from './_lib/farmMemory.js';
 import { buildAgriculturalAssessment, type IntelligenceWeather } from './_lib/agriculturalIntelligence.js';
 
 type IncomingMessage = { role: 'user' | 'assistant'; content: string };
@@ -351,20 +352,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       confidence: item.confidence === null ? null : Number(item.confidence),
     }));
 
-    const farmEventContext = farmEventRows.slice(0, 30).map(row => {
-      const payload = row.payload && typeof row.payload === 'object' && !Array.isArray(row.payload)
-        ? row.payload as Record<string, unknown> : {};
-      const cleanPayload: Record<string, string | number | boolean | null> = {};
-      for (const key of ['crop_name','outcome','disease_name','simple_disease_name','health_status','question_code','action','plot_label','boundary_status']) {
-        if (typeof payload[key] === 'string') cleanPayload[key] = cleanLabel(payload[key], '');
-      }
-      for (const key of ['confidence_score','message_length']) {
-        if (typeof payload[key] === 'number' && Number.isFinite(payload[key])) cleanPayload[key] = payload[key] as number;
-      }
-      if (typeof payload.skipped === 'boolean') cleanPayload.skipped = payload.skipped;
-      if (typeof payload.answer === 'string') cleanPayload.answer = cleanObservation(payload.answer) || '';
-      return { eventType: row.event_type, source: row.source, occurredAt: row.occurred_at, details: cleanPayload };
-    });
+    const farmEventContext = buildFarmMemoryTimeline(farmEventRows, 60);
 
     const soilContext = (soilRows || []).map(row => ({
       crop: row.crop,
