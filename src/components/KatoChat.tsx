@@ -259,7 +259,7 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
         conversation_id: conversationId, user_id: userId, role: 'user', content: question,
       }).select('id').single();
       if (saveUserError) throw saveUserError;
-      await recordFarmEvent({
+      const farmerReplyEventId = await recordFarmEvent({
         userId, farmId, plotId, eventType: 'farmer_reply', source: 'farmer',
         sourceRecordType: 'kato_messages', sourceRecordId: savedQuestion.id,
         payload: { conversation_id: conversationId, role: 'user', message_length: question.length, crop_name: cropName, district_name: district.name },
@@ -350,6 +350,7 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
       await recordFarmEvent({
         userId, farmId, plotId, eventType: 'advice', source: 'kato',
         sourceRecordType: 'kato_messages', sourceRecordId: savedAnswer.id,
+        relatedEventId: farmerReplyEventId,
         payload: { conversation_id: conversationId, role: 'assistant', crop_name: cropName, district_name: district.name },
       });
 
