@@ -13,6 +13,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/api/watchdog/:action",
+      "destination": "/api/watchdog/[action]"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

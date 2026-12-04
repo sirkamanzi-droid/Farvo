@@ -4,7 +4,7 @@ import {
   createFarmerNotifications,
   ingestApprovedFeeds,
   requireOmulimiAdmin,
-} from '../_lib/watchdog';
+} from '../_lib/watchdog.js';
 
 export const config = { maxDuration: 30 };
 
