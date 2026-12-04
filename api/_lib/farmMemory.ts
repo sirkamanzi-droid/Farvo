@@ -7,6 +7,8 @@ export type FarmMemoryEvent = {
   related_event_id?: string | null;
   source_record_type?: string | null;
   source_record_id?: string | null;
+  source_record_content?: string | null;
+  source_record_role?: string | null;
 };
 
 const detailKeys = [
@@ -49,8 +51,9 @@ export function buildFarmMemoryTimeline(events: FarmMemoryEvent[], limit = 40) {
       occurredAt: cleanText(event.occurred_at, 50),
       relatedEventId: cleanText(event.related_event_id, 100),
       sourceRecord: event.source_record_type || event.source_record_id
-        ? { type: cleanText(event.source_record_type, 80), id: cleanText(event.source_record_id, 100) }
+        ? { type: cleanText(event.source_record_type, 80), id: cleanText(event.source_record_id, 100), role: cleanText(event.source_record_role, 20) }
         : null,
+      linkedMessage: cleanText(event.source_record_content, 900),
       cropId: cleanText(payload.crop_id, 100),
       cropName: cleanText(payload.crop_name, 120),
       details,
