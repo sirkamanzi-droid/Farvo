@@ -266,15 +266,15 @@ export async function createFarmerNotifications(db: SupabaseClient, item: any) {
   );
   if (!matches.length) return 0;
 
-  // Proactive consent is separate from ordinary app access. Never create an
-  // unsolicited notification for a farmer who has not explicitly opted in.
+  // Proactive consent is separate from ordinary app access. Until WhatsApp
+  // delivery is implemented, only farmers who opted into in-app alerts qualify.
   const candidateUserIds = [...new Set(matches.map(farm => farm.user_id))];
   const { data: profiles, error: profileError } = await db.from('profiles')
     .select('id,proactive_contact_consent_at,preferred_channel')
     .in('id', candidateUserIds);
   if (profileError) throw profileError;
   const optedIn = new Set((profiles || [])
-    .filter(profile => Boolean(profile.proactive_contact_consent_at) && profile.preferred_channel !== 'none')
+    .filter(profile => Boolean(profile.proactive_contact_consent_at) && profile.preferred_channel === 'in_app')
     .map(profile => profile.id));
   if (!optedIn.size) return 0;
 
