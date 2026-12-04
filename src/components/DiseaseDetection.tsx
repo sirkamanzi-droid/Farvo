@@ -4,6 +4,7 @@ import DiagnosisCarePanel from './DiagnosisCarePanel';
 import type { WeatherData } from '../types';
 import { findMismatchedDiseaseHost, isGenericDiseaseLabel, matchesSelectedCropPlant } from '../utils/diseaseValidation';
 import { supabase } from '../lib/supabase';
+import { recordFarmEvent } from '../lib/farmEvents';
 import { SUPPORTED_CROPS } from '../data/supportedCrops';
 import { Camera, Image as ImageIcon, Lightbulb, Sprout, ChevronLeft, Search, Check, Scan, Loader2, RotateCcw, MoreVertical } from 'lucide-react';
 
@@ -518,16 +519,16 @@ export default function DiseaseDetection({
     const scanTimestamp = scanStartedAt;
 
     const saveScanEvent = async (sourceRecordId: string | null = null) => {
-      const { error } = await supabase.from('farm_events').insert({
-        user_id: userId,
-        farm_id: farmId,
-        plot_id: selectedCrop?.plotId ?? plotId ?? null,
-        event_type: 'disease_detection',
-        occurred_at: scanTimestamp,
+      await recordFarmEvent({
+        userId,
+        farmId,
+        plotId: selectedCrop?.plotId ?? plotId ?? null,
+        eventType: 'disease_detection',
+        occurredAt: scanTimestamp,
         source: 'farmer',
-        source_record_type: sourceRecordId ? 'crop_care_plans' : null,
-        source_record_id: sourceRecordId,
-        idempotency_key: eventKey,
+        sourceRecordType: sourceRecordId ? 'crop_care_plans' : undefined,
+        sourceRecordId,
+        idempotencyKey: eventKey,
         payload: {
           crop_id: cropId,
           crop_name: selectedCrop?.name || cropId,
@@ -541,7 +542,6 @@ export default function DiseaseDetection({
           confidence_is_diagnostic_accuracy: false,
         },
       });
-      if (error) console.error('Could not save crop scan to farm history:', error);
     };
 
     const minimumDisplayTime = 1800;
