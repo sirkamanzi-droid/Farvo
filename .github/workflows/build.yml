@@ -40,6 +40,8 @@ jobs:
         run: npm run test:farm-memory
       - name: External monitoring tests
         run: npm run test:external-monitoring
+      - name: Farm intelligence matching tests
+        run: npm run test:watchdog-matching
       - name: Build application
         run: npm run build
         env:
