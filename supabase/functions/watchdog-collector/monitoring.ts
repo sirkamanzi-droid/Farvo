@@ -255,3 +255,62 @@ export function mergeDmsAlertMetadata(
     },
   };
 }
+
+
+export type NormalisedFewsMarketFact = {
+  countryCode: string;
+  product: string;
+  market: string;
+  periodDate: string;
+  value: number;
+  unit: string | null;
+  priceType: string | null;
+  seriesId: string | null;
+  dataSource: string | null;
+};
+
+function firstText(record: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim().slice(0, 180);
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  }
+  return "";
+}
+
+/**
+ * Normalises only complete FEWS NET market observations. It does not infer
+ * missing markets, products, dates, units or prices from surrounding text.
+ */
+export function normaliseFewsMarketFact(
+  record: Record<string, unknown>,
+  requestedCountryCode: string,
+): NormalisedFewsMarketFact | null {
+  const countryValue = firstText(record, ["country_code", "country_iso", "iso2"]);
+  const countryCode = (countryValue || requestedCountryCode).toUpperCase();
+  if (!/^[A-Z]{2}$/.test(countryCode)) return null;
+
+  const product = firstText(record, ["product", "product_name", "commodity", "market_product", "commodity_name"]);
+  const market = firstText(record, ["market", "market_name", "market_name_en", "market_location"]);
+  const dateValue = firstText(record, ["period_date", "start_date", "date", "collection_date"]);
+  const parsedDate = dateValue ? new Date(dateValue) : null;
+  if (!product || !market || !parsedDate || Number.isNaN(parsedDate.getTime())) return null;
+
+  const rawValue = record.value ?? record.price ?? record.price_value;
+  const value = typeof rawValue === "number"
+    ? rawValue
+    : typeof rawValue === "string" && rawValue.trim() ? Number(rawValue) : Number.NaN;
+  if (!Number.isFinite(value) || value < 0) return null;
+
+  return {
+    countryCode,
+    product: product.slice(0, 120),
+    market: market.slice(0, 120),
+    periodDate: parsedDate.toISOString(),
+    value,
+    unit: firstText(record, ["unit", "measurement_unit", "unit_name", "currency_code"]) || null,
+    priceType: firstText(record, ["price_type", "pricetype"]) || null,
+    seriesId: firstText(record, ["dataseries", "dataseries_id", "series_id"]) || null,
+    dataSource: firstText(record, ["datasource", "datasource_name", "source_name", "data_source"]) || null,
+  };
+}
