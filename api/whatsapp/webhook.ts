@@ -2,11 +2,24 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createAdminDatabase } from '../_lib/watchdog.js';
 import { parseWhatsAppInbound, verifyWhatsAppSignature } from '../_lib/whatsapp.js';
 
-export const config = { maxDuration: 10 };
+// Meta signs the exact request bytes. Disable Vercel's JSON parser so the
+// handler can verify the signature before parsing or trusting the payload.
+export const config = { api: { bodyParser: false }, maxDuration: 10 };
 
-function rawRequestBody(req: VercelRequest): string | Buffer | null {
-  const raw = (req as VercelRequest & { rawBody?: string | Buffer }).rawBody;
-  return typeof raw === 'string' || Buffer.isBuffer(raw) ? raw : null;
+async function readRawRequestBody(req: VercelRequest): Promise<Buffer> {
+  const existing = (req as VercelRequest & { rawBody?: string | Buffer }).rawBody;
+  if (typeof existing === 'string') return Buffer.from(existing, 'utf8');
+  if (Buffer.isBuffer(existing)) return existing;
+
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += part.length;
+    if (total > 1024 * 1024) throw new Error('Webhook payload exceeds 1 MB.');
+    chunks.push(part);
+  }
+  return Buffer.concat(chunks);
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -31,15 +44,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   if (!verifyToken || !appSecret) return res.status(503).json({ error: 'WhatsApp webhook is not configured.' });
 
-  const rawBody = rawRequestBody(req);
-  if (!rawBody) return res.status(400).json({ error: 'Raw request body is required for signature verification.' });
+  let rawBody: Buffer;
+  try {
+    rawBody = await readRawRequestBody(req);
+  } catch {
+    return res.status(413).json({ error: 'Webhook payload is too large.' });
+  }
+  if (!rawBody.length) return res.status(400).json({ error: 'Raw request body is required for signature verification.' });
   if (!verifyWhatsAppSignature(rawBody, req.headers['x-hub-signature-256'], appSecret)) {
     return res.status(401).json({ error: 'Invalid webhook signature.' });
   }
 
   let payload: unknown;
   try {
-    payload = JSON.parse(typeof rawBody === 'string' ? rawBody : rawBody.toString('utf8'));
+    payload = JSON.parse(rawBody.toString('utf8'));
   } catch {
     return res.status(400).json({ error: 'Invalid webhook payload.' });
   }
