@@ -27,5 +27,7 @@ jobs:
         run: npm run test:plot
       - name: Run Farm Memory tests
         run: npm run test:farm-memory
+      - name: Run external monitoring tests
+        run: npm run test:external-monitoring
       - name: Build application
         run: npm run build
