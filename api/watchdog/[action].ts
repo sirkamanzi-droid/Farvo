@@ -21,12 +21,16 @@ const noStore = (res: VercelResponse) => {
 
 function validApiBaseUrl(value: unknown, sourceKey: string) {
   if (typeof value !== 'string' || !value.trim()) return null;
-  const allowed: Record<string, string> = { nasa_eonet: 'eonet.gsfc.nasa.gov' };
+  const allowed: Record<string, string> = {
+      nasa_eonet: 'eonet.gsfc.nasa.gov',
+      uganda_dms_cap: 'wids.mwe.go.ug',
+    };
   try {
     const url = new URL(value.trim());
     const expected = allowed[sourceKey];
     if (!expected || url.protocol !== 'https:' || url.hostname !== expected) return null;
     if (sourceKey === 'nasa_eonet' && url.pathname.replace(/\/$/, '') !== '/api/v3') return null;
+    if (sourceKey === 'uganda_dms_cap' && url.pathname.replace(/\/$/, '') !== '/api/v1/cap/all') return null;
     return url.toString().replace(/\/$/, '');
   } catch {
     return null;
