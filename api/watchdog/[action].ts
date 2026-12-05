@@ -301,6 +301,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return review(req, res);
     case 'run-followups':
       return runFollowUps(req, res);
+    case 'briefing':
     case 'run-weekly-briefings':
       return runWeeklyBriefings(req, res);
     default:
