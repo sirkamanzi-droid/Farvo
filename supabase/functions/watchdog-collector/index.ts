@@ -660,12 +660,8 @@ async function collectFewsNetMarketPrices() {
           const expiresAt = new Date(periodTime + 180 * 24 * 60 * 60 * 1000).toISOString();
           if (Date.parse(expiresAt) <= Date.now()) { countrySkippedStale++; continue; }
           const seriesIdentity = fact.seriesId || (fact.product.toLowerCase() + ":" + fact.market.toLowerCase());
-          const identityParts = [
-            fact.countryCode, seriesIdentity, fact.product.toLowerCase(), fact.market.toLowerCase(),
-            fact.periodDate.slice(0, 10), (fact.priceType || "").toLowerCase(),
-            (fact.currency || "").toUpperCase(), (fact.unit || "").toLowerCase(),
-          ];
-          const dedupeKey = await sha256Hex("fewsnet-market:" + identityParts.join(":"));
+          // Preserve the original key so existing production observations are updated, not duplicated.
+          const dedupeKey = await sha256Hex("fewsnet-market:" + fact.countryCode + ":" + seriesIdentity + ":" + fact.periodDate.slice(0, 10));
           const currencyText = fact.currency || "not supplied by the returned record";
           const unitText = fact.unit || "not supplied by the returned record";
           const title = (fact.product + " price — " + fact.market + " — " + fact.periodDate.slice(0, 10)).slice(0, 300);
@@ -705,13 +701,32 @@ async function collectFewsNetMarketPrices() {
             if (existingError) throw existingError;
             if (existing) {
               const previousMetadata = (existing.metadata as Record<string, unknown> | null) || {};
+              const variantConflict =
+                String(previousMetadata.product || "").toLowerCase() !== fact.product.toLowerCase() ||
+                String(previousMetadata.market || "").toLowerCase() !== fact.market.toLowerCase() ||
+                String(previousMetadata.price_type || "").toLowerCase() !== (fact.priceType || "").toLowerCase() ||
+                String(previousMetadata.reported_currency || "").toUpperCase() !== (fact.currency || "").toUpperCase() ||
+                String(previousMetadata.reported_unit || "").toLowerCase() !== (fact.unit || "").toLowerCase();
               const merged = mergeFewsMarketFactMetadata(previousMetadata, fact, nowIso, endpoint.toString());
               if (merged.changed) countryChanged++;
-              const update: Record<string, unknown> = {
-                metadata: merged.metadata,
-                expires_at: expiresAt,
-              };
-              if (!existing.is_published && existing.verification_status !== "disputed") {
+              const update: Record<string, unknown> = { expires_at: expiresAt };
+              if (variantConflict) {
+                update.metadata = {
+                  ...previousMetadata,
+                  source_variant_conflict: {
+                    detected_at: nowIso,
+                    incoming_product: fact.product,
+                    incoming_market: fact.market,
+                    incoming_price_type: fact.priceType,
+                    incoming_currency: fact.currency,
+                    incoming_unit: fact.unit,
+                    incoming_value: fact.value,
+                  },
+                  price_unit_currency_context_review_required: true,
+                  requires_human_review_before_publication: true,
+                };
+              } else if (!existing.is_published && existing.verification_status !== "disputed") {
+                update.metadata = merged.metadata;
                 update.title = title;
                 update.summary = summary.slice(0, 1200);
                 if (existing.verification_status === "expired") update.verification_status = "unverified";
@@ -729,6 +744,8 @@ async function collectFewsNetMarketPrices() {
                   },
                   published_observation_preserved: true,
                 };
+              } else {
+                update.metadata = merged.metadata;
               }
               const { error: updateError } = await db.from("agri_intelligence_items").update(update).eq("id", existing.id);
               if (updateError) throw updateError;
