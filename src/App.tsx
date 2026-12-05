@@ -176,6 +176,16 @@ function AuthenticatedApp({ userId }: { userId: string }) {
     void checkFarmerIdentity();
   }, [userId]);
 
+  useEffect(() => {
+    const openKatoFromInbox = (event: Event) => {
+      const detail = (event as CustomEvent<{ question?: string }>).detail;
+      setPendingKatoQuestion(detail?.question || 'Give me an update on my farm and what I should focus on next.');
+      setActiveTab('kato');
+    };
+    window.addEventListener('omulimi:open-kato', openKatoFromInbox);
+    return () => window.removeEventListener('omulimi:open-kato', openKatoFromInbox);
+  }, []);
+
 
   useEffect(() => {
     let cancelled = false;
