@@ -86,6 +86,16 @@ export default function NotificationCenter({ userId }: { userId: string }) {
   }, [open, loadNotifications]);
 
   useEffect(() => {
+    let active = true;
+    void supabase.from('farmer_event_inbox').select('id', { count: 'exact', head: true })
+      .eq('user_id', userId).is('read_at', null)
+      .then(({ count, error: inboxError }) => {
+        if (active && !inboxError) setKatoUnreadCount(count || 0);
+      });
+    return () => { active = false; };
+  }, [userId]);
+
+  useEffect(() => {
     const requestedId = new URLSearchParams(window.location.search).get('notification');
     if (requestedId) {
       setOpen(true);
