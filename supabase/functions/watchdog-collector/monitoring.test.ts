@@ -8,6 +8,7 @@ import {
   normaliseDmsCapAlert,
   mergeDmsAlertMetadata,
   normaliseFewsMarketFact,
+  mergeFewsMarketFactMetadata,
 } from "./monitoring.ts";
 
 test("classifies an event intersecting Uganda as national, without inventing a district", () => {
@@ -147,12 +148,13 @@ test("tracks changes to official CAP alert severity, areas and validity", () => 
 
 
 test("normalises complete FEWS NET market observations without inventing missing fields", () => {
-  const fact = normaliseFewsMarketFact({ country_code: "UG", product: "Maize", market: "Kampala", period_date: "2026-11-01", value: "1450.5", unit: "UGX/kg", price_type: "Wholesale", dataseries: 12345, datasource_name: "Official market survey" }, "UG");
+  const fact = normaliseFewsMarketFact({ country_code: "UG", product: "Maize", market: "Kampala", period_date: "2026-11-01", value: "1450.5", unit: "kg", currency: "UGX", price_type: "Wholesale", dataseries: 12345, datasource_name: "Official market survey" }, "UG");
   assert.equal(fact?.countryCode, "UG");
   assert.equal(fact?.product, "Maize");
   assert.equal(fact?.market, "Kampala");
   assert.equal(fact?.value, 1450.5);
-  assert.equal(fact?.unit, "UGX/kg");
+  assert.equal(fact?.unit, "kg");
+  assert.equal(fact?.currency, "UGX");
   assert.equal(fact?.seriesId, "12345");
   assert.equal(fact?.dataSource, "Official market survey");
 });
@@ -163,4 +165,63 @@ test("rejects FEWS NET market records missing required observations", () => {
   assert.equal(normaliseFewsMarketFact({ market: "Kampala", period_date: "2026-11-01", value: 1200 }, "UG"), null);
   assert.equal(normaliseFewsMarketFact({ product: "Maize", market: "Kampala", period_date: "2026-11-01", value: "unknown" }, "UG"), null);
   assert.equal(normaliseFewsMarketFact({ product: "Maize", market: "Kampala", period_date: "not-a-date", value: 1200 }, "UG"), null);
+});
+
+
+test("keeps FEWS NET currency and measurement units separate and tracks revisions", () => {
+  const fact = normaliseFewsMarketFact({
+    country_code: "KE", product: "Maize", market: "Nairobi",
+    period_date: "2026-11-01", value: 150, unit: "kg", currency: "KES",
+    price_type: "Retail",
+  }, "KE");
+  assert.ok(fact);
+  const first = mergeFewsMarketFactMetadata(null, fact!, "2026-12-05T10:00:00Z", "https://fdw.fews.net/api/marketpricefacts/");
+  assert.equal(first.changed, false);
+  assert.equal(first.metadata.reported_currency, "KES");
+  assert.equal(first.metadata.reported_unit, "kg");
+  assert.equal((first.metadata.price_observation_history as unknown[]).length, 1);
+
+  const revised = normaliseFewsMarketFact({
+    country_code: "KE", product: "Maize", market: "Nairobi",
+    period_date: "2026-11-01", value: 165, unit: "kg", currency: "KES",
+    price_type: "Retail",
+  }, "KE");
+  assert.ok(revised);
+  const next = mergeFewsMarketFactMetadata(first.metadata, revised!, "2026-12-05T11:00:00Z", "https://fdw.fews.net/api/marketpricefacts/");
+  assert.equal(next.changed, true);
+  assert.equal((next.metadata.price_observation_history as unknown[]).length, 2);
+});
+
+test("does not invent currency when FEWS NET omits it", () => {
+  const fact = normaliseFewsMarketFact({
+    product: "Beans", market: "Kigali", period_date: "2026-11-01", value: 1200, unit: "kg",
+  }, "RW");
+  assert.equal(fact?.currency, null);
+  assert.equal(fact?.unit, "kg");
+});
+
+
+test("uses the previous production value as the baseline when no revision history exists yet", () => {
+  const legacy = {
+    product: "Maize", market: "Nairobi", period_date: "2026-11-01T00:00:00.000Z",
+    reported_value: 150, reported_unit: "kg", reported_currency: null,
+    price_type: "Retail", last_seen_at: "2026-12-01T10:00:00Z",
+  };
+  const same = normaliseFewsMarketFact({
+    country_code: "KE", product: "Maize", market: "Nairobi",
+    period_date: "2026-11-01", value: 150, unit: "kg", price_type: "Retail",
+  }, "KE");
+  assert.ok(same);
+  const unchanged = mergeFewsMarketFactMetadata(legacy, same!, "2026-12-05T10:00:00Z", "https://fdw.fews.net/api/marketpricefacts/");
+  assert.equal(unchanged.changed, false);
+  assert.equal((unchanged.metadata.price_observation_history as Array<Record<string, unknown>>).length, 1);
+
+  const revised = normaliseFewsMarketFact({
+    country_code: "KE", product: "Maize", market: "Nairobi",
+    period_date: "2026-11-01", value: 165, unit: "kg", price_type: "Retail",
+  }, "KE");
+  assert.ok(revised);
+  const changed = mergeFewsMarketFactMetadata(unchanged.metadata, revised!, "2026-12-05T11:00:00Z", "https://fdw.fews.net/api/marketpricefacts/");
+  assert.equal(changed.changed, true);
+  assert.equal((changed.metadata.price_observation_history as Array<Record<string, unknown>>).length, 2);
 });

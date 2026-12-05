@@ -264,6 +264,7 @@ export type NormalisedFewsMarketFact = {
   periodDate: string;
   value: number;
   unit: string | null;
+  currency: string | null;
   priceType: string | null;
   seriesId: string | null;
   dataSource: string | null;
@@ -308,9 +309,89 @@ export function normaliseFewsMarketFact(
     market: market.slice(0, 120),
     periodDate: parsedDate.toISOString(),
     value,
-    unit: firstText(record, ["unit", "measurement_unit", "unit_name", "currency_code"]) || null,
+    unit: firstText(record, ["unit", "measurement_unit", "unit_name"]) || null,
+    currency: firstText(record, ["currency", "currency_code", "currency_name", "currency_iso"]) || null,
     priceType: firstText(record, ["price_type", "pricetype"]) || null,
     seriesId: firstText(record, ["dataseries", "dataseries_id", "series_id"]) || null,
     dataSource: firstText(record, ["datasource", "datasource_name", "source_name", "data_source"]) || null,
+  };
+}
+
+
+/**
+ * Keeps a short audit trail when a provider revises a market observation.
+ * Currency and physical measurement unit remain separate; neither is inferred.
+ */
+export function mergeFewsMarketFactMetadata(
+  previous: Record<string, unknown> | null | undefined,
+  fact: NormalisedFewsMarketFact,
+  now: string,
+  apiUrl: string,
+): { metadata: Record<string, unknown>; changed: boolean } {
+  const prior = previous || {};
+  const history = Array.isArray(prior.price_observation_history)
+    ? prior.price_observation_history as Array<Record<string, unknown>>
+    : [];
+  const observation = {
+    value: fact.value,
+    currency: fact.currency,
+    unit: fact.unit,
+    price_type: fact.priceType,
+    period_date: fact.periodDate,
+  };
+  const legacyObservation = typeof prior.reported_value === "number"
+    ? {
+      value: prior.reported_value,
+      currency: prior.reported_currency ?? null,
+      unit: prior.reported_unit ?? null,
+      price_type: prior.price_type ?? null,
+      period_date: prior.period_date ?? fact.periodDate,
+    }
+    : null;
+  const previousObservation = history.length ? history[history.length - 1] : legacyObservation;
+  const changed = Boolean(previousObservation && JSON.stringify({
+    value: previousObservation.value,
+    currency: previousObservation.currency ?? null,
+    unit: previousObservation.unit ?? null,
+    price_type: previousObservation.price_type ?? null,
+    period_date: previousObservation.period_date,
+  }) !== JSON.stringify(observation));
+  const baselineHistory = history.length ? history : previousObservation ? [{ ...previousObservation, recorded_at: String(prior.last_seen_at || now) }] : [];
+  const nextHistory = previousObservation && JSON.stringify({
+    value: previousObservation.value,
+    currency: previousObservation.currency ?? null,
+    unit: previousObservation.unit ?? null,
+    price_type: previousObservation.price_type ?? null,
+    period_date: previousObservation.period_date,
+  }) === JSON.stringify(observation)
+    ? baselineHistory
+    : [...baselineHistory, { ...observation, recorded_at: now }].slice(-10);
+
+  return {
+    changed,
+    metadata: {
+      ...prior,
+      ingestion_method: "fews_net_market_price_api",
+      country_code: fact.countryCode,
+      product: fact.product,
+      market: fact.market,
+      period_date: fact.periodDate,
+      reported_value: fact.value,
+      reported_currency: fact.currency,
+      reported_unit: fact.unit,
+      price_type: fact.priceType,
+      dataseries_id: fact.seriesId,
+      original_data_source: fact.dataSource,
+      api_query_url: apiUrl,
+      attribution: "FEWS NET Data Warehouse; attribution and dataset metadata must accompany any use.",
+      data_use_policy_url: "https://help.fews.net/fdp/data-and-information-use-and-attribution-policy",
+      original_provider_rights_review_required: true,
+      price_unit_currency_context_review_required: !fact.currency,
+      requires_human_review_before_publication: true,
+      price_observation_history: nextHistory,
+      price_change_detected: changed,
+      last_seen_at: now,
+      ...(changed ? { last_price_change_detected_at: now } : {}),
+    },
   };
 }
