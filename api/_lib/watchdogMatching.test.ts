@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assetsMatch, geographyMatches } from './watchdog.ts';
+import { assetsMatch, geographyMatches, isInAppDeliveryEligible } from './watchdog.ts';
 
 const farm = {
   id: 'farm-1',
@@ -59,4 +59,11 @@ test('livestock matching can independently establish asset relevance', () => {
   assert.equal(assetsMatch(farm, [], [{ farm_id: 'farm-1', species: 'cattle' }], {
     affected_crops: [], affected_livestock: ['cattle'],
   }), true);
+});
+
+test('in-app dispatch requires explicit proactive consent and in-app channel preference', () => {
+  assert.equal(isInAppDeliveryEligible({ proactive_contact_consent_at: '2026-12-01T00:00:00Z', preferred_channel: 'in_app' }), true);
+  assert.equal(isInAppDeliveryEligible({ proactive_contact_consent_at: null, preferred_channel: 'in_app' }), false);
+  assert.equal(isInAppDeliveryEligible({ proactive_contact_consent_at: '2026-12-01T00:00:00Z', preferred_channel: 'whatsapp' }), false);
+  assert.equal(isInAppDeliveryEligible({ preferred_channel: 'in_app' }), false);
 });
