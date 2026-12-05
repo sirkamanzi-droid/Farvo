@@ -221,7 +221,7 @@ export default function AccountScreen() {
                 />
                 <button
                   type="button"
-                  disabled={savingPreferences || preferredTime === (profile.preferred_contact_time || '08:00').slice(0, 5)}
+                  disabled={savingPreferences || preferredTime === (profile.preferred_contact_time || '').slice(0, 5)}
                   onClick={() => void saveCommunicationPreferences(updatesEnabled)}
                   className="min-h-11 rounded-xl bg-[#174432] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
                 >
