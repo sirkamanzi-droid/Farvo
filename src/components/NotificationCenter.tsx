@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bell, ArrowLeft, Check, ExternalLink, Loader2, MapPin, ShieldCheck, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import KatoEventInbox from './KatoEventInbox';
 
 type IntelligenceItem = {
   id: string;
@@ -59,6 +60,7 @@ export default function NotificationCenter({ userId }: { userId: string }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [katoUnreadCount, setKatoUnreadCount] = useState(0);
 
   const loadNotifications = useCallback(async () => {
     setLoading(true);
@@ -84,6 +86,16 @@ export default function NotificationCenter({ userId }: { userId: string }) {
   }, [open, loadNotifications]);
 
   useEffect(() => {
+    let active = true;
+    void supabase.from('farmer_event_inbox').select('id', { count: 'exact', head: true })
+      .eq('user_id', userId).is('read_at', null)
+      .then(({ count, error: inboxError }) => {
+        if (active && !inboxError) setKatoUnreadCount(count || 0);
+      });
+    return () => { active = false; };
+  }, [userId]);
+
+  useEffect(() => {
     const requestedId = new URLSearchParams(window.location.search).get('notification');
     if (requestedId) {
       setOpen(true);
@@ -91,7 +103,7 @@ export default function NotificationCenter({ userId }: { userId: string }) {
     }
   }, []);
 
-  const unreadCount = useMemo(() => rows.filter(row => !row.read_at).length, [rows]);
+  const unreadCount = useMemo(() => rows.filter(row => !row.read_at).length + katoUnreadCount, [rows, katoUnreadCount]);
   const selected = rows.find(row => row.id === selectedId) || null;
 
   const markRead = async (row: NotificationRow) => {
@@ -147,10 +159,12 @@ export default function NotificationCenter({ userId }: { userId: string }) {
               <button type="button" onClick={close} aria-label="Close" className="rounded-full p-2 text-[#52645a] hover:bg-[#ece5d8]"><X className="h-5 w-5"/></button>
             </header>
 
+            <KatoEventInbox userId={userId} open={open && !selected} onUnreadCountChange={setKatoUnreadCount}/>
+
             {loading && rows.length === 0 && <div className="flex flex-1 items-center justify-center text-sm text-[#758078]"><Loader2 className="mr-2 h-5 w-5 animate-spin"/>Loading updates…</div>}
             {error && <div role="alert" className="m-5 rounded-xl border border-[#e7c7b9] bg-[#fff0e9] p-4 text-sm text-[#8c3e27]">{error}<button type="button" onClick={() => void loadNotifications()} className="mt-2 block font-semibold underline">Try again</button></div>}
 
-            {!loading && !error && !selected && rows.length === 0 && (
+            {!loading && !error && !selected && rows.length === 0 && katoUnreadCount === 0 && (
               <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
                 <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#e4eadc]"><Bell className="h-7 w-7 text-[#285b40]"/></div>
                 <h3 className="mt-5 text-base font-semibold text-[#1d2d27]">You're all caught up</h3>
