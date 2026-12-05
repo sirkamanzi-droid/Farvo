@@ -93,3 +93,17 @@ The collector:
 FEWS NET's documented public REST API is now configured for market-price monitoring across Uganda and six neighbouring East African countries. The adapter records dated observations and provider metadata; currency and physical measurement units are kept separate, missing currency is never inferred, and provider revisions are retained in a bounded history. It does not claim prices are live, does not generate forecasts, and does not publish automatically. FEWS NET's data-use policy permits API access with attribution but warns that some underlying datasets may carry separate third-party restrictions, so each item retains a provider-rights review flag.\n\nThe NASA EONET adapter is now a global discovery feed with broad global, regional and national classification. It filters out unrelated event categories, preserves ongoing-event observations and detects changes. Its results remain unpublished until reviewed. A first production collection stored 39 events before the relevance filter was added; those existing records remain unverified and unpublished for administrator review. Subsequent collections apply the category filter. The separate NASA Earthdata/GIBS source remains disabled until a specific dataset and workflow are selected. Uganda DMS provides a public, unauthenticated CAP early-warning feed and a documented JSON active-alert endpoint. Omulimi stores alert severity, area names, validity dates and official CAP links. These broad area names are not automatically treated as exact farm locations; every alert remains unpublished until an administrator reviews its geographic coverage.
 
 The Vercel `/api/watchdog/cron` endpoint remains in the repository but is not used by the active production schedule.
+
+
+## Farmer communication guardrails (reservation layer)
+
+Production now has a service-role-only `farmer_intelligence_delivery_log` and atomic `reserve_farmer_intelligence_delivery` database function. Before a future delivery worker can reserve a message, the function requires:
+- a farmer profile with explicit proactive-contact consent;
+- the requested channel to match the farmer's saved preferred channel;
+- a farm owned by that farmer;
+- an intelligence item that is published, verified and not expired;
+- no routine proactive reservation for that farmer in the previous seven days.
+
+The urgent exception is separate: it is limited to verified, published threat items whose metadata has an explicit `urgent_approved=true` review decision. A caller cannot create the exception merely by setting the function argument. Reservations are serialized per farmer and idempotent per farmer/farm/item/channel.
+
+**Important implementation boundary:** this is a reservation and policy-enforcement foundation, not an active delivery worker. It does not send push, WhatsApp, SMS or email, does not change existing farmer preferences, and has not been wired into the publication endpoint yet. No farmer messages were sent as part of this migration. A future worker must mark reservations sent/failed and honour STOP/revocation before any outbound channel is enabled.
