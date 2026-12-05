@@ -27,7 +27,7 @@
       "schedule": "0 6 * * *"
     },
     {
-      "path": "/api/watchdog/run-weekly-briefings",
+      "path": "/api/watchdog/briefing",
       "schedule": "15 6 * * 1"
     }
   ]
