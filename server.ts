@@ -14,7 +14,6 @@ import soilImageHandler from './api/soil-image';
 import soilHandler from './api/soil';
 import watchdogHandler from './api/watchdog/[action]';
 import weatherHandler from './api/weather';
-import whatsappWebhookHandler from './api/whatsapp/webhook';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -39,7 +38,19 @@ function mountServerlessHandler(route: string, handler: ServerlessHandler) {
 // Run the same API handlers locally and on Vercel so local testing exercises
 // the production request validation, authentication, and response behaviour.
 mountServerlessHandler('/api/chat', chatHandler);
-mountServerlessHandler('/api/whatsapp/webhook', whatsappWebhookHandler);
+app.all('/api/whatsapp/webhook', async (req: Request, res: Response, next) => {
+  try {
+    const apiRequest = Object.create(req) as Request & { query: Record<string, unknown> };
+    Object.defineProperty(apiRequest, 'query', {
+      value: { ...req.query, channel: 'whatsapp-webhook' },
+      enumerable: true,
+    });
+    await farmDecisionHandler(apiRequest as unknown as VercelRequest, res as unknown as VercelResponse);
+  } catch (error) {
+    next(error);
+  }
+});
+
 mountServerlessHandler('/api/command', commandHandler);
 mountServerlessHandler('/api/disease', diseaseHandler);
 mountServerlessHandler('/api/farm-context', farmContextHandler);
