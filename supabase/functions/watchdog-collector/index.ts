@@ -1,4 +1,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
+import {
+  classifyEonetGeography,
+  createEonetObservationSnapshot,
+  mergeEonetObservationMetadata,
+} from "./monitoring.ts";
 
 type EonetGeometry = {
   date?: string | null;
@@ -71,23 +76,6 @@ function detectCrops(text: string) {
 }
 
 
-function coordinatesFrom(value: unknown, found: Array<[number, number]> = []): Array<[number, number]> {
-  if (!Array.isArray(value)) return found;
-  if (value.length >= 2 && typeof value[0] === "number" && typeof value[1] === "number") {
-    found.push([value[0], value[1]]);
-    return found;
-  }
-  for (const child of value) coordinatesFrom(child, found);
-  return found;
-}
-
-function isInsideUgandaScreeningBounds(geometry: EonetGeometry[]) {
-  const latest = geometry.length ? geometry[geometry.length - 1] : null;
-  if (!latest) return false;
-  return coordinatesFrom(latest.coordinates).some(([longitude, latitude]) =>
-    longitude >= 29.5 && longitude <= 35.1 && latitude >= -1.6 && latitude <= 4.3
-  );
-}
 
 function detectLivestock(text: string) {
   const lower = text.toLowerCase();
@@ -278,7 +266,6 @@ async function collectEonet() {
   endpoint.searchParams.set("status", "open");
   endpoint.searchParams.set("days", "30");
   endpoint.searchParams.set("limit", "100");
-  endpoint.searchParams.set("bbox", "29.5,4.3,35.1,-1.6");
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
@@ -296,7 +283,11 @@ async function collectEonet() {
     const events = Array.isArray(payload.events) ? payload.events : [];
     let inserted = 0;
     let duplicates = 0;
-    let skippedOutOfArea = 0;
+    let skippedWithoutGeography = 0;
+    let nationalEvents = 0;
+    let regionalEvents = 0;
+    let globalEvents = 0;
+    let changedEvents = 0;
 
     for (const event of events) {
       const id = typeof event.id === "string" ? event.id.trim() : "";
@@ -311,21 +302,24 @@ async function collectEonet() {
         ? event.categories.map((category) => String(category.title || category.id || "")).filter(Boolean)
         : [];
       const fullGeometry = Array.isArray(event.geometry) ? event.geometry : [];
-      if (!isInsideUgandaScreeningBounds(fullGeometry)) {
-        skippedOutOfArea++;
+      const geographicAssignment = classifyEonetGeography(fullGeometry);
+      if (!geographicAssignment) {
+        skippedWithoutGeography++;
         continue;
       }
-      const geometry = fullGeometry.slice(-5).map((point) => ({
-        date: point.date || null,
-        type: point.type || null,
-        coordinates: point.coordinates || null,
-      }));
+      if (geographicAssignment.scope === "national") nationalEvents++;
+      else if (geographicAssignment.scope === "region") regionalEvents++;
+      else globalEvents++;
+
+      const observation = createEonetObservationSnapshot(fullGeometry, categories);
+      const geometry = observation.geometry;
+      const observedAt = new Date().toISOString();
+      const initialObservation = mergeEonetObservationMetadata(null, observation, observedAt);
       const sources = Array.isArray(event.sources)
         ? event.sources.slice(0, 5).map((item) => ({ id: item.id || null, url: item.url || null }))
         : [];
       const dedupeKey = await sha256Hex(`nasa-eonet:${id}`);
       const combinedText = `${title} ${description} ${categories.join(" ")}`;
-      const latestObservation = geometry.length ? geometry[geometry.length - 1].date : null;
 
       const { error: insertError } = await db.from("agri_intelligence_items").insert({
         source_id: source.id,
@@ -334,24 +328,28 @@ async function collectEonet() {
         summary: description || null,
         canonical_url: canonicalUrl,
         category: classify(combinedText),
-        geography_scope: "national",
+        geography_scope: geographicAssignment.scope,
         country_code: "UG",
         affected_crops: detectCrops(combinedText),
         affected_livestock: [],
-        published_at: latestObservation,
+        published_at: observation.observed_at || null,
+        expires_at: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
         verification_status: "unverified",
         evidence_type: "dataset_observation",
         dedupe_key: dedupeKey,
         is_published: false,
         metadata: {
+          ...initialObservation.metadata,
           ingestion_method: "nasa_eonet_api",
           eonet_event_id: id,
-          categories,
-          geometry,
           sources,
           attribution: "NASA Earth Observatory Natural Event Tracker (EONET)",
-          geographic_assignment: "Event geometry falls within the Uganda screening bounding box; reviewer must confirm exact administrative location and agricultural relevance before publication.",
-          screening_bounds: { min_longitude: 29.5, max_longitude: 35.1, min_latitude: -1.6, max_latitude: 4.3 },
+          monitoring_audience: "Uganda",
+          geographic_assignment: geographicAssignment.rationale,
+          geographic_assignment_scope: geographicAssignment.scope,
+          exact_administrative_location_verified: false,
+          agricultural_impact_verified: false,
+          requires_human_review_before_publication: true,
         },
       });
 
@@ -363,14 +361,15 @@ async function collectEonet() {
           .maybeSingle();
         if (existingError) throw existingError;
         if (existing) {
-          const refreshedMetadata = {
-            ...(existing.metadata || {}),
-            categories,
-            geometry,
-            sources,
-            last_seen_at: new Date().toISOString(),
+          const refreshed = mergeEonetObservationMetadata(
+            existing.metadata as Record<string, unknown> | null,
+            observation,
+            new Date().toISOString(),
+          );
+          if (refreshed.changed) changedEvents++;
+          const refresh: Record<string, unknown> = {
+            metadata: { ...refreshed.metadata, sources },
           };
-          const refresh: Record<string, unknown> = { metadata: refreshedMetadata };
           if (!existing.is_published && existing.verification_status !== "disputed") {
             refresh.expires_at = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
             if (existing.verification_status === "expired") refresh.verification_status = "unverified";
@@ -388,7 +387,15 @@ async function collectEonet() {
       last_error: null,
     }).eq("id", source.id);
 
-    return { checked: 1, inserted, duplicates, skippedOutOfArea, skipped: false };
+    return {
+      checked: 1,
+      inserted,
+      duplicates,
+      changed: changedEvents,
+      skippedWithoutGeography,
+      scopeCounts: { national: nationalEvents, region: regionalEvents, global: globalEvents },
+      skipped: false,
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 500) : "NASA EONET collection failed.";
     await db.from("agri_sources").update({
@@ -437,7 +444,11 @@ Deno.serve(async (request: Request) => {
       return json({ error: "Scheduled collection is not authorised." }, 401);
     }
 
-    let eonet = { checked: 0, inserted: 0, duplicates: 0, skippedOutOfArea: 0 };
+    let eonet = {
+      checked: 0, inserted: 0, duplicates: 0, changed: 0,
+      skippedWithoutGeography: 0,
+      scopeCounts: { national: 0, region: 0, global: 0 },
+    };
     let rss = { checked: 0, inserted: 0, duplicates: 0, failed: 0 };
     let failed = 0;
     try { eonet = await collectEonet(); }
@@ -454,7 +465,9 @@ Deno.serve(async (request: Request) => {
       duplicates: eonet.duplicates + rss.duplicates,
       failed: failed + rss.failed,
       expired,
-      skippedOutOfArea: eonet.skippedOutOfArea || 0,
+      changed: eonet.changed || 0,
+      skippedWithoutGeography: eonet.skippedWithoutGeography || 0,
+      geographyScopeCounts: eonet.scopeCounts || { national: 0, region: 0, global: 0 },
       completedAt: new Date().toISOString(),
     });
   } catch (error) {

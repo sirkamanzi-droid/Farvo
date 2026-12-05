@@ -32,6 +32,8 @@ jobs:
         run: npm run test:integrity
       - name: Farm Memory timeline tests
         run: npm run test:farm-memory
+      - name: External monitoring tests
+        run: npm run test:external-monitoring
       - name: Build application
         run: npm run build
         env:
