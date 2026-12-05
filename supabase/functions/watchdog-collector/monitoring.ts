@@ -206,3 +206,52 @@ export function normaliseDmsCapAlert(alert: DmsCapAlert): NormalisedDmsCapAlert 
     htmlUrl,
   };
 }
+
+export function mergeDmsAlertMetadata(
+  previous: Record<string, unknown> | null | undefined,
+  alert: NormalisedDmsCapAlert,
+  now: string,
+): { metadata: Record<string, unknown>; changed: boolean } {
+  const prior = previous || {};
+  const snapshot = {
+    title: alert.title,
+    severity: alert.severity,
+    severity_label: alert.severityLabel,
+    area_names: alert.areaNames,
+    valid_from: alert.validFrom,
+    valid_to: alert.validTo,
+  };
+  const history = Array.isArray(prior.alert_history)
+    ? prior.alert_history as Array<Record<string, unknown>>
+    : [];
+  const previousSnapshot = history.length ? history[history.length - 1] : null;
+  const changed = Boolean(previousSnapshot && JSON.stringify({
+    title: previousSnapshot.title,
+    severity: previousSnapshot.severity,
+    severity_label: previousSnapshot.severity_label,
+    area_names: previousSnapshot.area_names,
+    valid_from: previousSnapshot.valid_from,
+    valid_to: previousSnapshot.valid_to,
+  }) !== JSON.stringify(snapshot));
+  const nextHistory = previousSnapshot && JSON.stringify({
+    title: previousSnapshot.title,
+    severity: previousSnapshot.severity,
+    severity_label: previousSnapshot.severity_label,
+    area_names: previousSnapshot.area_names,
+    valid_from: previousSnapshot.valid_from,
+    valid_to: previousSnapshot.valid_to,
+  }) === JSON.stringify(snapshot)
+    ? history
+    : [...history, { ...snapshot, recorded_at: now }].slice(-10);
+
+  return {
+    changed,
+    metadata: {
+      ...prior,
+      ...snapshot,
+      alert_history: nextHistory,
+      last_seen_at: now,
+      ...(changed ? { last_change_detected_at: now } : {}),
+    },
+  };
+}
