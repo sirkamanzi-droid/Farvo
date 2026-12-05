@@ -14,6 +14,7 @@ import soilImageHandler from './api/soil-image';
 import soilHandler from './api/soil';
 import watchdogHandler from './api/watchdog/[action]';
 import weatherHandler from './api/weather';
+import whatsappWebhookHandler from './api/whatsapp/webhook';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -21,7 +22,7 @@ dotenv.config();
 const app = express();
 const PORT = 3000;
 
-app.use(express.json({ limit: '6mb' }));
+app.use(express.json({ limit: '6mb', verify: (req, _res, buffer) => { (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer); } }));
 
 type ServerlessHandler = (req: VercelRequest, res: VercelResponse) => unknown;
 
@@ -38,6 +39,7 @@ function mountServerlessHandler(route: string, handler: ServerlessHandler) {
 // Run the same API handlers locally and on Vercel so local testing exercises
 // the production request validation, authentication, and response behaviour.
 mountServerlessHandler('/api/chat', chatHandler);
+mountServerlessHandler('/api/whatsapp/webhook', whatsappWebhookHandler);
 mountServerlessHandler('/api/command', commandHandler);
 mountServerlessHandler('/api/disease', diseaseHandler);
 mountServerlessHandler('/api/farm-context', farmContextHandler);
