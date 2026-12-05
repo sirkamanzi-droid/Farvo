@@ -28,7 +28,7 @@ export function parseWhatsAppInbound(payload: unknown): WhatsAppInboundMessage[]
       if (!value || !Array.isArray(value.messages)) continue;
       for (const message of value.messages) {
         if (!message || typeof message !== 'object' || typeof message.id !== 'string' ||
-          typeof message.from !== 'string' || !/^\\d{6,20}$/.test(message.from)) continue;
+          typeof message.from !== 'string' || !/^\d{6,20}$/.test(message.from)) continue;
         const type = typeof message.type === 'string' ? message.type.slice(0, 40) : 'unknown';
         let text: string | null = null;
         if (type === 'text' && typeof message.text?.body === 'string') text = message.text.body.slice(0, 4000);
@@ -43,7 +43,7 @@ export function parseWhatsAppInbound(payload: unknown): WhatsAppInboundMessage[]
           senderWaId: message.from,
           messageType: type,
           text,
-          providerTimestamp: typeof message.timestamp === 'string' && /^\\d{9,12}$/.test(message.timestamp) ? message.timestamp : null,
+          providerTimestamp: typeof message.timestamp === 'string' && /^\d{9,12}$/.test(message.timestamp) ? message.timestamp : null,
           requestsOptOut: typeof text === 'string' && /^(stop|unsubscribe|cancel|quit|end)$/i.test(text.trim()),
         });
       }
