@@ -6,6 +6,7 @@ import {
   isAgricultureRelevantEonetCategory,
   normaliseDmsCapAlert,
   mergeDmsAlertMetadata,
+  normaliseFewsMarketFact,
   type DmsCapAlert,
 } from "./monitoring.ts";
 
@@ -593,6 +594,154 @@ async function collectUgandaDmsCapAlerts() {
   }
 }
 
+
+async function collectFewsNetMarketPrices() {
+  const { data: source, error: sourceError } = await db
+    .from("agri_sources")
+    .select("id,api_base_url,access_status,enabled,last_checked_at")
+    .eq("source_key", "fews_net")
+    .maybeSingle();
+  if (sourceError) throw sourceError;
+  if (!source || !source.enabled || source.access_status !== "approved" || !source.api_base_url) {
+    return { checked: 0, inserted: 0, duplicates: 0, changed: 0, failed: 0, skippedStale: 0, skipped: true };
+  }
+
+  const base = new URL(source.api_base_url);
+  if (base.protocol !== "https:" || base.hostname !== "fdw.fews.net" ||
+      (base.pathname !== "/api/marketpricefacts" && base.pathname !== "/api/marketpricefacts/")) {
+    throw new Error("FEWS NET market-price endpoint is not the approved documented API route.");
+  }
+  if (source.last_checked_at && Date.now() - Date.parse(source.last_checked_at) < 20 * 60 * 60 * 1000) {
+    return { checked: 0, inserted: 0, duplicates: 0, changed: 0, failed: 0, skippedStale: 0, skipped: true, reason: "daily_poll_interval" };
+  }
+
+  const countries = ["UG", "KE", "TZ", "RW", "BI", "SS", "CD"];
+  const startDate = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  let inserted = 0, duplicates = 0, changed = 0, failed = 0, skippedStale = 0, checked = 0;
+  const errors: string[] = [];
+
+  for (let offset = 0; offset < countries.length; offset += 2) {
+    const batch = countries.slice(offset, offset + 2);
+    const results = await Promise.all(batch.map(async (countryCode) => {
+      try {
+        const endpoint = new URL(base.toString());
+        endpoint.searchParams.set("format", "json");
+        endpoint.searchParams.set("country_code", countryCode);
+        endpoint.searchParams.set("start_date", startDate);
+        endpoint.searchParams.set("page_size", "100");
+        endpoint.searchParams.set("offset", "0");
+        endpoint.searchParams.set("fields", "simple");
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 12000);
+        let response: Response;
+        try {
+          response = await fetch(endpoint, { headers: { Accept: "application/json" }, signal: controller.signal });
+        } finally {
+          clearTimeout(timeout);
+        }
+        if (!response.ok) throw new Error("FEWS NET market API returned HTTP " + response.status + " for " + countryCode + ".");
+        const finalUrl = new URL(response.url);
+        if (finalUrl.protocol !== "https:" || finalUrl.hostname !== "fdw.fews.net" || !finalUrl.pathname.startsWith("/api/marketpricefacts")) {
+          throw new Error("FEWS NET market API redirected outside its documented endpoint.");
+        }
+        const responseText = await response.text();
+        if (responseText.length > 2000000) throw new Error("FEWS NET market API response exceeded the 2 MB safety limit.");
+        const payload = JSON.parse(responseText) as { results?: Array<Record<string, unknown>> } | Array<Record<string, unknown>>;
+        const rows = Array.isArray(payload) ? payload : Array.isArray(payload.results) ? payload.results : null;
+        if (!rows) throw new Error("FEWS NET market API response did not contain a results array.");
+
+        let countryInserted = 0, countryDuplicates = 0, countryChanged = 0, countrySkippedStale = 0;
+        for (const row of rows.slice(0, 100)) {
+          const fact = normaliseFewsMarketFact(row, countryCode);
+          if (!fact) continue;
+          const periodTime = Date.parse(fact.periodDate);
+          const expiresAt = new Date(periodTime + 180 * 24 * 60 * 60 * 1000).toISOString();
+          if (Date.parse(expiresAt) <= Date.now()) { countrySkippedStale++; continue; }
+          const seriesIdentity = fact.seriesId || (fact.product.toLowerCase() + ":" + fact.market.toLowerCase());
+          const dedupeKey = await sha256Hex("fewsnet-market:" + fact.countryCode + ":" + seriesIdentity + ":" + fact.periodDate.slice(0, 10));
+          const priceLabel = fact.value.toLocaleString("en-US") + " " + (fact.unit || "reported units");
+          const title = (fact.product + " price — " + fact.market + " — " + fact.periodDate.slice(0, 10)).slice(0, 300);
+          const summary = "FEWS NET recorded " + priceLabel + " for " + fact.product + " at " + fact.market + ", " + fact.countryCode + ", for the period beginning " + fact.periodDate.slice(0, 10) + (fact.priceType ? " (" + fact.priceType.toLowerCase() + ")" : "") + ". This is a dated market observation, not a live quote or price forecast.";
+          const metadata = {
+            ingestion_method: "fews_net_market_price_api",
+            country_code: fact.countryCode,
+            product: fact.product,
+            market: fact.market,
+            period_date: fact.periodDate,
+            reported_value: fact.value,
+            reported_unit: fact.unit,
+            price_type: fact.priceType,
+            dataseries_id: fact.seriesId,
+            original_data_source: fact.dataSource,
+            api_query_url: endpoint.toString(),
+            attribution: "FEWS NET Data Warehouse; attribution and dataset metadata must accompany any use.",
+            data_use_policy_url: "https://help.fews.net/fdp/data-and-information-use-and-attribution-policy",
+            original_provider_rights_review_required: true,
+            requires_human_review_before_publication: true,
+            last_seen_at: new Date().toISOString(),
+          };
+          const { error: insertError } = await db.from("agri_intelligence_items").insert({
+            source_id: source.id,
+            source_name: "FEWS NET Data Warehouse",
+            title,
+            summary: summary.slice(0, 1200),
+            canonical_url: endpoint.toString(),
+            category: "market",
+            geography_scope: fact.countryCode === "UG" ? "national" : "region",
+            country_code: fact.countryCode,
+            region: fact.countryCode === "UG" ? null : "East Africa",
+            affected_crops: detectCrops(fact.product),
+            affected_livestock: [],
+            published_at: fact.periodDate,
+            expires_at: expiresAt,
+            verification_status: "unverified",
+            evidence_type: "dataset_observation",
+            dedupe_key: dedupeKey,
+            is_published: false,
+            metadata,
+          });
+          if (insertError?.code === "23505") {
+            countryDuplicates++;
+            const { data: existing, error: existingError } = await db.from("agri_intelligence_items")
+              .select("id,metadata,is_published,verification_status").eq("dedupe_key", dedupeKey).maybeSingle();
+            if (existingError) throw existingError;
+            if (existing) {
+              const previousValue = (existing.metadata as Record<string, unknown> | null)?.reported_value;
+              const hasChanged = previousValue !== fact.value;
+              if (hasChanged) countryChanged++;
+              const update: Record<string, unknown> = {
+                metadata: { ...((existing.metadata as Record<string, unknown>) || {}), ...metadata, price_change_detected: hasChanged },
+                expires_at: expiresAt,
+              };
+              if (!existing.is_published && existing.verification_status !== "disputed") {
+                update.title = title;
+                update.summary = summary.slice(0, 1200);
+                if (existing.verification_status === "expired") update.verification_status = "unverified";
+              }
+              const { error: updateError } = await db.from("agri_intelligence_items").update(update).eq("id", existing.id);
+              if (updateError) throw updateError;
+            }
+          } else if (insertError) throw insertError;
+          else countryInserted++;
+        }
+        return { checked: 1, inserted: countryInserted, duplicates: countryDuplicates, changed: countryChanged, failed: 0, skippedStale: countrySkippedStale };
+      } catch (error) {
+        return { checked: 1, inserted: 0, duplicates: 0, changed: 0, failed: 1, skippedStale: 0, message: error instanceof Error ? error.message.slice(0, 400) : "FEWS NET collection failed." };
+      }
+    }));
+    for (const result of results) {
+      checked += result.checked; inserted += result.inserted; duplicates += result.duplicates;
+      changed += result.changed; failed += result.failed; skippedStale += result.skippedStale;
+      if ("message" in result && result.message) errors.push(result.message);
+    }
+  }
+  await db.from("agri_sources").update({
+    last_checked_at: new Date().toISOString(),
+    ...(failed === 0 ? { last_success_at: new Date().toISOString(), last_error: null } : { last_error: errors.join(" | ").slice(0, 500) }),
+  }).eq("id", source.id);
+  return { checked, inserted, duplicates, changed, failed, skippedStale, skipped: false };
+}
+
 async function expireStaleItems() {
   const { data, error } = await db.from("agri_intelligence_items")
     .update({ verification_status: "expired", is_published: false })
@@ -636,11 +785,14 @@ Deno.serve(async (request: Request) => {
     };
     let rss = { checked: 0, inserted: 0, duplicates: 0, failed: 0 };
     let dms = { checked: 0, inserted: 0, duplicates: 0, changed: 0, skippedExpired: 0 };
+    let fews = { checked: 0, inserted: 0, duplicates: 0, changed: 0, failed: 0, skippedStale: 0 };
     let failed = 0;
     try { eonet = await collectEonet(); }
     catch (error) { failed++; console.error("NASA EONET collection failed:", error instanceof Error ? error.message : "Unknown error"); }
     try { dms = await collectUgandaDmsCapAlerts(); }
     catch (error) { failed++; console.error("Uganda DMS CAP collection failed:", error instanceof Error ? error.message : "Unknown error"); }
+    try { fews = await collectFewsNetMarketPrices(); }
+    catch (error) { failed++; console.error("FEWS NET market collection failed:", error instanceof Error ? error.message : "Unknown error"); }
     try { rss = await collectApprovedRss(); }
     catch (error) { failed++; console.error("Approved RSS collection failed:", error instanceof Error ? error.message : "Unknown error"); }
     let expired = 0;
@@ -648,13 +800,14 @@ Deno.serve(async (request: Request) => {
     catch (error) { failed++; console.error("Intelligence expiry sweep failed:", error instanceof Error ? error.message : "Unknown error"); }
     return json({
       ok: failed === 0 && rss.failed === 0,
-      checked: eonet.checked + dms.checked + rss.checked,
-      inserted: eonet.inserted + dms.inserted + rss.inserted,
-      duplicates: eonet.duplicates + dms.duplicates + rss.duplicates,
-      failed: failed + rss.failed,
+      checked: eonet.checked + dms.checked + fews.checked + rss.checked,
+      inserted: eonet.inserted + dms.inserted + fews.inserted + rss.inserted,
+      duplicates: eonet.duplicates + dms.duplicates + fews.duplicates + rss.duplicates,
+      failed: failed + fews.failed + rss.failed,
       sources: {
         nasa_eonet: eonet,
         uganda_dms_cap: dms,
+        fews_net_market_prices: fews,
         approved_rss: rss,
       },
       expired,
