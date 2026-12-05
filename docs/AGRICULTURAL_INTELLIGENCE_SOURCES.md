@@ -55,6 +55,7 @@ The production Supabase Cron job `omulimi-watchdog-collection` is active on `0 *
 
 The collector:
 - Polls the approved, enabled NASA EONET v3 source for open events from the last 30 days, without restricting collection to Uganda. This provides global event discovery rather than a Uganda-only feed.
+- Filters EONET to hazard categories with plausible agricultural or climate relevance (wildfires, severe storms, floods, droughts, volcanoes, landslides, dust/haze and extreme temperatures). Unrelated catalogue categories such as individual iceberg tracking are skipped.
 - Assigns only a broad monitoring scope from the latest event geometry: `national` when it intersects the Uganda screening area, `region` when it intersects a broad East Africa screening area, and `global` otherwise. Events without usable coordinates are skipped. This is a screening classification, not an exact country, district or farm-impact determination.
 - Retains global events as unpublished context only. Global or regional scope does not establish that an event affects Uganda; human review and corroborating agricultural evidence are required before publication to farmers.
 - Stores a bounded observation history for each EONET event, detects changes in its observed geometry/categories, and refreshes `last_seen_at` without creating duplicate event records. The latest ten distinct snapshots are retained in item metadata.
@@ -62,6 +63,6 @@ The collector:
 - Keeps all new evidence unpublished for administrator review. Event geometry is a screening signal, not proof of an exact district or agricultural impact.
 - Expires stale intelligence hourly. Default expiry windows are 7 days for market items, 14 days for threats/environment items, 30 days for news/opportunities, and 180 days for research. Opportunity publication still requires a specific future closing/review date.
 
-The NASA EONET adapter is now a global discovery feed with broad global, regional and national classification. Its results remain unpublished until reviewed. The separate NASA Earthdata/GIBS source remains disabled until a specific dataset and workflow are selected.
+The NASA EONET adapter is now a global discovery feed with broad global, regional and national classification. It filters out unrelated event categories, preserves ongoing-event observations and detects changes. Its results remain unpublished until reviewed. A first production collection stored 39 events before the relevance filter was added; those existing records remain unverified and unpublished for administrator review. Subsequent collections apply the category filter. The separate NASA Earthdata/GIBS source remains disabled until a specific dataset and workflow are selected.
 
 The Vercel `/api/watchdog/cron` endpoint remains in the repository but is not used by the active production schedule.
