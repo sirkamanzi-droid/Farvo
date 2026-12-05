@@ -3,6 +3,7 @@ import {
   classifyEonetGeography,
   createEonetObservationSnapshot,
   mergeEonetObservationMetadata,
+  isAgricultureRelevantEonetCategory,
 } from "./monitoring.ts";
 
 type EonetGeometry = {
@@ -284,6 +285,7 @@ async function collectEonet() {
     let inserted = 0;
     let duplicates = 0;
     let skippedWithoutGeography = 0;
+    let skippedNotAgricultureRelevant = 0;
     let nationalEvents = 0;
     let regionalEvents = 0;
     let globalEvents = 0;
@@ -302,6 +304,10 @@ async function collectEonet() {
         ? event.categories.map((category) => String(category.title || category.id || "")).filter(Boolean)
         : [];
       const fullGeometry = Array.isArray(event.geometry) ? event.geometry : [];
+      if (!isAgricultureRelevantEonetCategory(categories)) {
+        skippedNotAgricultureRelevant++;
+        continue;
+      }
       const geographicAssignment = classifyEonetGeography(fullGeometry);
       if (!geographicAssignment) {
         skippedWithoutGeography++;
@@ -393,6 +399,7 @@ async function collectEonet() {
       duplicates,
       changed: changedEvents,
       skippedWithoutGeography,
+      skippedNotAgricultureRelevant,
       scopeCounts: { national: nationalEvents, region: regionalEvents, global: globalEvents },
       skipped: false,
     };
@@ -447,6 +454,7 @@ Deno.serve(async (request: Request) => {
     let eonet = {
       checked: 0, inserted: 0, duplicates: 0, changed: 0,
       skippedWithoutGeography: 0,
+      skippedNotAgricultureRelevant: 0,
       scopeCounts: { national: 0, region: 0, global: 0 },
     };
     let rss = { checked: 0, inserted: 0, duplicates: 0, failed: 0 };
@@ -467,6 +475,7 @@ Deno.serve(async (request: Request) => {
       expired,
       changed: eonet.changed || 0,
       skippedWithoutGeography: eonet.skippedWithoutGeography || 0,
+      skippedNotAgricultureRelevant: eonet.skippedNotAgricultureRelevant || 0,
       geographyScopeCounts: eonet.scopeCounts || { national: 0, region: 0, global: 0 },
       completedAt: new Date().toISOString(),
     });
