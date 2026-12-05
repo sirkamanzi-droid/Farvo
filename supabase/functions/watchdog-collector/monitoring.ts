@@ -339,7 +339,16 @@ export function mergeFewsMarketFactMetadata(
     price_type: fact.priceType,
     period_date: fact.periodDate,
   };
-  const previousObservation = history.length ? history[history.length - 1] : null;
+  const legacyObservation = typeof prior.reported_value === "number"
+    ? {
+      value: prior.reported_value,
+      currency: prior.reported_currency ?? null,
+      unit: prior.reported_unit ?? null,
+      price_type: prior.price_type ?? null,
+      period_date: prior.period_date ?? fact.periodDate,
+    }
+    : null;
+  const previousObservation = history.length ? history[history.length - 1] : legacyObservation;
   const changed = Boolean(previousObservation && JSON.stringify({
     value: previousObservation.value,
     currency: previousObservation.currency ?? null,
@@ -347,6 +356,7 @@ export function mergeFewsMarketFactMetadata(
     price_type: previousObservation.price_type ?? null,
     period_date: previousObservation.period_date,
   }) !== JSON.stringify(observation));
+  const baselineHistory = history.length ? history : previousObservation ? [{ ...previousObservation, recorded_at: String(prior.last_seen_at || now) }] : [];
   const nextHistory = previousObservation && JSON.stringify({
     value: previousObservation.value,
     currency: previousObservation.currency ?? null,
@@ -354,8 +364,8 @@ export function mergeFewsMarketFactMetadata(
     price_type: previousObservation.price_type ?? null,
     period_date: previousObservation.period_date,
   }) === JSON.stringify(observation)
-    ? history
-    : [...history, { ...observation, recorded_at: now }].slice(-10);
+    ? baselineHistory
+    : [...baselineHistory, { ...observation, recorded_at: now }].slice(-10);
 
   return {
     changed,
