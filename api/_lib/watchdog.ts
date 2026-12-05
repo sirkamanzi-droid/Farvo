@@ -253,6 +253,10 @@ export function assetsMatch(farm: any, crops: any[], livestock: any[], item: any
   return cropMatch || animalMatch;
 }
 
+export function isInAppDeliveryEligible(profile: any) {
+  return Boolean(profile?.proactive_contact_consent_at) && profile?.preferred_channel === 'in_app';
+}
+
 export async function createFarmerNotifications(db: SupabaseClient, item: any) {
   // Only current, verified, published intelligence is eligible for matching.
   if (
@@ -287,7 +291,7 @@ export async function createFarmerNotifications(db: SupabaseClient, item: any) {
     .in('id', candidateUserIds);
   if (profileError) throw profileError;
   const optedIn = new Set((profiles || [])
-    .filter(profile => Boolean(profile.proactive_contact_consent_at) && profile.preferred_channel === 'in_app')
+    .filter(isInAppDeliveryEligible)
     .map(profile => profile.id));
   if (!optedIn.size) return 0;
 
