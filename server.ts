@@ -7,6 +7,7 @@ import chatHandler from './api/chat';
 import commandHandler from './api/command';
 import diseaseHandler from './api/disease';
 import farmContextHandler from './api/farm-context';
+import farmDecisionHandler from './api/farm-decision';
 import geocodeHandler from './api/geocode';
 import plantHandler from './api/plant';
 import sentinelTileHandler from './api/sentinel-tile';
