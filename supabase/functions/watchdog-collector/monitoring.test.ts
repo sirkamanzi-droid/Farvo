@@ -7,6 +7,7 @@ import {
   isAgricultureRelevantEonetCategory,
   normaliseDmsCapAlert,
   mergeDmsAlertMetadata,
+  normaliseFewsMarketFact,
 } from "./monitoring.ts";
 
 test("classifies an event intersecting Uganda as national, without inventing a district", () => {
@@ -142,4 +143,24 @@ test("tracks changes to official CAP alert severity, areas and validity", () => 
   const changed = mergeDmsAlertMetadata(first.metadata, nextAlert!, "2026-12-05T06:00:00Z");
   assert.equal(changed.changed, true);
   assert.equal((changed.metadata.alert_history as unknown[]).length, 2);
+});
+
+
+test("normalises complete FEWS NET market observations without inventing missing fields", () => {
+  const fact = normaliseFewsMarketFact({ country_code: "UG", product: "Maize", market: "Kampala", period_date: "2026-11-01", value: "1450.5", unit: "UGX/kg", price_type: "Wholesale", dataseries: 12345, datasource_name: "Official market survey" }, "UG");
+  assert.equal(fact?.countryCode, "UG");
+  assert.equal(fact?.product, "Maize");
+  assert.equal(fact?.market, "Kampala");
+  assert.equal(fact?.value, 1450.5);
+  assert.equal(fact?.unit, "UGX/kg");
+  assert.equal(fact?.seriesId, "12345");
+  assert.equal(fact?.dataSource, "Official market survey");
+});
+
+test("rejects FEWS NET market records missing required observations", () => {
+  assert.equal(normaliseFewsMarketFact({ product: "Maize", market: "Kampala", value: 1200 }, "UG"), null);
+  assert.equal(normaliseFewsMarketFact({ product: "Maize", period_date: "2026-11-01", value: 1200 }, "UG"), null);
+  assert.equal(normaliseFewsMarketFact({ market: "Kampala", period_date: "2026-11-01", value: 1200 }, "UG"), null);
+  assert.equal(normaliseFewsMarketFact({ product: "Maize", market: "Kampala", period_date: "2026-11-01", value: "unknown" }, "UG"), null);
+  assert.equal(normaliseFewsMarketFact({ product: "Maize", market: "Kampala", period_date: "not-a-date", value: 1200 }, "UG"), null);
 });
