@@ -32,6 +32,31 @@ No source is enabled by default. A source must have a verified endpoint, documen
 | Reuters | News | Permission pending | Business, commodities and international developments |
 | CABI | Research | Permission pending | Crop protection, pests and plant disease knowledge |
 
+
+## Uganda and transboundary plant-health source network
+
+The following official source references are registered in production but intentionally remain disabled with `review_required` access status:
+
+| Source | Role | Current boundary |
+|---|---|---|
+| MAAIF Department of Crop Protection | National crop pest/disease surveillance, outbreak investigation and epidemiological reporting | Official mandate/reference page only; no public structured alert feed verified |
+| MAAIF Crop Pest Control Knowledge / Plantwise | Plant-health reference and extension knowledge | Knowledge route, not a live outbreak feed; CABI/Plantwise content rights need review |
+| MAAIF NFASS statistics | National crop, livestock and fisheries statistics | Statistics landing page; dataset/API access and reuse terms need review |
+| NARO official news | Ugandan crop/livestock research, varieties, technologies and opportunities | Official news site identified; machine-readable feed and reuse terms not yet verified |
+| FAO Desert Locust Information Service / Locust Watch | Global and regional locust situation reports, forecasts and early warnings | FAO describes daily monitoring and monthly/six-week products; no automated endpoint configured |
+| FAO EMPRES-i global | Global animal-disease event context | Event-based reporting has non-reporting bias; public information page is not an API licence |
+
+These entries improve source discovery and administrative readiness; they are **not live collectors**. They must not be marked approved or enabled until the exact endpoint, data-use terms, attribution, polling cadence and country/geographic semantics have been checked. In particular, MAAIF's published description of its surveillance mandate is not itself a report of a current outbreak. FAO EMPRES-i's lack of an event for a location or period must never be interpreted as proof that no disease is present.
+
+Primary source references:
+- MAAIF Department of Crop Protection: https://www.agriculture.go.ug/department-of-crop-protection/
+- MAAIF Plant Health / Plantwise collaboration: https://www.agriculture.go.ug/pest-control-knowledge/
+- MAAIF NFASS statistics: https://www.agriculture.go.ug/statistics/
+- NARO official news: https://news.naro.go.ug/
+- FAO Locust Watch: https://www.fao.org/locust-watch/en
+- FAO EMPRES-i data limitations and provenance: https://data.apps.fao.org/static/sites/empres-i/about.html
+
+
 ## Ingestion rules
 
 1. Prefer official APIs, documented open datasets and publisher-provided feeds.
