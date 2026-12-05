@@ -199,3 +199,29 @@ test("does not invent currency when FEWS NET omits it", () => {
   assert.equal(fact?.currency, null);
   assert.equal(fact?.unit, "kg");
 });
+
+
+test("uses the previous production value as the baseline when no revision history exists yet", () => {
+  const legacy = {
+    product: "Maize", market: "Nairobi", period_date: "2026-11-01T00:00:00.000Z",
+    reported_value: 150, reported_unit: "kg", reported_currency: null,
+    price_type: "Retail", last_seen_at: "2026-12-01T10:00:00Z",
+  };
+  const same = normaliseFewsMarketFact({
+    country_code: "KE", product: "Maize", market: "Nairobi",
+    period_date: "2026-11-01", value: 150, unit: "kg", price_type: "Retail",
+  }, "KE");
+  assert.ok(same);
+  const unchanged = mergeFewsMarketFactMetadata(legacy, same!, "2026-12-05T10:00:00Z", "https://fdw.fews.net/api/marketpricefacts/");
+  assert.equal(unchanged.changed, false);
+  assert.equal((unchanged.metadata.price_observation_history as Array<Record<string, unknown>>).length, 1);
+
+  const revised = normaliseFewsMarketFact({
+    country_code: "KE", product: "Maize", market: "Nairobi",
+    period_date: "2026-11-01", value: 165, unit: "kg", price_type: "Retail",
+  }, "KE");
+  assert.ok(revised);
+  const changed = mergeFewsMarketFactMetadata(unchanged.metadata, revised!, "2026-12-05T11:00:00Z", "https://fdw.fews.net/api/marketpricefacts/");
+  assert.equal(changed.changed, true);
+  assert.equal((changed.metadata.price_observation_history as Array<Record<string, unknown>>).length, 2);
+});
