@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, ChevronRight, CloudSun, Loader2, MessageSquare, Send } from 'lucide-react';
+import { ChevronRight, CloudSun, Loader2, MessageSquare, Send } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 type InboxEvent = {
@@ -195,6 +195,9 @@ export default function KatoEventInbox({
               </div>
             )}
             <p className="mt-3 text-[10px] text-[#879188]">Saved {displayDate(selected.created_at)} · Open Kato chat for the full explanation.</p>
+            <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('omulimi:open-kato', { detail: { question: selected.event?.payload?.trigger_type === 'weekly_farm_briefing' ? 'Give me my latest weekly farm briefing using the saved weather forecast and registered crop records. Explain one practical action for this week.' : 'I received a crop-care check-in. Ask me what I have observed and use the saved care-plan history.' } }))} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#cbd9c5] bg-[#f7f5ee] px-4 py-3 text-sm font-semibold text-[#285b40]">
+              Discuss this with Kato
+            </button>
             {selected.response ? (
               <div className="mt-4 rounded-xl bg-[#e7eddf] p-3">
                 <p className="text-[10px] font-bold uppercase tracking-wide text-[#52705a]">Your feedback saved</p>
