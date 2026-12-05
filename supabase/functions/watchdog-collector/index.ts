@@ -1,3 +1,5 @@
+/// <reference lib="deno.window" />
+
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 import {
   classifyEonetGeography,
@@ -254,7 +256,16 @@ async function collectEonet() {
 
   if (sourceError) throw sourceError;
   if (!source || !source.enabled || source.access_status !== "approved" || !source.api_base_url) {
-    return { checked: 0, inserted: 0, duplicates: 0, skipped: true };
+    return {
+      checked: 0,
+      inserted: 0,
+      duplicates: 0,
+      changed: 0,
+      skippedWithoutGeography: 0,
+      skippedNotAgricultureRelevant: 0,
+      scopeCounts: { national: 0, region: 0, global: 0 },
+      skipped: true,
+    };
   }
 
   const base = new URL(source.api_base_url);
