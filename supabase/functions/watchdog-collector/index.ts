@@ -1,5 +1,3 @@
-/// <reference lib="deno.window" />
-
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 import {
   classifyEonetGeography,
@@ -10,6 +8,19 @@ import {
   mergeDmsAlertMetadata,
   type DmsCapAlert,
 } from "./monitoring.ts";
+
+type XmlElement = {
+  textContent: string | null;
+  getAttribute(name: string): string | null;
+  getElementsByTagNameNS(namespace: string, localName: string): XmlElement[];
+  getElementsByTagName(name: string): XmlElement[];
+};
+
+declare const DOMParser: {
+  new(): {
+    parseFromString(source: string, mimeType: string): XmlElement;
+  };
+};
 
 type EonetGeometry = {
   date?: string | null;
@@ -120,7 +131,7 @@ function allowedFeedUrl(feedUrl: string, homepageUrl: string) {
   }
 }
 
-function nodeText(parent: Element, names: string[]) {
+function nodeText(parent: XmlElement, names: string[]) {
   for (const name of names) {
     const node = parent.getElementsByTagNameNS("*", name)[0] || parent.getElementsByTagName(name)[0];
     if (node?.textContent) return node.textContent.trim();
