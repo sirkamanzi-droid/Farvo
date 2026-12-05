@@ -22,6 +22,7 @@ No source is enabled by default. A source must have a verified endpoint, documen
 | FEWS NET | Markets | Approved route; endpoint setup pending | Market prices, trade, food security and climate risk |
 | FAO | Development/statistics | Approved route; dataset review pending | Agricultural statistics, livestock and food security |
 | ICPAC | Climate | Review required | East African climate outlooks and early warnings |
+| Uganda Department of Meteorological Services (DMS) | Climate / official alerts | Approved public CAP endpoint | Active official weather warnings, severity, affected area names and validity periods |
 | NASA Earthdata/GIBS | Earth observation | Approved route; dataset setup pending | Satellite observations and environmental indicators |
 | NASA EONET | Earth observation | Approved metadata API; endpoint setup pending | Near-real-time natural-event metadata and event geometry |
 | Copernicus Data Space | Earth observation | Approved route; dataset setup pending | Sentinel imagery and environmental observations |
@@ -51,7 +52,7 @@ The database now contains the source registry, evidence-item model and farm-scop
 
 The production Supabase project runs `watchdog-collector`, a deployed Supabase Edge Function. It validates a random bearer secret against a SHA-256 hash stored in the service-role-only `watchdog_cron_auth` table. The original bearer secret is stored in Supabase Vault as `watchdog_cron_secret`.
 
-The production Supabase Cron job `omulimi-watchdog-collection` is active on `0 * * * *` (at the start of every UTC hour). It calls the Edge Function directly through `pg_net`, so scheduled monitoring does not depend on a Vercel deployment.
+The production Supabase Cron job `omulimi-watchdog-collection` is active on `0 * * * *` (at the start of every UTC hour). It calls the Edge Function directly through `pg_net`, so scheduled monitoring does not depend on a Vercel deployment. The collection run includes global NASA EONET discovery, Uganda DMS CAP active alerts and any explicitly enabled approved RSS sources.
 
 The collector:
 - Polls the approved, enabled NASA EONET v3 source for open events from the last 30 days, without restricting collection to Uganda. This provides global event discovery rather than a Uganda-only feed.
@@ -59,10 +60,11 @@ The collector:
 - Assigns only a broad monitoring scope from the latest event geometry: `national` when it intersects the Uganda screening area, `region` when it intersects a broad East Africa screening area, and `global` otherwise. Events without usable coordinates are skipped. This is a screening classification, not an exact country, district or farm-impact determination.
 - Retains global events as unpublished context only. Global or regional scope does not establish that an event affects Uganda; human review and corroborating agricultural evidence are required before publication to farmers.
 - Stores a bounded observation history for each EONET event, detects changes in its observed geometry/categories, and refreshes `last_seen_at` without creating duplicate event records. The latest ten distinct snapshots are retained in item metadata.
+- Polls the official Uganda DMS CAP active-alert endpoint. It stores alert severity, area names, validity dates and official CAP links; expired alerts are skipped and active alerts remain unpublished until an administrator maps the alert area to Omulimi farm geography.
 - Polls approved, enabled RSS sources with HTTPS and publisher-domain validation, redirect checks, response-size limits and duplicate detection.
 - Keeps all new evidence unpublished for administrator review. Event geometry is a screening signal, not proof of an exact district or agricultural impact.
 - Expires stale intelligence hourly. Default expiry windows are 7 days for market items, 14 days for threats/environment items, 30 days for news/opportunities, and 180 days for research. Opportunity publication still requires a specific future closing/review date.
 
-The NASA EONET adapter is now a global discovery feed with broad global, regional and national classification. It filters out unrelated event categories, preserves ongoing-event observations and detects changes. Its results remain unpublished until reviewed. A first production collection stored 39 events before the relevance filter was added; those existing records remain unverified and unpublished for administrator review. Subsequent collections apply the category filter. The separate NASA Earthdata/GIBS source remains disabled until a specific dataset and workflow are selected.
+The NASA EONET adapter is now a global discovery feed with broad global, regional and national classification. It filters out unrelated event categories, preserves ongoing-event observations and detects changes. Its results remain unpublished until reviewed. A first production collection stored 39 events before the relevance filter was added; those existing records remain unverified and unpublished for administrator review. Subsequent collections apply the category filter. The separate NASA Earthdata/GIBS source remains disabled until a specific dataset and workflow are selected. Uganda DMS provides a public, unauthenticated CAP early-warning feed and a documented JSON active-alert endpoint. Omulimi stores alert severity, area names, validity dates and official CAP links. These broad area names are not automatically treated as exact farm locations; every alert remains unpublished until an administrator reviews its geographic coverage.
 
 The Vercel `/api/watchdog/cron` endpoint remains in the repository but is not used by the active production schedule.

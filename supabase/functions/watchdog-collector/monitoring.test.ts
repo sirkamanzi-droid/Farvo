@@ -5,6 +5,8 @@ import {
   createEonetObservationSnapshot,
   mergeEonetObservationMetadata,
   isAgricultureRelevantEonetCategory,
+  normaliseDmsCapAlert,
+  mergeDmsAlertMetadata,
 } from "./monitoring.ts";
 
 test("classifies an event intersecting Uganda as national, without inventing a district", () => {
@@ -81,4 +83,63 @@ test("rejects unrelated EONET categories such as individual iceberg tracking", (
   assert.equal(isAgricultureRelevantEonetCategory(["Sea and Lake Ice"]), false);
   assert.equal(isAgricultureRelevantEonetCategory(["Volcanoes"]), true);
   assert.equal(isAgricultureRelevantEonetCategory([]), false);
+});
+
+test("normalises official Uganda CAP alerts and preserves affected areas and validity", () => {
+  const alert = normaliseDmsCapAlert({
+    id: 12,
+    cap_id: "urn:ug:dms:alert:12",
+    title: "Heavy rainfall warning",
+    severity: 3,
+    severity_label: "Warning",
+    area_names: ["Central Lake Victoria basin", "Central Lake Victoria basin"],
+    valid_from: "2026-12-05T05:00:00+03:00",
+    valid_to: "2026-12-05T10:00:00+03:00",
+    cap_xml_url: "https://wids.mwe.go.ug/api/v1/cap/12",
+    html_url: "https://wids.mwe.go.ug/portal/alerts/12",
+  });
+  assert.equal(alert?.id, "urn:ug:dms:alert:12");
+  assert.deepEqual(alert?.areaNames, ["Central Lake Victoria basin"]);
+  assert.equal(alert?.severityLabel, "Warning");
+  assert.equal(alert?.validFrom, "2026-12-05T02:00:00.000Z");
+  assert.equal(alert?.capXmlUrl, "https://wids.mwe.go.ug/api/v1/cap/12");
+});
+
+test("rejects malformed CAP alerts and URLs outside the official DMS host", () => {
+  assert.equal(normaliseDmsCapAlert({ title: "Rain warning" }), null);
+  const alert = normaliseDmsCapAlert({
+    id: "a1",
+    title: "Heavy rainfall warning",
+    valid_to: "2026-12-05T10:00:00Z",
+    cap_xml_url: "https://example.com/api/v1/cap/a1",
+    html_url: "https://example.com/alerts/a1",
+  });
+  assert.equal(alert?.capXmlUrl, null);
+  assert.equal(alert?.htmlUrl, null);
+});
+
+test("tracks changes to official CAP alert severity, areas and validity", () => {
+  const alert = normaliseDmsCapAlert({
+    id: "dms-12",
+    title: "Heavy rainfall warning",
+    severity_label: "Watch",
+    area_names: ["Central"],
+    valid_from: "2026-12-05T05:00:00Z",
+    valid_to: "2026-12-05T10:00:00Z",
+  });
+  assert.ok(alert);
+  const first = mergeDmsAlertMetadata(null, alert!, "2026-12-05T05:01:00Z");
+  assert.equal(first.changed, false);
+  const nextAlert = normaliseDmsCapAlert({
+    id: "dms-12",
+    title: "Heavy rainfall warning",
+    severity_label: "Warning",
+    area_names: ["Central", "Eastern"],
+    valid_from: "2026-12-05T05:00:00Z",
+    valid_to: "2026-12-05T12:00:00Z",
+  });
+  assert.ok(nextAlert);
+  const changed = mergeDmsAlertMetadata(first.metadata, nextAlert!, "2026-12-05T06:00:00Z");
+  assert.equal(changed.changed, true);
+  assert.equal((changed.metadata.alert_history as unknown[]).length, 2);
 });

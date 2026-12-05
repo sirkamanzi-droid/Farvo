@@ -4,7 +4,23 @@ import {
   createEonetObservationSnapshot,
   mergeEonetObservationMetadata,
   isAgricultureRelevantEonetCategory,
+  normaliseDmsCapAlert,
+  mergeDmsAlertMetadata,
+  type DmsCapAlert,
 } from "./monitoring.ts";
+
+type XmlElement = {
+  textContent: string | null;
+  getAttribute(name: string): string | null;
+  getElementsByTagNameNS(namespace: string, localName: string): XmlElement[];
+  getElementsByTagName(name: string): XmlElement[];
+};
+
+declare const DOMParser: {
+  new(): {
+    parseFromString(source: string, mimeType: string): XmlElement;
+  };
+};
 
 type EonetGeometry = {
   date?: string | null;
@@ -115,7 +131,7 @@ function allowedFeedUrl(feedUrl: string, homepageUrl: string) {
   }
 }
 
-function nodeText(parent: Element, names: string[]) {
+function nodeText(parent: XmlElement, names: string[]) {
   for (const name of names) {
     const node = parent.getElementsByTagNameNS("*", name)[0] || parent.getElementsByTagName(name)[0];
     if (node?.textContent) return node.textContent.trim();
@@ -251,7 +267,16 @@ async function collectEonet() {
 
   if (sourceError) throw sourceError;
   if (!source || !source.enabled || source.access_status !== "approved" || !source.api_base_url) {
-    return { checked: 0, inserted: 0, duplicates: 0, skipped: true };
+    return {
+      checked: 0,
+      inserted: 0,
+      duplicates: 0,
+      changed: 0,
+      skippedWithoutGeography: 0,
+      skippedNotAgricultureRelevant: 0,
+      scopeCounts: { national: 0, region: 0, global: 0 },
+      skipped: true,
+    };
   }
 
   const base = new URL(source.api_base_url);
@@ -416,6 +441,158 @@ async function collectEonet() {
 }
 
 
+
+async function collectUgandaDmsCapAlerts() {
+  const { data: source, error: sourceError } = await db
+    .from("agri_sources")
+    .select("id,api_base_url,access_status,enabled")
+    .eq("source_key", "uganda_dms_cap")
+    .maybeSingle();
+
+  if (sourceError) throw sourceError;
+  if (!source || !source.enabled || source.access_status !== "approved" || !source.api_base_url) {
+    return { checked: 0, inserted: 0, duplicates: 0, changed: 0, skippedExpired: 0, skipped: true };
+  }
+
+  const endpoint = new URL(source.api_base_url);
+  if (
+    endpoint.protocol !== "https:" ||
+    endpoint.hostname !== "wids.mwe.go.ug" ||
+    endpoint.pathname !== "/api/v1/cap/all"
+  ) {
+    throw new Error("Uganda DMS CAP endpoint is not the approved official alert endpoint.");
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(endpoint, {
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(`Uganda DMS CAP returned HTTP ${response.status}.`);
+    const payload = await response.json() as { status?: string; alerts?: DmsCapAlert[] };
+    if (payload.status !== "ok" || !Array.isArray(payload.alerts)) {
+      throw new Error("Uganda DMS CAP response did not contain the documented active-alert list.");
+    }
+
+    let inserted = 0;
+    let duplicates = 0;
+    let changed = 0;
+    let skippedExpired = 0;
+    const now = new Date();
+    for (const rawAlert of payload.alerts.slice(0, 100)) {
+      const alert = normaliseDmsCapAlert(rawAlert);
+      if (!alert || !alert.validTo || !alert.capXmlUrl && !alert.htmlUrl) continue;
+      if (Date.parse(alert.validTo) <= now.getTime()) {
+        skippedExpired++;
+        continue;
+      }
+
+      const areaText = alert.areaNames.length ? alert.areaNames.join(", ") : "See official alert coverage";
+      const summary = `Official Uganda DMS ${alert.severityLabel || "weather"} alert. Affected area(s): ${areaText}. Valid until ${alert.validTo}. Consult the linked official CAP record for full hazard details and instructions.`;
+      const canonicalUrl = alert.htmlUrl || alert.capXmlUrl;
+      if (!canonicalUrl) continue;
+      const dedupeKey = await sha256Hex(`uganda-dms-cap:${alert.id}`);
+      const nowIso = new Date().toISOString();
+      const metadata = mergeDmsAlertMetadata(null, alert, nowIso).metadata;
+      const combinedText = `${alert.title} ${summary}`;
+
+      const { error: insertError } = await db.from("agri_intelligence_items").insert({
+        source_id: source.id,
+        source_name: "Uganda Department of Meteorological Services",
+        title: alert.title,
+        summary: summary.slice(0, 1200),
+        canonical_url: canonicalUrl,
+        category: "threat",
+        geography_scope: "national",
+        country_code: "UG",
+        affected_crops: detectCrops(combinedText),
+        affected_livestock: [],
+        published_at: alert.validFrom,
+        expires_at: alert.validTo,
+        verification_status: "unverified",
+        evidence_type: "official_notice",
+        dedupe_key: dedupeKey,
+        is_published: false,
+        metadata: {
+          ...metadata,
+          ingestion_method: "uganda_dms_cap_api",
+          cap_alert_id: alert.id,
+          severity: alert.severity,
+          severity_label: alert.severityLabel,
+          area_names: alert.areaNames,
+          cap_xml_url: alert.capXmlUrl,
+          html_url: alert.htmlUrl,
+          attribution: "Uganda Department of Meteorological Services",
+          monitoring_audience: "Uganda",
+          coverage_review_required: true,
+          geographic_assignment: "Official Uganda CAP alert. The publisher's area names are retained as evidence; an administrator must map them to Omulimi's farm geography before publication.",
+          requires_human_review_before_publication: true,
+        },
+      });
+
+      if (insertError?.code === "23505") {
+        duplicates++;
+        const { data: existing, error: existingError } = await db.from("agri_intelligence_items")
+          .select("id,metadata,is_published,verification_status")
+          .eq("dedupe_key", dedupeKey)
+          .maybeSingle();
+        if (existingError) throw existingError;
+        if (existing) {
+          const refreshed = mergeDmsAlertMetadata(
+            existing.metadata as Record<string, unknown> | null,
+            alert,
+            nowIso,
+          );
+          if (refreshed.changed) changed++;
+          const update: Record<string, unknown> = {
+            metadata: {
+              ...refreshed.metadata,
+              ingestion_method: "uganda_dms_cap_api",
+              cap_alert_id: alert.id,
+              cap_xml_url: alert.capXmlUrl,
+              html_url: alert.htmlUrl,
+              coverage_review_required: true,
+            },
+            expires_at: alert.validTo,
+          };
+          if (!existing.is_published && existing.verification_status !== "disputed") {
+            update.title = alert.title;
+            update.summary = summary.slice(0, 1200);
+            update.published_at = alert.validFrom;
+            if (existing.verification_status === "expired") update.verification_status = "unverified";
+          }
+          const { error: refreshError } = await db.from("agri_intelligence_items")
+            .update(update).eq("id", existing.id);
+          if (refreshError) throw refreshError;
+        }
+      } else if (insertError) {
+        throw insertError;
+      } else {
+        inserted++;
+      }
+    }
+
+    await db.from("agri_sources").update({
+      last_checked_at: new Date().toISOString(),
+      last_success_at: new Date().toISOString(),
+      last_error: null,
+    }).eq("id", source.id);
+
+    return { checked: 1, inserted, duplicates, changed, skippedExpired, skipped: false };
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 500) : "Uganda DMS CAP collection failed.";
+    await db.from("agri_sources").update({
+      last_checked_at: new Date().toISOString(),
+      last_error: message,
+    }).eq("id", source.id);
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function expireStaleItems() {
   const { data, error } = await db.from("agri_intelligence_items")
     .update({ verification_status: "expired", is_published: false })
@@ -458,9 +635,12 @@ Deno.serve(async (request: Request) => {
       scopeCounts: { national: 0, region: 0, global: 0 },
     };
     let rss = { checked: 0, inserted: 0, duplicates: 0, failed: 0 };
+    let dms = { checked: 0, inserted: 0, duplicates: 0, changed: 0, skippedExpired: 0 };
     let failed = 0;
     try { eonet = await collectEonet(); }
     catch (error) { failed++; console.error("NASA EONET collection failed:", error instanceof Error ? error.message : "Unknown error"); }
+    try { dms = await collectUgandaDmsCapAlerts(); }
+    catch (error) { failed++; console.error("Uganda DMS CAP collection failed:", error instanceof Error ? error.message : "Unknown error"); }
     try { rss = await collectApprovedRss(); }
     catch (error) { failed++; console.error("Approved RSS collection failed:", error instanceof Error ? error.message : "Unknown error"); }
     let expired = 0;
@@ -468,10 +648,15 @@ Deno.serve(async (request: Request) => {
     catch (error) { failed++; console.error("Intelligence expiry sweep failed:", error instanceof Error ? error.message : "Unknown error"); }
     return json({
       ok: failed === 0 && rss.failed === 0,
-      checked: eonet.checked + rss.checked,
-      inserted: eonet.inserted + rss.inserted,
-      duplicates: eonet.duplicates + rss.duplicates,
+      checked: eonet.checked + dms.checked + rss.checked,
+      inserted: eonet.inserted + dms.inserted + rss.inserted,
+      duplicates: eonet.duplicates + dms.duplicates + rss.duplicates,
       failed: failed + rss.failed,
+      sources: {
+        nasa_eonet: eonet,
+        uganda_dms_cap: dms,
+        approved_rss: rss,
+      },
       expired,
       changed: eonet.changed || 0,
       skippedWithoutGeography: eonet.skippedWithoutGeography || 0,

@@ -134,3 +134,124 @@ export function isAgricultureRelevantEonetCategory(categories: string[]): boolea
     /wildfire|severe storm|flood|drought|volcano|landslide|dust|haze|extreme temperature/i.test(category)
   );
 }
+
+export type DmsCapAlert = {
+  id?: string | number;
+  cap_id?: string;
+  title?: string;
+  severity?: number | string;
+  severity_label?: string;
+  area_names?: string[];
+  valid_from?: string;
+  valid_to?: string;
+  cap_xml_url?: string;
+  html_url?: string;
+};
+
+export type NormalisedDmsCapAlert = {
+  id: string;
+  title: string;
+  severity: string | null;
+  severityLabel: string | null;
+  areaNames: string[];
+  validFrom: string | null;
+  validTo: string | null;
+  capXmlUrl: string | null;
+  htmlUrl: string | null;
+};
+
+function officialDmsUrl(value: unknown, pathPrefix: string): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== "https:" ||
+      url.hostname !== "wids.mwe.go.ug" ||
+      !url.pathname.startsWith(pathPrefix)
+    ) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function normaliseDmsCapAlert(alert: DmsCapAlert): NormalisedDmsCapAlert | null {
+  const id = String(alert.cap_id || alert.id || "").trim();
+  const title = typeof alert.title === "string" ? alert.title.trim() : "";
+  if (!id || title.length < 5) return null;
+
+  const validFrom = typeof alert.valid_from === "string" && !Number.isNaN(Date.parse(alert.valid_from))
+    ? new Date(alert.valid_from).toISOString()
+    : null;
+  const validTo = typeof alert.valid_to === "string" && !Number.isNaN(Date.parse(alert.valid_to))
+    ? new Date(alert.valid_to).toISOString()
+    : null;
+  const capXmlUrl = officialDmsUrl(alert.cap_xml_url, "/api/v1/cap/");
+  const htmlUrl = officialDmsUrl(alert.html_url, "/");
+  const areaNames = Array.isArray(alert.area_names)
+    ? [...new Set(alert.area_names.filter((value): value is string =>
+      typeof value === "string" && value.trim().length > 0
+    ).map(value => value.trim().slice(0, 120)))].slice(0, 20)
+    : [];
+
+  return {
+    id,
+    title: title.slice(0, 300),
+    severity: alert.severity === undefined || alert.severity === null ? null : String(alert.severity).slice(0, 30),
+    severityLabel: typeof alert.severity_label === "string" ? alert.severity_label.slice(0, 60) : null,
+    areaNames,
+    validFrom,
+    validTo,
+    capXmlUrl,
+    htmlUrl,
+  };
+}
+
+export function mergeDmsAlertMetadata(
+  previous: Record<string, unknown> | null | undefined,
+  alert: NormalisedDmsCapAlert,
+  now: string,
+): { metadata: Record<string, unknown>; changed: boolean } {
+  const prior = previous || {};
+  const snapshot = {
+    title: alert.title,
+    severity: alert.severity,
+    severity_label: alert.severityLabel,
+    area_names: alert.areaNames,
+    valid_from: alert.validFrom,
+    valid_to: alert.validTo,
+  };
+  const history = Array.isArray(prior.alert_history)
+    ? prior.alert_history as Array<Record<string, unknown>>
+    : [];
+  const previousSnapshot = history.length ? history[history.length - 1] : null;
+  const changed = Boolean(previousSnapshot && JSON.stringify({
+    title: previousSnapshot.title,
+    severity: previousSnapshot.severity,
+    severity_label: previousSnapshot.severity_label,
+    area_names: previousSnapshot.area_names,
+    valid_from: previousSnapshot.valid_from,
+    valid_to: previousSnapshot.valid_to,
+  }) !== JSON.stringify(snapshot));
+  const nextHistory = previousSnapshot && JSON.stringify({
+    title: previousSnapshot.title,
+    severity: previousSnapshot.severity,
+    severity_label: previousSnapshot.severity_label,
+    area_names: previousSnapshot.area_names,
+    valid_from: previousSnapshot.valid_from,
+    valid_to: previousSnapshot.valid_to,
+  }) === JSON.stringify(snapshot)
+    ? history
+    : [...history, { ...snapshot, recorded_at: now }].slice(-10);
+
+  return {
+    changed,
+    metadata: {
+      ...prior,
+      ...snapshot,
+      alert_history: nextHistory,
+      last_seen_at: now,
+      ...(changed ? { last_change_detected_at: now } : {}),
+    },
+  };
+}
