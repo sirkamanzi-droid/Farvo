@@ -1,50 +1,260 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { User, Building2, BadgeCheck, Loader2, AlertCircle, LogOut } from 'lucide-react';
+import {
+  User, Building2, BadgeCheck, Loader2, AlertCircle, LogOut,
+  BellRing, Clock3, ShieldCheck, MessageCircle, CheckCircle2
+} from 'lucide-react';
 
-type FarmerProfile = { full_name: string; cooperative_name: string; farmer_code: string; phone_number: string | null; preferred_language: string; preferred_channel: string; preferred_contact_time: string | null; privacy_consent_at: string | null; proactive_contact_consent_at: string | null; };
+type FarmerProfile = {
+  full_name: string;
+  cooperative_name: string;
+  farmer_code: string;
+  phone_number: string | null;
+  preferred_language: string;
+  preferred_channel: string;
+  preferred_contact_time: string | null;
+  privacy_consent_at: string | null;
+  proactive_contact_consent_at: string | null;
+};
+
+type CommunicationPreferences = {
+  proactive_contact_consent_at: string | null;
+  preferred_channel: string;
+  preferred_contact_time: string | null;
+};
 
 export default function AccountScreen() {
   const [profile, setProfile] = useState<FarmerProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [signingOut, setSigningOut] = useState(false);
+  const [savingPreferences, setSavingPreferences] = useState(false);
+  const [preferenceError, setPreferenceError] = useState('');
+  const [preferenceNotice, setPreferenceNotice] = useState('');
+  const [preferredTime, setPreferredTime] = useState('08:00');
+
+  const updatesEnabled = useMemo(
+    () => Boolean(profile?.proactive_contact_consent_at) && profile?.preferred_channel === 'in_app',
+    [profile]
+  );
 
   async function handleSignOut() {
-    setSigningOut(true); setError('');
+    setSigningOut(true);
+    setError('');
     const { error: signOutError } = await supabase.auth.signOut();
-    if (signOutError) { setError('Could not sign out. Try again.'); setSigningOut(false); }
+    if (signOutError) {
+      setError('Could not sign out. Try again.');
+      setSigningOut(false);
+    }
   }
 
   useEffect(() => {
     let cancelled = false;
     async function loadProfile() {
-      setLoading(true); setError('');
+      setLoading(true);
+      setError('');
       const { data, error: requestError } = await supabase.rpc('get_my_farmer_account');
       if (cancelled) return;
-      if (requestError) { setError('Could not load your account. Try again.'); setLoading(false); return; }
+      if (requestError) {
+        setError('Could not load your account. Try again.');
+        setLoading(false);
+        return;
+      }
       const row = Array.isArray(data) ? data[0] : null;
-      if (!row) { setError('No farmer profile found. Contact your cooperative.'); setLoading(false); return; }
-      setProfile(row as FarmerProfile); setLoading(false);
+      if (!row) {
+        setError('No farmer profile found. Contact your cooperative.');
+        setLoading(false);
+        return;
+      }
+      const loaded = {
+        ...row,
+        cooperative_name: row.cooperative_name ?? row.name ?? 'Your cooperative',
+      } as FarmerProfile;
+      setProfile(loaded);
+      setPreferredTime((loaded.preferred_contact_time || '08:00').slice(0, 5));
+      setLoading(false);
     }
     void loadProfile();
     return () => { cancelled = true; };
   }, []);
 
+  async function saveCommunicationPreferences(enabled: boolean) {
+    setSavingPreferences(true);
+    setPreferenceError('');
+    setPreferenceNotice('');
+    const { data, error: saveError } = await supabase.rpc(
+      'update_my_farmer_communication_preferences',
+      {
+        p_enabled: enabled,
+        p_preferred_contact_time: preferredTime ? preferredTime : null,
+      }
+    );
+
+    if (saveError) {
+      setPreferenceError(enabled
+        ? 'Your update preference could not be enabled. Nothing has changed.'
+        : 'We could not confirm that updates were switched off. Please try again.');
+      setSavingPreferences(false);
+      return;
+    }
+
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) {
+      setPreferenceError('We could not confirm the saved preference. Refresh your account and try again.');
+      setSavingPreferences(false);
+      return;
+    }
+    setProfile(current => current ? {
+      ...current,
+      proactive_contact_consent_at: row.proactive_contact_consent_at,
+      preferred_channel: row.preferred_channel,
+      preferred_contact_time: row.preferred_contact_time,
+    } : current);
+    setPreferenceNotice(enabled
+      ? 'Farm updates are enabled. You can switch them off here at any time.'
+      : 'Farm updates are off. No new proactive intelligence messages will be sent.');
+    setSavingPreferences(false);
+  }
+
   return (
     <section className="mx-auto w-full max-w-xl space-y-5">
-      <div><p className="text-sm font-medium text-leaf-700">Your details</p><h1 className="mt-1 text-3xl font-bold text-soil-900">Account</h1></div>
-      {loading ? <div className="flex items-center gap-3 rounded-2xl bg-[#faf7ef] p-5"><Loader2 className="h-5 w-5 animate-spin text-leaf-600"/><p className="text-sm text-soil-700">Loading…</p></div>
-      : error ? <div className="flex items-start gap-3 rounded-2xl bg-red-50 p-5"><AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600"/><p className="text-sm text-red-800">{error}</p></div>
-      : profile ? <div className="divide-y divide-[#e4dac7] rounded-2xl bg-[#faf7ef] px-4">
-        <div className="flex items-center gap-4 py-4"><User className="h-5 w-5 text-leaf-700"/><div><p className="text-xs text-soil-500">Name</p><p className="mt-1 font-semibold text-soil-900">{profile.full_name}</p></div></div>
-        <div className="flex items-center gap-4 py-4"><Building2 className="h-5 w-5 text-leaf-700"/><div><p className="text-xs text-soil-500">Cooperative</p><p className="mt-1 font-semibold text-soil-900">{profile.cooperative_name}</p></div></div>
-        <div className="flex items-center gap-4 py-4"><BadgeCheck className="h-5 w-5 text-leaf-700"/><div><p className="text-xs text-soil-500">Farmer ID</p><p className="mt-1 font-mono text-lg font-bold text-soil-900">{profile.farmer_code}</p></div></div>
-        <div className="flex items-center gap-4 py-4"><User className="h-5 w-5 text-leaf-700"/><div><p className="text-xs text-soil-500">Phone number</p><p className="mt-1 font-semibold text-soil-900">{profile.phone_number || 'Not provided'}</p></div></div>
-        <div className="flex items-center gap-4 py-4"><BadgeCheck className="h-5 w-5 text-leaf-700"/><div><p className="text-xs text-soil-500">Language and updates</p><p className="mt-1 font-semibold text-soil-900">{({en:'English',lg:'Luganda',nyn:'Runyankole',cgg:'Rukiga',sw:'Swahili'} as Record<string,string>)[profile.preferred_language] || profile.preferred_language} · {profile.preferred_channel === 'in_app' ? 'Inside Omulimi' : profile.preferred_channel === 'whatsapp' ? 'WhatsApp' : 'No proactive messages'}</p><p className="mt-1 text-xs text-soil-500">{profile.preferred_contact_time ? `Preferred time: ${profile.preferred_contact_time.slice(0,5)}` : 'No preferred time set'}</p></div></div>
-      </div> : null}
-      <button type="button" onClick={() => void handleSignOut()} disabled={signingOut} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#faf7ef] px-4 py-3 font-medium text-soil-700 transition hover:bg-[#efe7d8] disabled:opacity-60">
-        {signingOut ? <Loader2 className="h-4 w-4 animate-spin"/> : <LogOut className="h-4 w-4"/>}{signingOut ? 'Signing out…' : 'Sign out'}
+      <div>
+        <p className="text-sm font-medium text-leaf-700">Your details</p>
+        <h1 className="mt-1 text-3xl font-bold text-soil-900">Account</h1>
+      </div>
+
+      {loading ? (
+        <div className="flex items-center gap-3 rounded-2xl bg-[#faf7ef] p-5">
+          <Loader2 className="h-5 w-5 animate-spin text-leaf-600" />
+          <p className="text-sm text-soil-700">Loading…</p>
+        </div>
+      ) : error ? (
+        <div className="flex items-start gap-3 rounded-2xl bg-red-50 p-5">
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+          <p className="text-sm text-red-800">{error}</p>
+        </div>
+      ) : profile ? (
+        <>
+          <div className="divide-y divide-[#e4dac7] rounded-2xl bg-[#faf7ef] px-4">
+            <div className="flex items-center gap-4 py-4">
+              <User className="h-5 w-5 text-leaf-700" />
+              <div><p className="text-xs text-soil-500">Name</p><p className="mt-1 font-semibold text-soil-900">{profile.full_name}</p></div>
+            </div>
+            <div className="flex items-center gap-4 py-4">
+              <Building2 className="h-5 w-5 text-leaf-700" />
+              <div><p className="text-xs text-soil-500">Cooperative</p><p className="mt-1 font-semibold text-soil-900">{profile.cooperative_name}</p></div>
+            </div>
+            <div className="flex items-center gap-4 py-4">
+              <BadgeCheck className="h-5 w-5 text-leaf-700" />
+              <div><p className="text-xs text-soil-500">Farmer ID</p><p className="mt-1 font-mono text-lg font-bold text-soil-900">{profile.farmer_code}</p></div>
+            </div>
+            <div className="flex items-center gap-4 py-4">
+              <User className="h-5 w-5 text-leaf-700" />
+              <div><p className="text-xs text-soil-500">Phone number</p><p className="mt-1 font-semibold text-soil-900">{profile.phone_number || 'Not provided'}</p></div>
+            </div>
+            <div className="flex items-center gap-4 py-4">
+              <BadgeCheck className="h-5 w-5 text-leaf-700" />
+              <div>
+                <p className="text-xs text-soil-500">Language</p>
+                <p className="mt-1 font-semibold text-soil-900">
+                  {({ en: 'English', lg: 'Luganda', nyn: 'Runyankole', cgg: 'Rukiga', sw: 'Swahili', ach: 'Acholi', teo: 'Ateso', other: 'Other' } as Record<string, string>)[profile.preferred_language] || profile.preferred_language}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <section className="rounded-2xl border border-[#e4dac7] bg-[#faf7ef] p-4">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e7eddf]">
+                <BellRing className="h-5 w-5 text-[#285b40]" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="font-semibold text-soil-900">Farm updates</h2>
+                <p className="mt-1 text-sm leading-6 text-soil-600">
+                  Optional updates about verified information that may affect your farm.
+                  Routine proactive updates are limited to one in seven days. Verified urgent
+                  alerts may be sent separately when necessary.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[#e4dac7] bg-white/70 p-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-soil-900">{updatesEnabled ? 'Farm updates are on' : 'Farm updates are off'}</p>
+                <p className="mt-0.5 text-xs text-soil-500">
+                  {updatesEnabled ? 'You have allowed proactive in-app updates.' : 'Nothing proactive is sent unless you turn this on.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={updatesEnabled}
+                aria-label="Allow proactive farm updates"
+                disabled={savingPreferences}
+                onClick={() => void saveCommunicationPreferences(!updatesEnabled)}
+                className={`relative h-8 w-14 shrink-0 rounded-full transition disabled:opacity-60 ${updatesEnabled ? 'bg-[#285b40]' : 'bg-[#c9c5ba]'}`}
+              >
+                <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-all ${updatesEnabled ? 'left-7' : 'left-1'}`} />
+              </button>
+            </div>
+
+            <div className="mt-4 rounded-xl bg-[#f1ebdc] p-3">
+              <div className="flex items-center gap-2">
+                <MessageCircle className="h-4 w-4 text-[#285b40]" />
+                <p className="text-sm font-semibold text-soil-900">Delivery channel</p>
+              </div>
+              <p className="mt-1 text-sm text-soil-700">Inside Omulimi · {updatesEnabled ? 'Selected' : 'Available when you enable updates'}</p>
+              <p className="mt-1 text-xs text-soil-500">WhatsApp and SMS are not connected yet, so they cannot be selected.</p>
+            </div>
+
+            <div className="mt-4">
+              <label htmlFor="preferred-contact-time" className="flex items-center gap-2 text-sm font-semibold text-soil-900">
+                <Clock3 className="h-4 w-4 text-[#285b40]" /> Preferred time
+              </label>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <input
+                  id="preferred-contact-time"
+                  type="time"
+                  value={preferredTime}
+                  onChange={event => setPreferredTime(event.target.value)}
+                  className="min-h-11 rounded-xl border border-[#d9cfbc] bg-white px-3 text-sm text-soil-900"
+                />
+                <button
+                  type="button"
+                  disabled={savingPreferences || preferredTime === (profile.preferred_contact_time || '08:00').slice(0, 5)}
+                  onClick={() => void saveCommunicationPreferences(updatesEnabled)}
+                  className="min-h-11 rounded-xl bg-[#174432] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {savingPreferences ? 'Saving…' : 'Save time'}
+                </button>
+              </div>
+              <p className="mt-2 text-xs leading-5 text-soil-500">
+                Saved as your preference for future scheduled channels. In-app inbox alerts are not delayed until this time.
+              </p>
+            </div>
+
+            {preferenceError && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-800">{preferenceError}</p>}
+            {preferenceNotice && (
+              <p role="status" className="mt-3 flex items-start gap-2 rounded-xl bg-[#e7eddf] p-3 text-sm text-[#285b40]">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />{preferenceNotice}
+              </p>
+            )}
+            <div className="mt-4 flex items-start gap-2 border-t border-[#e4dac7] pt-3 text-xs leading-5 text-soil-500">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#285b40]" />
+              <p>You can withdraw consent at any time using this switch. Turning updates off immediately blocks future proactive deliveries.</p>
+            </div>
+          </section>
+        </>
+      ) : null}
+
+      <button
+        type="button"
+        onClick={() => void handleSignOut()}
+        disabled={signingOut}
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#faf7ef] px-4 py-3 font-medium text-soil-700 transition hover:bg-[#efe7d8] disabled:opacity-60"
+      >
+        {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
+        {signingOut ? 'Signing out…' : 'Sign out'}
       </button>
     </section>
   );
