@@ -25,5 +25,7 @@ jobs:
         run: npm run test:disease
       - name: Run GPS plot geometry tests
         run: npm run test:plot
+      - name: Run Farm Memory tests
+        run: npm run test:farm-memory
       - name: Build application
         run: npm run build
