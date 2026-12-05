@@ -52,7 +52,7 @@ The database now contains the source registry, evidence-item model and farm-scop
 
 The production Supabase project runs `watchdog-collector`, a deployed Supabase Edge Function. It validates a random bearer secret against a SHA-256 hash stored in the service-role-only `watchdog_cron_auth` table. The original bearer secret is stored in Supabase Vault as `watchdog_cron_secret`.
 
-The production Supabase Cron job `omulimi-watchdog-collection` is active on `0 * * * *` (at the start of every UTC hour). It calls the Edge Function directly through `pg_net`, so scheduled monitoring does not depend on a Vercel deployment.
+The production Supabase Cron job `omulimi-watchdog-collection` is active on `0 * * * *` (at the start of every UTC hour). It calls the Edge Function directly through `pg_net`, so scheduled monitoring does not depend on a Vercel deployment. The collection run includes global NASA EONET discovery, Uganda DMS CAP active alerts and any explicitly enabled approved RSS sources.
 
 The collector:
 - Polls the approved, enabled NASA EONET v3 source for open events from the last 30 days, without restricting collection to Uganda. This provides global event discovery rather than a Uganda-only feed.
