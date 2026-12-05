@@ -220,12 +220,20 @@ function normalise(value: unknown) {
   return typeof value === 'string' ? value.trim().toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ') : '';
 }
 
-function geographyMatches(farm: any, item: any) {
-  if (item.geography_scope === 'global' || item.geography_scope === 'national') return true;
-  if (item.geography_scope === 'region') return normalise(farm.region) === normalise(item.region);
-  if (item.geography_scope === 'district') return normalise(farm.district_name) === normalise(item.district);
+/**
+ * Farmer-facing matching is deliberately stricter than external monitoring.
+ * Global records are context only; non-Ugandan country records cannot create
+ * Ugandan farm alerts. A reviewer must narrow an item to Uganda and its
+ * verified administrative coverage before it can reach a farm.
+ */
+export function geographyMatches(farm: any, item: any) {
+  if (String(item.country_code || '').toUpperCase() !== 'UG') return false;
+  if (item.geography_scope === 'global') return false;
+  if (item.geography_scope === 'national') return true;
+  if (item.geography_scope === 'region') return Boolean(item.region) && normalise(farm.region) === normalise(item.region);
+  if (item.geography_scope === 'district') return Boolean(item.district) && normalise(farm.district_name) === normalise(item.district);
   if (item.geography_scope === 'local') {
-    if (item.district && normalise(farm.district_name) !== normalise(item.district)) return false;
+    if (!item.district || normalise(farm.district_name) !== normalise(item.district)) return false;
     const localArea = normalise(item.metadata?.local_area);
     if (!localArea) return false;
     return [farm.village, farm.parish, farm.subcounty].some(value => normalise(value) === localArea);
@@ -233,7 +241,7 @@ function geographyMatches(farm: any, item: any) {
   return false;
 }
 
-function assetsMatch(farm: any, crops: any[], livestock: any[], item: any) {
+export function assetsMatch(farm: any, crops: any[], livestock: any[], item: any) {
   const farmCrops = crops.filter(row => row.farm_id === farm.id).map(row => normalise(row.crop_name));
   if (!farmCrops.length && farm.crop) farmCrops.push(normalise(farm.crop));
   const farmAnimals = livestock.filter(row => row.farm_id === farm.id).map(row => normalise(row.species));

@@ -15,7 +15,8 @@
     "test:crop-weather": "tsx --test src/utils/cropWeatherIntelligence.test.ts",
     "test:integrity": "tsx --test api/_lib/intelligenceDataIntegrity.test.ts api/_lib/intelligenceMonitoring.test.ts",
     "test:farm-memory": "tsx --test api/_lib/farmMemory.test.ts",
-    "test:external-monitoring": "tsx --test supabase/functions/watchdog-collector/monitoring.test.ts"
+    "test:external-monitoring": "tsx --test supabase/functions/watchdog-collector/monitoring.test.ts",
+    "test:watchdog-matching": "tsx --test api/_lib/watchdogMatching.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

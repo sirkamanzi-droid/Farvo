@@ -64,7 +64,7 @@ Primary source references:
 3. Store source metadata, article title, canonical link, publication/retrieval dates and a short permitted summary; do not mirror full copyrighted articles.
 4. Treat a news report as a lead. Consequential claims need corroboration from primary or independent credible sources.
 5. Keep publication date separate from retrieval date. Expired opportunities and stale market prices must not be presented as current.
-6. Match both geography and registered farm assets. A national alert can reach relevant farmers anywhere in Uganda; district/local alerts use their stated coverage. Crop and livestock matching are both required.
+6. Match both geography and registered farm assets. Farmer-facing alerts require country_code=UG; global records remain context only and non-Ugandan market records cannot notify Ugandan farms. National coverage is limited to Uganda, while regional/district/local alerts must match their stated administrative coverage. Registered crop/livestock relevance is checked before notification.
 7. Satellite observations must retain dataset, acquisition date, spatial resolution and uncertainty. They are not proof of crop disease.
 8. No source is allowed to publish directly to farmers without validation, deduplication and expiry checks.
 
@@ -104,6 +104,6 @@ Production now has a service-role-only `farmer_intelligence_delivery_log` and at
 - an intelligence item that is published, verified and not expired;
 - no routine proactive reservation for that farmer in the previous seven days.
 
-The urgent exception is separate: it is limited to verified, published threat items whose metadata has an explicit `urgent_approved=true` review decision. A caller cannot create the exception merely by setting the function argument. Reservations are serialized per farmer and idempotent per farmer/farm/item/channel.
+The urgent exception is separate: it is limited to verified, published threat items whose metadata has an explicit `urgent_approved=true` review decision. Global monitoring records are never directly matched to farms; an administrator must first verify and narrow coverage to Uganda. A caller cannot create the exception merely by setting the function argument. Reservations are serialized per farmer and idempotent per farmer/farm/item/channel.
 
 **Important implementation boundary:** this is a reservation and policy-enforcement foundation, not an active delivery worker. It does not send push, WhatsApp, SMS or email, does not change existing farmer preferences, and has not been wired into the publication endpoint yet. No farmer messages were sent as part of this migration. A future worker must mark reservations sent/failed and honour STOP/revocation before any outbound channel is enabled.
