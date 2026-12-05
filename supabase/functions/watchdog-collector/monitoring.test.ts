@@ -4,6 +4,7 @@ import {
   classifyEonetGeography,
   createEonetObservationSnapshot,
   mergeEonetObservationMetadata,
+  isAgricultureRelevantEonetCategory,
 } from "./monitoring.ts";
 
 test("classifies an event intersecting Uganda as national, without inventing a district", () => {
@@ -68,4 +69,16 @@ test("stores the first observation and detects a later change without duplicatin
   assert.equal(changed.changed, true);
   assert.equal((changed.metadata.observation_history as unknown[]).length, 2);
   assert.equal(changed.metadata.last_change_detected_at, "2026-12-05T09:02:00Z");
+});
+
+test("accepts EONET hazards relevant to agriculture and climate monitoring", () => {
+  assert.equal(isAgricultureRelevantEonetCategory(["Severe Storms"]), true);
+  assert.equal(isAgricultureRelevantEonetCategory(["Wildfires"]), true);
+  assert.equal(isAgricultureRelevantEonetCategory(["Floods", "Sea and Lake Ice"]), true);
+});
+
+test("rejects unrelated EONET categories such as individual iceberg tracking", () => {
+  assert.equal(isAgricultureRelevantEonetCategory(["Sea and Lake Ice"]), false);
+  assert.equal(isAgricultureRelevantEonetCategory(["Volcanoes"]), true);
+  assert.equal(isAgricultureRelevantEonetCategory([]), false);
 });
