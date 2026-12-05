@@ -123,3 +123,14 @@ export function mergeEonetObservationMetadata(
     },
   };
 }
+
+/**
+ * EONET is a broad natural-event catalogue. Keep only hazard categories with
+ * plausible agricultural/climate relevance; unrelated categories (for
+ * example, individual iceberg tracking) remain outside this collector.
+ */
+export function isAgricultureRelevantEonetCategory(categories: string[]): boolean {
+  return categories.some((category) =>
+    /wildfire|severe storm|flood|drought|volcano|landslide|dust|haze|extreme temperature/i.test(category)
+  );
+}
