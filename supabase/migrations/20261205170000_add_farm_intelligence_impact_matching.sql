@@ -93,11 +93,11 @@ begin
       end as geographic_match_type,
       coalesce((
         select array_agg(distinct crop_name)
-        from unnest(f.crops) crop_name
+        from unnest(f.crops) as farm_crop(crop_name)
         where exists (
           select 1
-          from unnest(coalesce(i.affected_crops, '{}'::text[])) affected_crop
-          where lower(trim(affected_crop)) = crop_name
+          from unnest(coalesce(i.affected_crops, '{}'::text[])) as item_crop(crop_name)
+          where lower(trim(item_crop.crop_name)) = farm_crop.crop_name
         )
       ), '{}'::text[]) as matched_crops,
       case
@@ -127,9 +127,9 @@ begin
           cardinality(coalesce(i.affected_crops, '{}'::text[])) = 0
           or exists (
             select 1
-            from unnest(f.crops) crop_name
-            join unnest(coalesce(i.affected_crops, '{}'::text[])) affected_crop
-              on lower(trim(affected_crop)) = crop_name
+            from unnest(f.crops) as farm_crop(crop_name)
+            join unnest(coalesce(i.affected_crops, '{}'::text[])) as item_crop(crop_name)
+              on lower(trim(item_crop.crop_name)) = farm_crop.crop_name
           )
         )
       )
