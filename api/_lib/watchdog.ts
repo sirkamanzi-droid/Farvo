@@ -446,3 +446,184 @@ export async function runCarePlanFollowUps(db: SupabaseClient, now = new Date())
   if (insertError) throw insertError;
   return { plansChecked: plans.length, eligibleFarmers: planByUser.size, queued: created?.length || 0 };
 }
+
+
+/**
+ * Prepare a weekly farm briefing from the farmer's verified administrative
+ * farm location, active crop records and a fresh Open-Meteo forecast.
+ * It is stored in Farm Memory for Kato to present in the next relevant chat.
+ * No push, SMS or WhatsApp delivery is claimed.
+ */
+export async function runWeeklyFarmBriefings(db: SupabaseClient, now = new Date()) {
+  const nowIso = now.toISOString();
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const { data: profiles, error: profileError } = await db.from('profiles')
+    .select('id,proactive_contact_consent_at,preferred_channel')
+    .not('proactive_contact_consent_at', 'is', null)
+    .eq('preferred_channel', 'in_app')
+    .limit(500);
+  if (profileError) throw profileError;
+  const eligibleProfiles = profiles || [];
+  if (!eligibleProfiles.length) return { eligibleFarmers: 0, farmsChecked: 0, briefingsQueued: 0, skipped: 0 };
+
+  const userIds = eligibleProfiles.map(profile => profile.id);
+  const [farmsResult, notificationsResult, recentEventsResult] = await Promise.all([
+    db.from('farms')
+      .select('id,user_id,label,crop,district_name,subcounty,latitude,longitude,location_source,location_verification_status,updated_at')
+      .in('user_id', userIds)
+      .eq('location_verification_status', 'verified')
+      .order('updated_at', { ascending: false })
+      .limit(500),
+    db.from('farmer_notifications').select('user_id')
+      .in('user_id', userIds).gte('created_at', sevenDaysAgo),
+    db.from('farm_events').select('user_id,event_type,occurred_at')
+      .in('user_id', userIds).eq('source', 'system')
+      .in('event_type', ['follow_up', 'weather_action'])
+      .gte('occurred_at', sevenDaysAgo).limit(2000),
+  ]);
+  if (farmsResult.error) throw farmsResult.error;
+  if (notificationsResult.error) throw notificationsResult.error;
+  if (recentEventsResult.error) throw recentEventsResult.error;
+
+  const recentlyContacted = new Set([
+    ...(notificationsResult.data || []).map(row => row.user_id),
+    ...(recentEventsResult.data || []).map(row => row.user_id),
+  ]);
+  const optedIn = new Set(userIds);
+  const farmByUser = new Map<string, any>();
+  for (const farm of farmsResult.data || []) {
+    if (!optedIn.has(farm.user_id) || recentlyContacted.has(farm.user_id) || farmByUser.has(farm.user_id)) continue;
+    const latitude = Number(farm.latitude);
+    const longitude = Number(farm.longitude);
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+        !Number.isFinite(longitude) || longitude < -180 || longitude > 180) continue;
+    farmByUser.set(farm.user_id, farm);
+  }
+  const selectedFarms = [...farmByUser.values()].slice(0, 24);
+  if (!selectedFarms.length) return {
+    eligibleFarmers: eligibleProfiles.length, farmsChecked: (farmsResult.data || []).length,
+    briefingsQueued: 0, skipped: eligibleProfiles.length,
+  };
+
+  const farmIds = selectedFarms.map(farm => farm.id);
+  const { data: cropRows, error: cropError } = await db.from('farm_crops')
+    .select('farm_id,crop_name,planting_date,growth_stage,area_share_percent')
+    .in('farm_id', farmIds).eq('is_active', true).limit(600);
+  if (cropError) throw cropError;
+  const cropsByFarm = new Map<string, any[]>();
+  for (const crop of cropRows || []) {
+    const list = cropsByFarm.get(crop.farm_id) || [];
+    if (list.length < 12) list.push(crop);
+    cropsByFarm.set(crop.farm_id, list);
+  }
+
+  let queued = 0, skipped = 0, failedWeather = 0;
+  // Small batches keep the scheduled function within its execution budget.
+  for (let offset = 0; offset < selectedFarms.length; offset += 8) {
+    const batch = selectedFarms.slice(offset, offset + 8);
+    const outcomes = await Promise.all(batch.map(async farm => {
+      const crops = cropsByFarm.get(farm.id) || [];
+      if (!crops.length) return { status: 'skipped' as const };
+      const params = new URLSearchParams({
+        latitude: String(farm.latitude),
+        longitude: String(farm.longitude),
+        daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max',
+        forecast_days: '7',
+        timezone: 'Africa/Kampala',
+      });
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      try {
+        const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`, {
+          headers: { Accept: 'application/json' }, signal: controller.signal,
+        });
+        if (!response.ok) return { status: 'weather_failed' as const };
+        const data = await response.json() as any;
+        const daily = data?.daily;
+        if (!Array.isArray(daily?.time) || daily.time.length < 3 ||
+            !Array.isArray(daily.temperature_2m_max) || !Array.isArray(daily.temperature_2m_min) ||
+            !Array.isArray(daily.precipitation_sum) || !Array.isArray(daily.precipitation_probability_max) ||
+            !Array.isArray(daily.wind_speed_10m_max) || !Array.isArray(daily.weather_code)) {
+          return { status: 'weather_failed' as const };
+        }
+        const forecast = daily.time.slice(0, 7).map((date: string, index: number) => ({
+          date,
+          max_temperature_c: Number.isFinite(daily.temperature_2m_max[index]) ? daily.temperature_2m_max[index] : null,
+          min_temperature_c: Number.isFinite(daily.temperature_2m_min[index]) ? daily.temperature_2m_min[index] : null,
+          rainfall_mm: Number.isFinite(daily.precipitation_sum[index]) ? daily.precipitation_sum[index] : null,
+          rainfall_probability_percent: Number.isFinite(daily.precipitation_probability_max[index]) ? daily.precipitation_probability_max[index] : null,
+          max_wind_speed_kmh: Number.isFinite(daily.wind_speed_10m_max[index]) ? daily.wind_speed_10m_max[index] : null,
+          weather_code: Number.isFinite(daily.weather_code[index]) ? daily.weather_code[index] : null,
+        }));
+        const rainDays = forecast.filter((day: any) =>
+          day.rainfall_probability_percent !== null && day.rainfall_probability_percent >= 60 &&
+          day.rainfall_mm !== null && day.rainfall_mm > 0
+        ).map((day: any) => day.date);
+        const totalRain = forecast.reduce((sum: number, day: any) => sum + (day.rainfall_mm ?? 0), 0);
+        const weekKey = forecast[0].date;
+        const event = {
+          user_id: farm.user_id,
+          farm_id: farm.id,
+          event_type: 'weather_action',
+          source: 'system',
+          source_record_type: 'weekly_weather_briefing',
+          idempotency_key: `weekly-farm-briefing:${farm.user_id}:${weekKey}`,
+          occurred_at: nowIso,
+          payload: {
+            trigger_type: 'weekly_farm_briefing',
+            briefing_status: 'pending_kato_review',
+            generated_at: nowIso,
+            weather_source: 'Open-Meteo',
+            weather_retrieved_at: nowIso,
+            forecast_period: { start: forecast[0].date, end: forecast[forecast.length - 1].date, timezone: 'Africa/Kampala' },
+            farm: {
+              label: String(farm.label || 'Your farm').slice(0, 100),
+              district: String(farm.district_name || '').slice(0, 100),
+              subcounty: farm.subcounty ? String(farm.subcounty).slice(0, 100) : null,
+              location_scope: farm.subcounty ? 'verified sub-county administrative reference' : 'verified district administrative reference',
+              location_source: farm.location_source,
+            },
+            registered_crops: crops.map((crop: any) => ({
+              crop: String(crop.crop_name || '').slice(0, 80),
+              planting_date: crop.planting_date || null,
+              farmer_confirmed_growth_stage: crop.growth_stage || null,
+              area_share_percent: crop.area_share_percent === null ? null : Number(crop.area_share_percent),
+            })),
+            forecast,
+            weather_summary: {
+              forecast_rainfall_total_mm: Math.round(totalRain * 10) / 10,
+              days_with_rain_probability_at_least_60_percent: rainDays,
+              note: 'Forecast information, not a field measurement or guarantee.',
+            },
+            farmer_prompt: 'Give a short weekly briefing using the forecast and saved crop records. Connect weather to crop timing only where the crop stage and records support it. Give one practical observation or planning action. If stage or planting date is missing, say so and ask one focused question. Do not infer disease, soil moisture, irrigation need or treatment from forecast alone.',
+            delivery_channel: 'Kato_in_app_next_chat',
+            delivery_status: 'queued_in_farm_memory_not_yet_presented',
+          },
+        };
+        const { data: inserted, error: insertError } = await db.from('farm_events')
+          .upsert(event, { onConflict: 'user_id,idempotency_key', ignoreDuplicates: true })
+          .select('id').maybeSingle();
+        if (insertError) throw insertError;
+        return { status: inserted ? 'queued' as const : 'duplicate' as const };
+      } catch (error) {
+        console.error('Weekly farm briefing weather fetch failed:', error instanceof Error ? error.message : 'Unknown error');
+        return { status: 'weather_failed' as const };
+      } finally {
+        clearTimeout(timeout);
+      }
+    }));
+    for (const outcome of outcomes) {
+      if (outcome.status === 'queued') queued++;
+      else if (outcome.status === 'weather_failed') failedWeather++;
+      else skipped++;
+    }
+  }
+  return {
+    eligibleFarmers: eligibleProfiles.length,
+    farmsChecked: selectedFarms.length,
+    briefingsQueued: queued,
+    skipped,
+    weatherUnavailable: failedWeather,
+    cappedForRuntime: selectedFarms.length === 24 && farmByUser.size > 24,
+  };
+}

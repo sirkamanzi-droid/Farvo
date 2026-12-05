@@ -6,6 +6,7 @@ import {
   requireOmulimiAdmin,
   requireWatchdogCron,
   runCarePlanFollowUps,
+  runWeeklyFarmBriefings,
 } from '../_lib/watchdog.js';
 
 export const config = { maxDuration: 30 };
@@ -264,6 +265,28 @@ async function runFollowUps(req: VercelRequest, res: VercelResponse) {
   }
 }
 
+
+async function runWeeklyBriefings(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET');
+    return res.status(405).json({ error: 'Method not allowed.' });
+  }
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret || req.headers.authorization !== `Bearer ${cronSecret}`) {
+    return res.status(401).json({ error: 'Scheduled task authentication failed.' });
+  }
+  try {
+    const db = createAdminDatabase();
+    const authorised = await requireWatchdogCron(req, db);
+    if (!authorised) return res.status(401).json({ error: 'Scheduled task authentication failed.' });
+    const result = await runWeeklyFarmBriefings(db);
+    return res.status(200).json({ ok: true, ...result });
+  } catch (error) {
+    console.error('Kato weekly farm briefing run failed:', error instanceof Error ? error.message : 'Unknown error');
+    return res.status(500).json({ error: 'The weekly farm briefing run could not be completed.' });
+  }
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const route = typeof req.query.action === 'string'
     ? req.query.action
@@ -278,6 +301,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return review(req, res);
     case 'run-followups':
       return runFollowUps(req, res);
+    case 'briefing':
+    case 'run-weekly-briefings':
+      return runWeeklyBriefings(req, res);
     default:
       return res.status(404).json({ error: 'Watchdog endpoint not found.' });
   }
