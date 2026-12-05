@@ -320,7 +320,6 @@ async function collectEonet() {
         : [];
       const dedupeKey = await sha256Hex(`nasa-eonet:${id}`);
       const combinedText = `${title} ${description} ${categories.join(" ")}`;
-      const latestObservation = geometry.length ? geometry[geometry.length - 1].date : null;
 
       const { error: insertError } = await db.from("agri_intelligence_items").insert({
         source_id: source.id,
