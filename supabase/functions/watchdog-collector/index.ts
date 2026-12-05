@@ -7,6 +7,7 @@ import {
   normaliseDmsCapAlert,
   mergeDmsAlertMetadata,
   normaliseFewsMarketFact,
+  mergeFewsMarketFactMetadata,
   type DmsCapAlert,
 } from "./monitoring.ts";
 
@@ -595,10 +596,11 @@ async function collectUgandaDmsCapAlerts() {
 }
 
 
+
 async function collectFewsNetMarketPrices() {
   const { data: source, error: sourceError } = await db
     .from("agri_sources")
-    .select("id,api_base_url,access_status,enabled,last_checked_at")
+    .select("id,api_base_url,access_status,enabled,last_success_at")
     .eq("source_key", "fews_net")
     .maybeSingle();
   if (sourceError) throw sourceError;
@@ -611,7 +613,7 @@ async function collectFewsNetMarketPrices() {
       (base.pathname !== "/api/marketpricefacts" && base.pathname !== "/api/marketpricefacts/")) {
     throw new Error("FEWS NET market-price endpoint is not the approved documented API route.");
   }
-  if (source.last_checked_at && Date.now() - Date.parse(source.last_checked_at) < 20 * 60 * 60 * 1000) {
+  if (source.last_success_at && Date.now() - Date.parse(source.last_success_at) < 20 * 60 * 60 * 1000) {
     return { checked: 0, inserted: 0, duplicates: 0, changed: 0, failed: 0, skippedStale: 0, skipped: true, reason: "daily_poll_interval" };
   }
 
@@ -658,28 +660,24 @@ async function collectFewsNetMarketPrices() {
           const expiresAt = new Date(periodTime + 180 * 24 * 60 * 60 * 1000).toISOString();
           if (Date.parse(expiresAt) <= Date.now()) { countrySkippedStale++; continue; }
           const seriesIdentity = fact.seriesId || (fact.product.toLowerCase() + ":" + fact.market.toLowerCase());
-          const dedupeKey = await sha256Hex("fewsnet-market:" + fact.countryCode + ":" + seriesIdentity + ":" + fact.periodDate.slice(0, 10));
-          const priceLabel = fact.value.toLocaleString("en-US") + " " + (fact.unit || "reported units");
+          const identityParts = [
+            fact.countryCode, seriesIdentity, fact.product.toLowerCase(), fact.market.toLowerCase(),
+            fact.periodDate.slice(0, 10), (fact.priceType || "").toLowerCase(),
+            (fact.currency || "").toUpperCase(), (fact.unit || "").toLowerCase(),
+          ];
+          const dedupeKey = await sha256Hex("fewsnet-market:" + identityParts.join(":"));
+          const currencyText = fact.currency || "not supplied by the returned record";
+          const unitText = fact.unit || "not supplied by the returned record";
           const title = (fact.product + " price — " + fact.market + " — " + fact.periodDate.slice(0, 10)).slice(0, 300);
-          const summary = "FEWS NET recorded " + priceLabel + " for " + fact.product + " at " + fact.market + ", " + fact.countryCode + ", for the period beginning " + fact.periodDate.slice(0, 10) + (fact.priceType ? " (" + fact.priceType.toLowerCase() + ")" : "") + ". This is a dated market observation, not a live quote or price forecast.";
-          const metadata = {
-            ingestion_method: "fews_net_market_price_api",
-            country_code: fact.countryCode,
-            product: fact.product,
-            market: fact.market,
-            period_date: fact.periodDate,
-            reported_value: fact.value,
-            reported_unit: fact.unit,
-            price_type: fact.priceType,
-            dataseries_id: fact.seriesId,
-            original_data_source: fact.dataSource,
-            api_query_url: endpoint.toString(),
-            attribution: "FEWS NET Data Warehouse; attribution and dataset metadata must accompany any use.",
-            data_use_policy_url: "https://help.fews.net/fdp/data-and-information-use-and-attribution-policy",
-            original_provider_rights_review_required: true,
-            requires_human_review_before_publication: true,
-            last_seen_at: new Date().toISOString(),
-          };
+          const summary = "FEWS NET market-price data reports a numeric value of " + fact.value.toLocaleString("en-US") +
+            " for " + fact.product + " at " + fact.market + ", " + fact.countryCode +
+            ", for the period beginning " + fact.periodDate.slice(0, 10) +
+            (fact.priceType ? " (" + fact.priceType.toLowerCase() + ")" : "") +
+            ". Currency: " + currencyText + ". Measurement unit: " + unitText +
+            ". This is a dated observation, not a live quote or price forecast. Do not present it as a currency quote when the source record does not provide a currency.";
+          const nowIso = new Date().toISOString();
+          const metadata = mergeFewsMarketFactMetadata(null, fact, nowIso, endpoint.toString()).metadata;
+
           const { error: insertError } = await db.from("agri_intelligence_items").insert({
             source_id: source.id,
             source_name: "FEWS NET Data Warehouse",
@@ -706,17 +704,31 @@ async function collectFewsNetMarketPrices() {
               .select("id,metadata,is_published,verification_status").eq("dedupe_key", dedupeKey).maybeSingle();
             if (existingError) throw existingError;
             if (existing) {
-              const previousValue = (existing.metadata as Record<string, unknown> | null)?.reported_value;
-              const hasChanged = previousValue !== fact.value;
-              if (hasChanged) countryChanged++;
+              const previousMetadata = (existing.metadata as Record<string, unknown> | null) || {};
+              const merged = mergeFewsMarketFactMetadata(previousMetadata, fact, nowIso, endpoint.toString());
+              if (merged.changed) countryChanged++;
               const update: Record<string, unknown> = {
-                metadata: { ...((existing.metadata as Record<string, unknown>) || {}), ...metadata, price_change_detected: hasChanged },
+                metadata: merged.metadata,
                 expires_at: expiresAt,
               };
               if (!existing.is_published && existing.verification_status !== "disputed") {
                 update.title = title;
                 update.summary = summary.slice(0, 1200);
                 if (existing.verification_status === "expired") update.verification_status = "unverified";
+              } else if (existing.is_published && merged.changed) {
+                update.metadata = {
+                  ...merged.metadata,
+                  reported_value: previousMetadata.reported_value,
+                  reported_currency: previousMetadata.reported_currency ?? null,
+                  reported_unit: previousMetadata.reported_unit ?? null,
+                  pending_revision: {
+                    value: fact.value,
+                    currency: fact.currency,
+                    unit: fact.unit,
+                    detected_at: nowIso,
+                  },
+                  published_observation_preserved: true,
+                };
               }
               const { error: updateError } = await db.from("agri_intelligence_items").update(update).eq("id", existing.id);
               if (updateError) throw updateError;
