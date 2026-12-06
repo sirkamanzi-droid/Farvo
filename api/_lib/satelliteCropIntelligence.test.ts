@@ -8,7 +8,7 @@ function row(date: string, value: number, overrides: Record<string, unknown> = {
     observation_date: date, index_name: 'NDVI', mean_value: value,
     valid_pixel_percent: 85, cloud_percent: 10, sample_count: 40,
     spatial_scope: 'subcounty', spatial_resolution_m: 10,
-    source: 'Copernicus Sentinel-2 L2A', ...overrides,
+    source: 'Microsoft Planetary Computer Sentinel-2 L2A', ...overrides,
   };
 }
 
