@@ -46,6 +46,10 @@ async function handleWhatsAppLink(req: VercelRequest, res: VercelResponse) {
   const db = createAdminDatabase();
   const userId = userData.user.id;
   if (action === 'create') {
+    const businessNumber = process.env.WHATSAPP_DISPLAY_NUMBER;
+    if (!businessNumber || !process.env.WHATSAPP_VERIFY_TOKEN || !process.env.WHATSAPP_APP_SECRET) {
+      return res.status(503).json({ error: 'Omulimi WhatsApp is not activated yet. Account linking will open after the official business number is configured.' });
+    }
     const { data: existing } = await db.from('farmer_whatsapp_connections').select('wa_id,connected_at').eq('user_id', userId).maybeSingle();
     if (existing) return res.status(409).json({ error: 'WhatsApp is already connected.', connected: true });
     const recentSince = new Date(Date.now() - 10 * 60 * 1000).toISOString();
@@ -55,7 +59,7 @@ async function handleWhatsAppLink(req: VercelRequest, res: VercelResponse) {
     const codeHash = createHash('sha256').update(code).digest('hex');
     const { error } = await db.from('whatsapp_link_challenges').insert({ user_id: userId, code_hash: codeHash, expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString() });
     if (error) throw error;
-    return res.status(200).json({ code, expiresInMinutes: 10, instruction: 'Send LINK followed by this code to the official Omulimi WhatsApp number.' });
+    return res.status(200).json({ code, businessNumber, expiresInMinutes: 10, instruction: 'Send LINK followed by this code to the official Omulimi WhatsApp number.' });
   }
   if (action === 'status') {
     const { data, error } = await db.from('farmer_whatsapp_connections').select('wa_id,connected_at').eq('user_id', userId).maybeSingle();
