@@ -44,6 +44,8 @@ jobs:
         run: npm run test:watchdog-matching
       - name: WhatsApp webhook security tests
         run: npm run test:whatsapp
+      - name: Satellite crop intelligence tests
+        run: npm run test:satellite
       - name: Build application
         run: npm run build
         env:
