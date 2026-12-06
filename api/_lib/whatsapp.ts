@@ -60,7 +60,7 @@ export async function sendWhatsAppText(to: string, text: string): Promise<string
   if (!phoneNumberId || !accessToken) {
     throw new Error('WhatsApp Cloud API sending is not configured.');
   }
-  if (!/^v\\d+\\.\\d+$/.test(version) || !/^\\d{6,20}$/.test(to)) {
+  if (!/^v\d+\.\d+$/.test(version) || !/^\d{6,20}$/.test(to)) {
     throw new Error('WhatsApp Cloud API configuration or recipient is invalid.');
   }
   const body = text.trim().slice(0, 3800);
