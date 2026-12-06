@@ -314,7 +314,7 @@ export async function dispatchWhatsAppOutboundMessages(db: SupabaseClient, limit
       }
 
       const parameters = Array.isArray(row.template_parameters)
-        ? row.template_parameters.filter((value: unknown) => typeof value === 'string').slice(0, 10)
+        ? row.template_parameters.filter((value: unknown): value is string => typeof value === 'string').slice(0, 10)
         : [];
       const providerMessageId = await sendWhatsAppTemplate(
         row.recipient_wa_id,
@@ -437,7 +437,7 @@ export async function createWhatsAppFarmerNotifications(db: SupabaseClient, item
     .select('user_id,wa_id,whatsapp_proactive_consent_at,whatsapp_opted_out_at')
     .in('user_id', userIds);
   if (connectionError) throw connectionError;
-  const eligibleConnections = new Map((connections || [])
+  const eligibleConnections = new Map<string, any>((connections || [])
     .filter(connection => connection.wa_id && connection.whatsapp_proactive_consent_at && !connection.whatsapp_opted_out_at)
     .map(connection => [connection.user_id, connection]));
   if (!eligibleConnections.size) return { queued: 0, sent: 0, failed: 0, skipped: 'no_whatsapp_consent' };
