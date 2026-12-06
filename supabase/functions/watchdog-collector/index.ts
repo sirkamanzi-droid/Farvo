@@ -777,6 +777,33 @@ type AdminBoundaryFeature = {
   properties?: { id?: string; name?: string };
   geometry?: { type?: string; coordinates?: unknown };
 };
+type AdminBoundaryFeature = {
+  type?: string;
+  properties?: { id?: string; name?: string };
+  geometry?: { type?: string; coordinates?: unknown };
+};
+
+function validateAdminGeometry(feature: AdminBoundaryFeature, expectedId: string) {
+  if (feature.properties?.id !== expectedId || !feature.geometry) return false;
+  const geometry = feature.geometry;
+  if (geometry.type !== "Polygon" && geometry.type !== "MultiPolygon") return false;
+  let positions = 0;
+  let valid = true;
+  const walk = (value: unknown) => {
+    if (!valid) return;
+    if (Array.isArray(value)) {
+      if (value.length >= 2 && typeof value[0] === "number" && typeof value[1] === "number") {
+        positions++;
+        const [longitude, latitude] = value as number[];
+        if (!Number.isFinite(longitude) || !Number.isFinite(latitude) ||
+            longitude < 27 || longitude > 36 || latitude < -2 || latitude > 6) valid = false;
+      } else for (const child of value) walk(child);
+    } else valid = false;
+  };
+  walk(geometry.coordinates);
+  return valid && positions >= 4 && positions <= 25_000;
+}
+
 async function loadAdminBoundaryFeatures(scope: "district" | "subcounty") {
   const url = new URL("https://data.mnwll.tech/api/geo/" + (scope === "district" ? "districts" : "subcounties"));
   const response = await fetch(url, { headers: { Accept: "application/geo+json, application/json" }, signal: AbortSignal.timeout(15_000) });
@@ -973,8 +1000,8 @@ async function collectSatelliteCropObservations() {
         }
         const stateUpdate = {
           ...stateKey,
-          ...(rows.length ? { last_success_at: new Date().toISOString(), last_error: null } :
-            { last_error: "No recent Sentinel-2 scenes met the conservative scene-cloud and raster-quality checks." }),
+          last_success_at: rows.length ? new Date().toISOString() : null,
+          last_error: rows.length ? null : "No recent Sentinel-2 scenes met the conservative scene-cloud and raster-quality checks.",
         };
         const { error: stateError } = await db.from("administrative_satellite_collection_state")
           .upsert(stateUpdate, { onConflict: "admin_unit_id,spatial_scope" });
