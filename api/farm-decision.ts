@@ -155,6 +155,7 @@ async function processWhatsAppKatoMessage(
   }
 
   if (!selectedFarmId) {
+    conversationId = null;
     if (farms.length > 1) {
       await sendAndRecordWhatsAppReply(db, message.senderWaId, userId,
         `Which farm are you asking about?\n${formatFarmChoices(farms)}\n\nReply USE 1, USE 2, and so on. You can change farms any time by sending FARMS.`, 'farm_selection');
@@ -173,6 +174,20 @@ async function processWhatsAppKatoMessage(
     }
     selectedFarmId = farms[0].id;
     farm = farms[0];
+  }
+
+  const recentSince = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+  const { count: recentMessages, error: rateError } = await db.from('whatsapp_inbound_messages')
+    .select('id', { count: 'exact', head: true })
+    .eq('sender_wa_id', message.senderWaId)
+    .eq('message_type', 'text')
+    .gte('received_at', recentSince)
+    .in('processing_status', ['processing', 'processed']);
+  if (rateError) throw rateError;
+  if ((recentMessages || 0) > 5) {
+    await sendAndRecordWhatsAppReply(db, message.senderWaId, userId,
+      'You have sent several messages in a short time. Please wait a few minutes, then send your next question.', 'rate_limit');
+    return;
   }
 
   if (!conversationId) {
