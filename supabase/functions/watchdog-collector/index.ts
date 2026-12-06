@@ -954,6 +954,8 @@ async function collectSatelliteCropObservations() {
               scene_cloud_percent: scene.cloud,
               scene_cloud_filter_percent: 20,
               aggregation_method: "Planetary Computer TiTiler polygon statistics",
+              statistics_max_size: 1024,
+              nominal_source_resolution_m: 10,
               expression: "(B08-B04)/(B08+B04)",
               valid_pixel_metric: "TiTiler valid_percent for the polygon; source nodata/mask handling",
               cloud_masking: "Scene-level eo:cloud_cover <= 20%; no per-pixel SCL cloud/shadow mask applied",
