@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { createHash, randomInt } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { loadFarmContext } from './_lib/farmContext.js';
 import { buildCarePlanFollowUps } from './_lib/farmFeedback.js';
@@ -21,6 +22,56 @@ async function readRawBody(req: VercelRequest): Promise<Buffer> {
     chunks.push(part);
   }
   return Buffer.concat(chunks);
+}
+
+
+async function handleWhatsAppLink(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
+  const authorization = req.headers.authorization || '';
+  const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
+  if (!token || !url || !key) return res.status(401).json({ error: 'Sign in to manage WhatsApp.' });
+  const auth = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: userData, error: userError } = await auth.auth.getUser(token);
+  if (userError || !userData.user) return res.status(401).json({ error: 'Your session is invalid.' });
+  let body: Record<string, unknown> = {};
+  try {
+    const raw = await readRawBody(req);
+    const parsed = raw.length ? JSON.parse(raw.toString('utf8')) : {};
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
+  } catch { return res.status(400).json({ error: 'Invalid request body.' }); }
+  const action = body.action;
+  const db = createAdminDatabase();
+  const userId = userData.user.id;
+  if (action === 'create') {
+    const businessNumber = process.env.WHATSAPP_DISPLAY_NUMBER;
+    if (!businessNumber || !process.env.WHATSAPP_VERIFY_TOKEN || !process.env.WHATSAPP_APP_SECRET) {
+      return res.status(503).json({ error: 'Omulimi WhatsApp is not activated yet. Account linking will open after the official business number is configured.' });
+    }
+    const { data: existing } = await db.from('farmer_whatsapp_connections').select('wa_id,connected_at').eq('user_id', userId).maybeSingle();
+    if (existing) return res.status(409).json({ error: 'WhatsApp is already connected.', connected: true });
+    const recentSince = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const { count } = await db.from('whatsapp_link_challenges').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', recentSince);
+    if ((count || 0) >= 3) return res.status(429).json({ error: 'Please wait before requesting another code.' });
+    const code = String(randomInt(100000, 1000000));
+    const codeHash = createHash('sha256').update(code).digest('hex');
+    const { error } = await db.from('whatsapp_link_challenges').insert({ user_id: userId, code_hash: codeHash, expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString() });
+    if (error) throw error;
+    return res.status(200).json({ code, businessNumber, expiresInMinutes: 10, instruction: 'Send LINK followed by this code to the official Omulimi WhatsApp number.' });
+  }
+  if (action === 'status') {
+    const { data, error } = await db.from('farmer_whatsapp_connections').select('wa_id,connected_at').eq('user_id', userId).maybeSingle();
+    if (error) throw error;
+    return res.status(200).json({ connected: Boolean(data), waId: data?.wa_id ? data.wa_id.slice(-4).padStart(data.wa_id.length, '•') : null, connectedAt: data?.connected_at || null });
+  }
+  if (action === 'disconnect') {
+    const { error } = await db.from('farmer_whatsapp_connections').delete().eq('user_id', userId);
+    if (error) throw error;
+    return res.status(200).json({ connected: false });
+  }
+  return res.status(400).json({ error: 'Unknown WhatsApp account action.' });
 }
 
 async function handleWhatsAppWebhook(req: VercelRequest, res: VercelResponse) {
@@ -61,7 +112,29 @@ async function handleWhatsAppWebhook(req: VercelRequest, res: VercelResponse) {
   const messages = parseWhatsAppInbound(payload);
   if (!messages.length) return res.status(200).json({ ok: true, received: 0 });
   try {
+
     const db = createAdminDatabase();
+    for (const message of messages) {
+      const match = typeof message.text === 'string' ? message.text.trim().match(/^LINK\s+(\d{6})$/i) : null;
+      if (!match) continue;
+      const recentSince = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+      const { count: recentAttempts, error: rateError } = await db
+        .from('whatsapp_inbound_messages')
+        .select('id', { count: 'exact', head: true })
+        .eq('sender_wa_id', message.senderWaId)
+        .gte('received_at', recentSince)
+        .ilike('message_text', 'LINK %');
+      if (rateError) throw rateError;
+      if ((recentAttempts || 0) >= 5) continue;
+      const codeHash = createHash('sha256').update(match[1]).digest('hex');
+      const { data: linkResult, error: linkError } = await db.rpc('consume_whatsapp_link_challenge', {
+        p_code_hash: codeHash,
+        p_wa_id: message.senderWaId,
+      });
+      if (linkError) throw linkError;
+      if (linkResult === 'linked') message.text = '[account-link-confirmation]';
+    }
+
     const { error } = await db.from('whatsapp_inbound_messages').upsert(
       messages.map(message => ({
         provider_message_id: message.providerMessageId,
@@ -115,6 +188,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     ? req.query.channel
     : Array.isArray(req.query.channel) ? req.query.channel[0] : '';
   if (channel === 'whatsapp-webhook') return handleWhatsAppWebhook(req, res);
+  if (channel === 'whatsapp-link') return handleWhatsAppLink(req, res);
 
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');

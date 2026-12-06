@@ -32,6 +32,13 @@ export default function AccountScreen() {
   const [preferenceError, setPreferenceError] = useState('');
   const [preferenceNotice, setPreferenceNotice] = useState('');
   const [preferredTime, setPreferredTime] = useState('08:00');
+  const [whatsappConnected, setWhatsappConnected] = useState(false);
+  const [whatsappWaId, setWhatsappWaId] = useState<string | null>(null);
+  const [whatsappCode, setWhatsappCode] = useState<string | null>(null);
+  const [whatsappBusinessNumber, setWhatsappBusinessNumber] = useState<string | null>(null);
+  const [whatsappBusy, setWhatsappBusy] = useState(false);
+  const [whatsappError, setWhatsappError] = useState('');
+  const [whatsappNotice, setWhatsappNotice] = useState('');
 
   const updatesEnabled = useMemo(
     () => Boolean(profile?.proactive_contact_consent_at) && profile?.preferred_channel === 'in_app',
@@ -77,6 +84,74 @@ export default function AccountScreen() {
     void loadProfile();
     return () => { cancelled = true; };
   }, []);
+
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadWhatsAppStatus() {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      try {
+        const response = await fetch('/api/farm-decision?channel=whatsapp-link', {
+          method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'status' }), cache: 'no-store',
+        });
+        const result = await response.json();
+        if (!cancelled && response.ok) {
+          setWhatsappConnected(Boolean(result.connected));
+          setWhatsappWaId(typeof result.waId === 'string' ? result.waId : null);
+        }
+      } catch { /* Account details remain usable when the channel is offline. */ }
+    }
+    void loadWhatsAppStatus();
+    return () => { cancelled = true; };
+  }, []);
+
+  async function refreshWhatsAppStatus() {
+    setWhatsappBusy(true); setWhatsappError('');
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) { setWhatsappError('Your session expired. Sign in again.'); setWhatsappBusy(false); return; }
+    try {
+      const response = await fetch('/api/farm-decision?channel=whatsapp-link', {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'status' }), cache: 'no-store',
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not refresh WhatsApp status.');
+      setWhatsappConnected(Boolean(result.connected));
+      setWhatsappWaId(typeof result.waId === 'string' ? result.waId : null);
+      if (result.connected) { setWhatsappCode(null); setWhatsappNotice('WhatsApp is now connected to this Omulimi account.'); }
+    } catch (err) {
+      setWhatsappError(err instanceof Error ? err.message : 'Could not refresh WhatsApp status.');
+    } finally { setWhatsappBusy(false); }
+  }
+
+  async function manageWhatsApp(action: 'create' | 'disconnect') {
+    setWhatsappBusy(true); setWhatsappError(''); setWhatsappNotice('');
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) { setWhatsappError('Your session expired. Sign in again.'); setWhatsappBusy(false); return; }
+    try {
+      const response = await fetch('/api/farm-decision?channel=whatsapp-link', {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }), cache: 'no-store',
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'WhatsApp could not be updated.');
+      if (action === 'create') {
+        setWhatsappCode(result.code);
+        setWhatsappBusinessNumber(result.businessNumber || null);
+        setWhatsappNotice('Your one-time link code is ready. It expires in 10 minutes.');
+      } else {
+        setWhatsappConnected(false); setWhatsappWaId(null); setWhatsappCode(null);
+        setWhatsappNotice('WhatsApp has been disconnected from this Omulimi account.');
+      }
+    } catch (err) {
+      setWhatsappError(err instanceof Error ? err.message : 'WhatsApp could not be updated.');
+    } finally { setWhatsappBusy(false); }
+  }
 
   async function saveCommunicationPreferences(enabled: boolean) {
     setSavingPreferences(true);
@@ -162,6 +237,48 @@ export default function AccountScreen() {
               </div>
             </div>
           </div>
+
+          <section className="rounded-2xl border border-[#e4dac7] bg-[#faf7ef] p-4">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e7eddf]">
+                <MessageCircle className="h-5 w-5 text-[#285b40]" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="font-semibold text-soil-900">Connect WhatsApp</h2>
+                <p className="mt-1 text-sm leading-6 text-soil-600">
+                  Link the WhatsApp number you use to this Omulimi account. Kato conversations will use your existing farm account.
+                  Connecting does not switch on proactive updates; that permission is controlled separately below.
+                </p>
+              </div>
+            </div>
+            {whatsappConnected ? (
+              <div className="mt-4 rounded-xl border border-[#cbd9c6] bg-[#e7eddf] p-3">
+                <p className="text-sm font-semibold text-[#285b40]">WhatsApp connected</p>
+                <p className="mt-1 text-xs text-[#47634d]">Linked number ending {whatsappWaId || '••••'}.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" disabled={whatsappBusy} onClick={() => void refreshWhatsAppStatus()} className="min-h-10 rounded-xl border border-[#b7c9b2] bg-white px-3 text-sm font-semibold text-[#285b40] disabled:opacity-50">Refresh status</button>
+                  <button type="button" disabled={whatsappBusy} onClick={() => void manageWhatsApp('disconnect')} className="min-h-10 rounded-xl border border-[#d9cfbc] bg-white px-3 text-sm font-semibold text-soil-700 disabled:opacity-50">{whatsappBusy ? 'Please wait…' : 'Disconnect'}</button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-4">
+                <button type="button" disabled={whatsappBusy} onClick={() => void manageWhatsApp('create')} className="min-h-11 rounded-xl bg-[#174432] px-4 text-sm font-semibold text-white disabled:opacity-50">
+                  {whatsappBusy ? 'Please wait…' : 'Connect WhatsApp'}
+                </button>
+                {whatsappCode && (
+                  <div className="mt-3 rounded-xl border border-[#e4dac7] bg-white p-3">
+                    <p className="text-xs font-medium text-soil-500">Your one-time linking code</p>
+                    <p className="mt-1 font-mono text-2xl font-bold tracking-[0.2em] text-soil-900">{whatsappCode}</p>
+                    <p className="mt-2 text-sm text-soil-700">Send <strong>LINK {whatsappCode}</strong> to the official Omulimi WhatsApp number: <strong>{whatsappBusinessNumber}</strong>.</p>
+                    <p className="mt-1 text-xs text-soil-500">This code expires in 10 minutes and can only be used once.</p>
+                    <button type="button" onClick={() => void refreshWhatsAppStatus()} className="mt-3 min-h-10 rounded-xl border border-[#d9cfbc] px-3 text-sm font-semibold text-soil-700">I sent it — refresh status</button>
+                  </div>
+                )}
+              </div>
+            )}
+            {whatsappError && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-800">{whatsappError}</p>}
+            {whatsappNotice && <p role="status" className="mt-3 rounded-xl bg-[#e7eddf] p-3 text-sm text-[#285b40]">{whatsappNotice}</p>}
+          </section>
 
           <section className="rounded-2xl border border-[#e4dac7] bg-[#faf7ef] p-4">
             <div className="flex items-start gap-3">
