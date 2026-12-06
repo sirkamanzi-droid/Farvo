@@ -103,6 +103,7 @@ export function buildAgriculturalAssessment(
     };
   });
   const dataIntegrityIssues = assessFarmDataIntegrity(context.farm, crops, context.soilAssessments, now);
+  const verification = text(context.farm.location_verification_status) || 'legacy';
   const satelliteScope = verification === 'verified'
     ? (text(context.farm.subcounty) ? 'subcounty' as const : 'district' as const)
     : null;
@@ -131,7 +132,6 @@ export function buildAgriculturalAssessment(
       'limited',
     ));
   }
-  const verification = text(context.farm.location_verification_status) || 'legacy';
   const locationScope = verification === 'location_unverified' ? 'unconfirmed' :
     (text(context.farm.subcounty) && verification === 'verified' ? 'subcounty' : 'district');
   if (verification !== 'verified') farmSignals.push(makeSignal(
