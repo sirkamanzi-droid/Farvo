@@ -5,7 +5,7 @@ import { loadFarmContext } from './_lib/farmContext.js';
 import { buildCarePlanFollowUps } from './_lib/farmFeedback.js';
 import { buildAgriculturalAssessment, type IntelligenceWeather } from './_lib/agriculturalIntelligence.js';
 import { createAdminDatabase } from './_lib/watchdog.js';
-import { parseWhatsAppInbound, sendWhatsAppText, verifyWhatsAppSignature } from './_lib/whatsapp.js';
+import { parseWhatsAppInbound, parseWhatsAppStatusUpdates, sendWhatsAppText, verifyWhatsAppSignature } from './_lib/whatsapp.js';
 
 export const config = { api: { bodyParser: false }, maxDuration: 30 };
 
@@ -451,9 +451,30 @@ async function handleWhatsAppWebhook(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: 'Invalid webhook payload.' });
   }
   const messages = parseWhatsAppInbound(payload);
-  if (!messages.length) return res.status(200).json({ ok: true, received: 0 });
+  const statusUpdates = parseWhatsAppStatusUpdates(payload);
+  if (!messages.length && !statusUpdates.length) return res.status(200).json({ ok: true, received: 0, statuses: 0 });
   try {
     const db = createAdminDatabase();
+    for (const update of statusUpdates) {
+      const { data: outbound, error: outboundError } = await db.from('whatsapp_outbound_messages')
+        .select('id,delivery_log_id')
+        .eq('provider_message_id', update.providerMessageId)
+        .maybeSingle();
+      if (outboundError) throw outboundError;
+      if (!outbound) continue;
+      const { error: statusError } = await db.from('whatsapp_outbound_messages').update({
+        provider_status: update.status,
+        provider_status_at: update.providerTimestamp || new Date().toISOString(),
+        provider_error: update.errors,
+      }).eq('id', outbound.id);
+      if (statusError) throw statusError;
+      if (update.status === 'failed' && outbound.delivery_log_id) {
+        await db.from('farmer_intelligence_delivery_log').update({
+          status: 'failed',
+          failure_reason: update.errors.map(item => item.title || item.message || String(item.code || '')).join('; ').slice(0, 500) || 'WhatsApp provider reported delivery failure.',
+        }).eq('id', outbound.delivery_log_id);
+      }
+    }
     for (const message of messages) {
       const text = (message.text || '').trim();
       const linkMatch = text.match(/^LINK\s+(\d{6})$/i);
@@ -564,7 +585,7 @@ async function handleWhatsAppWebhook(req: VercelRequest, res: VercelResponse) {
         throw processingError;
       }
     }
-    return res.status(200).json({ ok: true, received: messages.length });
+    return res.status(200).json({ ok: true, received: messages.length, statuses: statusUpdates.length });
   } catch (error) {
     console.error('WhatsApp inbound processing failed:', error instanceof Error ? error.message : 'Unknown error');
     return res.status(500).json({ error: 'The WhatsApp message could not be processed.' });
