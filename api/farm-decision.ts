@@ -68,7 +68,9 @@ async function handleWhatsAppLink(req: VercelRequest, res: VercelResponse) {
     if (error) throw error;
     const proactiveAvailable = Boolean(
       process.env.WHATSAPP_TEMPLATE_FARM_ALERT &&
-      process.env.WHATSAPP_TEMPLATE_FARM_ALERT_APPROVED === 'true'
+      process.env.WHATSAPP_TEMPLATE_FARM_ALERT_APPROVED === 'true' &&
+      process.env.WHATSAPP_PHONE_NUMBER_ID &&
+      process.env.WHATSAPP_ACCESS_TOKEN
     );
     return res.status(200).json({
       connected: Boolean(data),
@@ -82,7 +84,9 @@ async function handleWhatsAppLink(req: VercelRequest, res: VercelResponse) {
     const enabled = body.enabled === true;
     if (enabled && !(
       process.env.WHATSAPP_TEMPLATE_FARM_ALERT &&
-      process.env.WHATSAPP_TEMPLATE_FARM_ALERT_APPROVED === 'true'
+      process.env.WHATSAPP_TEMPLATE_FARM_ALERT_APPROVED === 'true' &&
+      process.env.WHATSAPP_PHONE_NUMBER_ID &&
+      process.env.WHATSAPP_ACCESS_TOKEN
     )) {
       return res.status(503).json({ error: 'WhatsApp farm alerts are not activated yet. The official approved message template must be configured first.' });
     }
