@@ -10,7 +10,7 @@ function context(overrides: Partial<FarmContext> = {}): FarmContext {
   return {
     farm: {
       id: 'farm-1', label: 'Home farm', crop: 'Maize', district_name: 'Ntungamo',
-      subcounty: 'Rubaare', location_verification_status: 'verified',
+      subcounty: 'Rubaare', district_unit_id: 'district:ntungamo', subcounty_unit_id: 'subcounty:ntungamo-rubaare', location_verification_status: 'verified',
       location_source: 'administrative_area', farm_size_value: 2.5,
     },
     profile: null, plots: [], farmEvents: [], livestock: [],
@@ -36,6 +36,34 @@ test('assessment is farm-level and never invents crop growth stage', () => {
   assert.equal(assessment.selectedPlotId, null);
   assert.ok(!('plots' in assessment));
   assert.ok(!('satelliteObservations' in assessment));
+});
+
+test('satellite decline is included as a cautious administrative-area signal only', () => {
+  const observations = [
+    { observation_date: '2026-10-20', index_name: 'NDVI', mean_value: 0.70, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'subcounty', source: 'Copernicus Sentinel-2 L2A' },
+    { observation_date: '2026-11-01', index_name: 'NDVI', mean_value: 0.69, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'subcounty', source: 'Copernicus Sentinel-2 L2A' },
+    { observation_date: '2026-11-12', index_name: 'NDVI', mean_value: 0.71, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'subcounty', source: 'Copernicus Sentinel-2 L2A' },
+    { observation_date: '2026-12-01', index_name: 'NDVI', mean_value: 0.52, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'subcounty', source: 'Copernicus Sentinel-2 L2A' },
+  ];
+  const assessment = buildAgriculturalAssessment(context({ satelliteObservations: observations }), null, null, Date.parse('2026-12-06T12:00:00Z'));
+  assert.equal(assessment.satelliteCropIntelligence.status, 'declining');
+  assert.ok(assessment.farmSignals.some(signal => signal.id === 'satellite-vegetation-decline'));
+  assert.match(assessment.satelliteCropIntelligence.limitation, /individual field/);
+});
+
+test('satellite evidence is not used when the administrative location is unverified', () => {
+  const observations = [
+    { observation_date: '2026-10-20', index_name: 'NDVI', mean_value: 0.70, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'district' },
+    { observation_date: '2026-11-01', index_name: 'NDVI', mean_value: 0.69, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'district' },
+    { observation_date: '2026-11-12', index_name: 'NDVI', mean_value: 0.71, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'district' },
+    { observation_date: '2026-12-01', index_name: 'NDVI', mean_value: 0.50, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'district' },
+  ];
+  const assessment = buildAgriculturalAssessment(context({
+    farm: { ...context().farm, location_verification_status: 'location_unverified' },
+    satelliteObservations: observations,
+  }), null, null, Date.parse('2026-12-06T12:00:00Z'));
+  assert.equal(assessment.satelliteCropIntelligence.status, 'unavailable');
+  assert.ok(!assessment.farmSignals.some(signal => signal.id === 'satellite-vegetation-decline'));
 });
 
 test('unverified location is restricted to district scope', () => {

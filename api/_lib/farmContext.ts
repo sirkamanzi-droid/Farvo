@@ -30,7 +30,8 @@ export async function loadFarmContext(
   if (farmError) throw new Error(`Could not load farm: ${farmError.message}`);
   if (!farm) return null;
 
-  const [profileResult, cropsResult, livestockResult, soilResult, carePlansResult, eventsResult, intelligenceResult] = await Promise.all([
+  const satelliteUnitIds = [farm.subcounty_unit_id, farm.district_unit_id].filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
+  const [profileResult, cropsResult, livestockResult, soilResult, carePlansResult, eventsResult, intelligenceResult, satelliteResult] = await Promise.all([
     supabase.from('profiles').select('full_name,preferred_language,decision_style').eq('id', userId).maybeSingle(),
     supabase.from('farm_crops')
       .select('id,plot_id,crop_name,variety,planting_date,planting_date_type,growth_stage,area_value,area_unit,area_share_percent,input_source,fertiliser_manure_applied,notes,is_active,created_at,updated_at')
@@ -58,6 +59,10 @@ export async function loadFarmContext(
       .gt('expires_at', new Date().toISOString())
       .or('country_code.eq.UG,country_code.is.null')
       .order('published_at', { ascending: false, nullsFirst: false }).limit(60),
+    supabase.from('administrative_satellite_observations')
+      .select('admin_unit_id,admin_unit_name,observation_date,index_name,mean_value,valid_pixel_percent,cloud_percent,sample_count,spatial_scope,spatial_resolution_m,source,period_start,period_end')
+      .in('admin_unit_id', satelliteUnitIds.length ? satelliteUnitIds : ['__no_verified_unit__'])
+      .order('observation_date', { ascending: false }).limit(24),
   ]);
 
   const failed = [
@@ -87,6 +92,7 @@ export async function loadFarmContext(
   const farmLivestockNames = (livestockResult.data || []).map(row => livestockKey(row.species));
   const localNames = [farm.village, farm.parish, farm.subcounty].map(normalise).filter(Boolean);
   if (intelligenceResult.error) console.warn('Could not load optional farm-matched agricultural intelligence:', intelligenceResult.error.message);
+  if (satelliteResult.error) console.warn('Could not load optional satellite observations:', satelliteResult.error.message);
   const intelligenceItems = (intelligenceResult.data || []).filter(item => {
     const scope = item.geography_scope;
     if (scope === 'region' && normalise(farm.region) !== normalise(item.region)) return false;
@@ -116,7 +122,7 @@ export async function loadFarmContext(
     livestock: livestockResult.data || [],
     soilAssessments: soilResult.data || [],
     cropCarePlans: carePlansResult.data || [],
-    satelliteObservations: [],
+    satelliteObservations: satelliteResult.data || [],
     intelligenceItems,
   };
 }

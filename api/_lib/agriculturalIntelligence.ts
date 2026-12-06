@@ -1,6 +1,7 @@
 import type { FarmContext } from './farmContext.js';
 import { assessFarmDataIntegrity } from './intelligenceDataIntegrity.js';
 import { buildFarmDecisionBrief, type FarmDecisionBrief } from './farmDecisionEngine.js';
+import { assessSatelliteCropIntelligence, type SatelliteCropAssessment } from './satelliteCropIntelligence.js';
 
 type NumericRecord = Record<string, unknown>;
 export type IntelligenceWeather = { current?: NumericRecord; daily?: NumericRecord[] };
@@ -37,6 +38,7 @@ export type AgriculturalAssessment = {
   selectedPlotId: null;
   evidenceCoverage: {
     weather: 'available' | 'missing';
+    satelliteObservations: number;
     registeredCrops: number;
     soilAssessments: number;
     recentFarmEvents: number;
@@ -45,6 +47,7 @@ export type AgriculturalAssessment = {
     farmerRecordedGrowthStages: number;
   };
   farmCrops: FarmCropAssessment[];
+  satelliteCropIntelligence: SatelliteCropAssessment;
   livestock: Array<{ species: string; count: number | null }>;
   farmSignals: AgriculturalSignal[];
   recentActivity: Array<{ type: string; source: string | null; occurredAt: string | null; crop?: string | null; details?: string | null; status?: string | null; priorityId?: string | null; action?: string | null }>;
@@ -100,7 +103,25 @@ export function buildAgriculturalAssessment(
     };
   });
   const dataIntegrityIssues = assessFarmDataIntegrity(context.farm, crops, context.soilAssessments, now);
+  const verification = text(context.farm.location_verification_status) || 'legacy';
+  const satelliteScope = verification === 'verified'
+    ? (text(context.farm.subcounty_unit_id) ? 'subcounty' as const : 'district' as const)
+    : null;
+  const satelliteCropIntelligence = assessSatelliteCropIntelligence(context.satelliteObservations, satelliteScope, now);
   const farmSignals: AgriculturalSignal[] = [];
+  if (satelliteCropIntelligence.status === 'declining') {
+    farmSignals.push(makeSignal(
+      'satellite-vegetation-decline', 'watch', 'Local-area vegetation signal has declined',
+      satelliteCropIntelligence.explanation + ' Ask the farmer to check the actual crop and report what they observe before recommending treatment.',
+      [
+        `${satelliteCropIntelligence.index}: ${satelliteCropIntelligence.latestMean?.toFixed(2) ?? 'unknown'}`,
+        `Recent baseline: ${satelliteCropIntelligence.baselineMedian?.toFixed(2) ?? 'unknown'}`,
+        `Observation date: ${satelliteCropIntelligence.latestObservationAt ?? 'unknown'}`,
+        `Spatial scope: ${satelliteCropIntelligence.scope ?? 'unknown'}`,
+        `Valid pixels: ${satelliteCropIntelligence.validPixelPercent ?? 'unknown'}%`,
+      ], 'limited'
+    ));
+  }
   for (const issue of dataIntegrityIssues) {
     farmSignals.push(makeSignal(
       `data-integrity-${issue.id}`,
@@ -111,7 +132,6 @@ export function buildAgriculturalAssessment(
       'limited',
     ));
   }
-  const verification = text(context.farm.location_verification_status) || 'legacy';
   const locationScope = verification === 'location_unverified' ? 'unconfirmed' :
     (text(context.farm.subcounty) && verification === 'verified' ? 'subcounty' : 'district');
   if (verification !== 'verified') farmSignals.push(makeSignal(
@@ -227,6 +247,9 @@ export function buildAgriculturalAssessment(
   if (farmCrops.length && plantingDatesRecorded < farmCrops.length) limitations.push('One or more registered crops have no planting date.');
   if (farmCrops.length && growthStagesRecorded < farmCrops.length) limitations.push('One or more crop growth stages have not been confirmed; the engine does not guess stages from planting dates alone.');
   if (!context.soilAssessments.length) limitations.push('No saved soil assessments are available.');
+  if (satelliteCropIntelligence.status === 'unavailable') limitations.push(satelliteCropIntelligence.explanation);
+  if (satelliteCropIntelligence.status === 'insufficient_data') limitations.push(satelliteCropIntelligence.explanation);
+  if (satelliteCropIntelligence.status === 'declining' || satelliteCropIntelligence.status === 'stable') limitations.push(satelliteCropIntelligence.limitation);
   if (!weatherAvailable) limitations.push('Weather data was not supplied to the engine.');
   if (verification !== 'verified') limitations.push('Farm location is not fully verified; local intelligence must remain at district scope.');
   if (weatherAvailable && daily.length < 7) limitations.push(`Only ${daily.length} forecast days were supplied.`);
@@ -245,6 +268,7 @@ export function buildAgriculturalAssessment(
     selectedPlotId: null,
     evidenceCoverage: {
       weather: weatherAvailable ? 'available' : 'missing',
+      satelliteObservations: context.satelliteObservations.length,
       registeredCrops: farmCrops.length,
       soilAssessments: context.soilAssessments.length,
       recentFarmEvents: context.farmEvents.length,
@@ -253,6 +277,7 @@ export function buildAgriculturalAssessment(
       farmerRecordedGrowthStages: growthStagesRecorded,
     },
     farmCrops,
+    satelliteCropIntelligence,
     livestock: context.livestock.map((animal: Record<string, any>) => ({
       species: text(animal.species) || 'Unspecified livestock',
       count: finite(animal.animal_count),
