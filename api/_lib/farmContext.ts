@@ -30,6 +30,7 @@ export async function loadFarmContext(
   if (farmError) throw new Error(`Could not load farm: ${farmError.message}`);
   if (!farm) return null;
 
+  const satelliteUnitIds = [farm.subcounty_unit_id, farm.district_unit_id].filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
   const [profileResult, cropsResult, livestockResult, soilResult, carePlansResult, eventsResult, intelligenceResult, satelliteResult] = await Promise.all([
     supabase.from('profiles').select('full_name,preferred_language,decision_style').eq('id', userId).maybeSingle(),
     supabase.from('farm_crops')
@@ -58,9 +59,9 @@ export async function loadFarmContext(
       .gt('expires_at', new Date().toISOString())
       .or('country_code.eq.UG,country_code.is.null')
       .order('published_at', { ascending: false, nullsFirst: false }).limit(60),
-    supabase.from('farm_satellite_observations')
-      .select('observation_date,index_name,mean_value,valid_pixel_percent,cloud_percent,sample_count,spatial_scope,spatial_resolution_m,source,period_start,period_end')
-      .eq('user_id', userId).eq('farm_id', farmId)
+    supabase.from('administrative_satellite_observations')
+      .select('admin_unit_id,admin_unit_name,observation_date,index_name,mean_value,valid_pixel_percent,cloud_percent,sample_count,spatial_scope,spatial_resolution_m,source,period_start,period_end')
+      .in('admin_unit_id', satelliteUnitIds.length ? satelliteUnitIds : ['__no_verified_unit__'])
       .order('observation_date', { ascending: false }).limit(24),
   ]);
 
