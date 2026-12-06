@@ -305,7 +305,7 @@ async function processWhatsAppKatoMessage(
   const internalSecret = process.env.WHATSAPP_INTERNAL_SECRET;
   if (!host || !internalSecret) throw new Error('Internal Kato bridge is not configured.');
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 27000);
+  const timeout = setTimeout(() => controller.abort(), 19000);
   let response: Response;
   let raw = '';
   try {
