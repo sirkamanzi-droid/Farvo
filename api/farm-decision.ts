@@ -110,16 +110,9 @@ async function sendAndRecordWhatsAppReply(
     throw createError;
   }
 
+  let providerMessageId: string;
   try {
-    const providerMessageId = await sendWhatsAppText(to, messageText);
-    const { error: updateError } = await db.from('whatsapp_outbound_messages').update({
-      provider_message_id: providerMessageId,
-      status: 'sent',
-      sent_at: new Date().toISOString(),
-      last_error: null,
-    }).eq('id', outboundId);
-    if (updateError) throw updateError;
-    return providerMessageId;
+    providerMessageId = await sendWhatsAppText(to, messageText);
   } catch (error) {
     await db.from('whatsapp_outbound_messages').update({
       status: 'failed',
@@ -127,6 +120,18 @@ async function sendAndRecordWhatsAppReply(
     }).eq('id', outboundId);
     throw error;
   }
+  const { error: updateError } = await db.from('whatsapp_outbound_messages').update({
+    provider_message_id: providerMessageId,
+    status: 'sent',
+    sent_at: new Date().toISOString(),
+    last_error: null,
+  }).eq('id', outboundId);
+  if (updateError) {
+    // Meta has already accepted the send. Leave the reservation pending so a
+    // webhook retry does not create a duplicate farmer-facing message.
+    console.error('WhatsApp outbound audit update failed after provider acceptance:', updateError.message);
+  }
+  return providerMessageId;
 }
 
 async function listFarmerFarms(db: ReturnType<typeof createAdminDatabase>, userId: string) {
@@ -280,6 +285,9 @@ async function processWhatsAppKatoMessage(
     if (eventError && eventError.code !== '23505') {
       await db.from('kato_messages').delete().eq('id', savedQuestion.id).eq('user_id', userId);
       throw eventError;
+    }
+    if (eventError?.code === '23505') {
+      await db.from('kato_messages').delete().eq('id', savedQuestion.id).eq('user_id', userId);
     }
   }
 
