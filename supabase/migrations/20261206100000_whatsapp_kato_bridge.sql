@@ -12,6 +12,7 @@ revoke all on public.farmer_whatsapp_consent_events from anon, authenticated;
 grant all on public.farmer_whatsapp_consent_events to service_role;
 
 alter table public.whatsapp_outbound_messages
+  add column if not exists created_at timestamptz not null default now(),
   add column if not exists delivery_log_id uuid references public.farmer_intelligence_delivery_log(id) on delete set null,
   add column if not exists template_name text,
   add column if not exists template_language text,
