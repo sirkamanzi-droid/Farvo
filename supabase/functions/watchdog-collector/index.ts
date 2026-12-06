@@ -777,11 +777,6 @@ type AdminBoundaryFeature = {
   properties?: { id?: string; name?: string };
   geometry?: { type?: string; coordinates?: unknown };
 };
-type AdminBoundaryFeature = {
-  type?: string;
-  properties?: { id?: string; name?: string };
-  geometry?: { type?: string; coordinates?: unknown };
-};
 
 function validateAdminGeometry(feature: AdminBoundaryFeature, expectedId: string) {
   if (feature.properties?.id !== expectedId || !feature.geometry) return false;
