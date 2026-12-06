@@ -14,7 +14,11 @@ The first usable output is an administrative-area vegetation trend. It must neve
 - api/_lib/satelliteCropIntelligence.ts evaluates observations conservatively.
 - api/_lib/agriculturalIntelligence.ts adds a cautious signal to Kato's computed farm assessment.
 - api/chat.ts instructs Kato to distinguish administrative-area vegetation trends from field observations.
-- No new Vercel API function is added.
+- Collection runs inside the existing `watchdog-collector` Supabase Edge Function. No new Vercel API function is added.
+
+## Boundary source
+
+The app already consumes the Uganda Open Data / uganda-locale boundary API through its `/api/uganda-data/geo/{districts,subcounties}` rewrite. The collector uses the same GeoJSON source and matches the stable `district:` / `subcounty:` IDs already saved by farm registration. The dataset is CC BY 4.0, processed from UBOS 2024 census boundaries (districts and sub-counties) and Electoral Commission 2025 boundaries (parishes); it is not itself an official UBOS release. Attribution is recorded in observation provenance. A feature must match the exact saved ID and pass coordinate/type/complexity checks or collection is skipped.
 
 ## Trend quality rules
 
