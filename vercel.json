@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/whatsapp/webhook",
+      "destination": "/api/farm-decision?channel=whatsapp-webhook"
+    },
+    {
       "source": "/api/uganda-data/:path*",
       "destination": "https://data.mnwll.tech/api/:path*"
     },

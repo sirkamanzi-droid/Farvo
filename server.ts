@@ -7,6 +7,7 @@ import chatHandler from './api/chat';
 import commandHandler from './api/command';
 import diseaseHandler from './api/disease';
 import farmContextHandler from './api/farm-context';
+import farmDecisionHandler from './api/farm-decision';
 import geocodeHandler from './api/geocode';
 import plantHandler from './api/plant';
 import sentinelTileHandler from './api/sentinel-tile';
@@ -21,7 +22,7 @@ dotenv.config();
 const app = express();
 const PORT = 3000;
 
-app.use(express.json({ limit: '6mb' }));
+app.use(express.json({ limit: '6mb', verify: (req, _res, buffer) => { (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer); } }));
 
 type ServerlessHandler = (req: VercelRequest, res: VercelResponse) => unknown;
 
@@ -38,6 +39,19 @@ function mountServerlessHandler(route: string, handler: ServerlessHandler) {
 // Run the same API handlers locally and on Vercel so local testing exercises
 // the production request validation, authentication, and response behaviour.
 mountServerlessHandler('/api/chat', chatHandler);
+app.all('/api/whatsapp/webhook', async (req: Request, res: Response, next) => {
+  try {
+    const apiRequest = Object.create(req) as Request & { query: Record<string, unknown> };
+    Object.defineProperty(apiRequest, 'query', {
+      value: { ...req.query, channel: 'whatsapp-webhook' },
+      enumerable: true,
+    });
+    await farmDecisionHandler(apiRequest as unknown as VercelRequest, res as unknown as VercelResponse);
+  } catch (error) {
+    next(error);
+  }
+});
+
 mountServerlessHandler('/api/command', commandHandler);
 mountServerlessHandler('/api/disease', diseaseHandler);
 mountServerlessHandler('/api/farm-context', farmContextHandler);
