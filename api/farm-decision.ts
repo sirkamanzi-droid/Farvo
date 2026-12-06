@@ -115,22 +115,24 @@ async function handleWhatsAppWebhook(req: VercelRequest, res: VercelResponse) {
 
     const db = createAdminDatabase();
     for (const message of messages) {
-      const match = typeof message.text === 'string' ? message.text.trim().match(/^LINK\\s+(\\d{6})$/i) : null;
+      const match = typeof message.text === 'string' ? message.text.trim().match(/^LINK\s+(\d{6})$/i) : null;
       if (!match) continue;
+      const recentSince = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+      const { count: recentAttempts, error: rateError } = await db
+        .from('whatsapp_inbound_messages')
+        .select('id', { count: 'exact', head: true })
+        .eq('sender_wa_id', message.senderWaId)
+        .gte('received_at', recentSince)
+        .ilike('message_text', 'LINK %');
+      if (rateError) throw rateError;
+      if ((recentAttempts || 0) >= 5) continue;
       const codeHash = createHash('sha256').update(match[1]).digest('hex');
-      const { data: challenge } = await db.from('whatsapp_link_challenges')
-        .select('id,user_id,expires_at,attempts')
-        .eq('code_hash', codeHash).is('consumed_at', null).gt('expires_at', new Date().toISOString())
-        .lt('attempts', 5).maybeSingle();
-      if (!challenge) continue;
-      const { error: linkError } = await db.from('farmer_whatsapp_connections').upsert({
-        user_id: challenge.user_id, wa_id: message.senderWaId, updated_at: new Date().toISOString(),
-      }, { onConflict: 'user_id' });
+      const { data: linkResult, error: linkError } = await db.rpc('consume_whatsapp_link_challenge', {
+        p_code_hash: codeHash,
+        p_wa_id: message.senderWaId,
+      });
       if (linkError) throw linkError;
-      const { error: consumeError } = await db.from('whatsapp_link_challenges')
-        .update({ consumed_at: new Date().toISOString() }).eq('id', challenge.id).is('consumed_at', null);
-      if (consumeError) throw consumeError;
-      message.text = '[account-link-confirmation]';
+      if (linkResult === 'linked') message.text = '[account-link-confirmation]';
     }
 
     const { error } = await db.from('whatsapp_inbound_messages').upsert(
