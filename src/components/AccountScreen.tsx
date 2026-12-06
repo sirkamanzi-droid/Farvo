@@ -35,6 +35,7 @@ export default function AccountScreen() {
   const [whatsappConnected, setWhatsappConnected] = useState(false);
   const [whatsappWaId, setWhatsappWaId] = useState<string | null>(null);
   const [whatsappCode, setWhatsappCode] = useState<string | null>(null);
+  const [whatsappBusinessNumber, setWhatsappBusinessNumber] = useState<string | null>(null);
   const [whatsappBusy, setWhatsappBusy] = useState(false);
   const [whatsappError, setWhatsappError] = useState('');
   const [whatsappNotice, setWhatsappNotice] = useState('');
@@ -121,6 +122,7 @@ export default function AccountScreen() {
       if (!response.ok) throw new Error(result.error || 'WhatsApp could not be updated.');
       if (action === 'create') {
         setWhatsappCode(result.code);
+        setWhatsappBusinessNumber(result.businessNumber || null);
         setWhatsappNotice('Your one-time link code is ready. It expires in 10 minutes.');
       } else {
         setWhatsappConnected(false); setWhatsappWaId(null); setWhatsappCode(null);
