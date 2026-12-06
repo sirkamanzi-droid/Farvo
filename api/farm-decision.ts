@@ -36,7 +36,12 @@ async function handleWhatsAppLink(req: VercelRequest, res: VercelResponse) {
   const auth = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: userData, error: userError } = await auth.auth.getUser(token);
   if (userError || !userData.user) return res.status(401).json({ error: 'Your session is invalid.' });
-  const body = req.body && typeof req.body === 'object' ? req.body as Record<string, unknown> : {};
+  let body: Record<string, unknown> = {};
+  try {
+    const raw = await readRawBody(req);
+    const parsed = raw.length ? JSON.parse(raw.toString('utf8')) : {};
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
+  } catch { return res.status(400).json({ error: 'Invalid request body.' }); }
   const action = body.action;
   const db = createAdminDatabase();
   const userId = userData.user.id;
