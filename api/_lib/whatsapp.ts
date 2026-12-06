@@ -95,3 +95,107 @@ export async function sendWhatsAppText(to: string, text: string): Promise<string
     clearTimeout(timeout);
   }
 }
+
+
+export type WhatsAppStatusUpdate = {
+  providerMessageId: string;
+  status: string;
+  recipientWaId: string | null;
+  providerTimestamp: string | null;
+  errors: Array<{ code?: number; title?: string; message?: string }>;
+};
+
+export function parseWhatsAppStatusUpdates(payload: unknown): WhatsAppStatusUpdate[] {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return [];
+  const root = payload as Record<string, unknown>;
+  if (root.object !== 'whatsapp_business_account' || !Array.isArray(root.entry)) return [];
+  const updates: WhatsAppStatusUpdate[] = [];
+  for (const entry of root.entry) {
+    if (!entry || typeof entry !== 'object' || !Array.isArray((entry as any).changes)) continue;
+    for (const change of (entry as any).changes) {
+      const statuses = change?.value?.statuses;
+      if (!Array.isArray(statuses)) continue;
+      for (const status of statuses) {
+        if (!status || typeof status.id !== 'string' || typeof status.status !== 'string') continue;
+        const timestamp = typeof status.timestamp === 'string' && /^\d{9,12}$/.test(status.timestamp)
+          ? new Date(Number(status.timestamp) * 1000).toISOString()
+          : null;
+        const errors = Array.isArray(status.errors) ? status.errors.slice(0, 3).map((item: any) => ({
+          ...(typeof item?.code === 'number' ? { code: item.code } : {}),
+          ...(typeof item?.title === 'string' ? { title: item.title.slice(0, 160) } : {}),
+          ...(typeof item?.message === 'string' ? { message: item.message.slice(0, 300) } : {}),
+        })) : [];
+        updates.push({
+          providerMessageId: status.id.slice(0, 200),
+          status: status.status.slice(0, 40),
+          recipientWaId: typeof status.recipient_id === 'string' && /^\d{6,20}$/.test(status.recipient_id)
+            ? status.recipient_id
+            : null,
+          providerTimestamp: timestamp,
+          errors,
+        });
+      }
+    }
+  }
+  return updates;
+}
+
+export async function sendWhatsAppTemplate(
+  to: string,
+  templateName: string,
+  languageCode: string,
+  parameters: string[],
+): Promise<string> {
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const accessToken = process.env.WHATSAPP_ACCESS_TOKEN;
+  const version = process.env.WHATSAPP_GRAPH_API_VERSION || 'v27.0';
+  if (!phoneNumberId || !accessToken) throw new Error('WhatsApp Cloud API sending is not configured.');
+  if (
+    !/^v\d+\.\d+$/.test(version) ||
+    !/^\d{6,20}$/.test(to) ||
+    !/^[a-z0-9_]{1,512}$/.test(templateName) ||
+    !/^[a-z]{2}(?:_[A-Z]{2})?$/.test(languageCode) ||
+    !Array.isArray(parameters) ||
+    parameters.length < 1 ||
+    parameters.length > 10 ||
+    parameters.some(value => typeof value !== 'string' || !value.trim() || value.length > 1024)
+  ) {
+    throw new Error('WhatsApp template configuration or parameters are invalid.');
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to,
+        type: 'template',
+        template: {
+          name: templateName,
+          language: { code: languageCode },
+          components: [{
+            type: 'body',
+            parameters: parameters.map(text => ({ type: 'text', text })),
+          }],
+        },
+      }),
+      signal: controller.signal,
+    });
+    const payload = await response.json().catch(() => ({})) as Record<string, any>;
+    if (!response.ok) {
+      const code = typeof payload.error?.code === 'number' ? payload.error.code : response.status;
+      throw new Error(`WhatsApp template send failed (${code}).`);
+    }
+    const messageId = payload.messages?.[0]?.id;
+    if (typeof messageId !== 'string' || !messageId) throw new Error('WhatsApp did not confirm the template message.');
+    return messageId;
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error('WhatsApp template send timed out.');
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
