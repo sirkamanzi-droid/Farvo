@@ -10,7 +10,7 @@ function context(overrides: Partial<FarmContext> = {}): FarmContext {
   return {
     farm: {
       id: 'farm-1', label: 'Home farm', crop: 'Maize', district_name: 'Ntungamo',
-      subcounty: 'Rubaare', location_verification_status: 'verified',
+      subcounty: 'Rubaare', district_unit_id: 'district:ntungamo', subcounty_unit_id: 'subcounty:ntungamo-rubaare', location_verification_status: 'verified',
       location_source: 'administrative_area', farm_size_value: 2.5,
     },
     profile: null, plots: [], farmEvents: [], livestock: [],
