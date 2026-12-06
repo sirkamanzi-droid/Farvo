@@ -103,6 +103,8 @@ export default function AccountScreen() {
         if (!cancelled && response.ok) {
           setWhatsappConnected(Boolean(result.connected));
           setWhatsappWaId(typeof result.waId === 'string' ? result.waId : null);
+          setWhatsappProactiveAvailable(Boolean(result.proactiveAvailable));
+          setWhatsappProactiveEnabled(Boolean(result.proactiveEnabled));
         }
       } catch { /* Account details remain usable when the channel is offline. */ }
     }
