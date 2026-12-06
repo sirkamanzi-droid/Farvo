@@ -771,6 +771,236 @@ async function collectFewsNetMarketPrices() {
   return { checked, inserted, duplicates, changed, failed, skippedStale, skipped: false };
 }
 
+
+type AdminBoundaryFeature = {
+  type?: string;
+  properties?: { id?: string; name?: string };
+  geometry?: { type?: string; coordinates?: unknown };
+};
+let satelliteToken = "";
+let satelliteTokenExpiresAt = 0;
+
+async function getSatelliteAccessToken() {
+  if (satelliteToken && Date.now() < satelliteTokenExpiresAt - 60_000) return satelliteToken;
+  const clientId = Deno.env.get("COPERNICUS_CLIENT_ID") || "";
+  const clientSecret = Deno.env.get("COPERNICUS_CLIENT_SECRET") || "";
+  if (!clientId || !clientSecret) throw new Error("Copernicus server credentials are not configured.");
+  const body = new URLSearchParams({ grant_type: "client_credentials", client_id: clientId, client_secret: clientSecret });
+  const response = await fetch("https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw new Error("Copernicus authentication returned HTTP " + response.status + ".");
+  const payload = await response.json() as { access_token?: string; expires_in?: number };
+  if (!payload.access_token) throw new Error("Copernicus did not return an access token.");
+  satelliteToken = payload.access_token;
+  satelliteTokenExpiresAt = Date.now() + Math.max(60, Number(payload.expires_in) || 300) * 1000;
+  return satelliteToken;
+}
+
+function validateAdminGeometry(feature: AdminBoundaryFeature, expectedId: string) {
+  if (feature.properties?.id !== expectedId || !feature.geometry) return false;
+  const geometry = feature.geometry;
+  if (geometry.type !== "Polygon" && geometry.type !== "MultiPolygon") return false;
+  let positions = 0;
+  let valid = true;
+  const walk = (value: unknown) => {
+    if (!valid) return;
+    if (Array.isArray(value)) {
+      if (value.length >= 2 && typeof value[0] === "number" && typeof value[1] === "number") {
+        positions++;
+        const [longitude, latitude] = value as number[];
+        if (!Number.isFinite(longitude) || !Number.isFinite(latitude) ||
+            longitude < 27 || longitude > 36 || latitude < -2 || latitude > 6) valid = false;
+      } else for (const child of value) walk(child);
+    } else valid = false;
+  };
+  walk(geometry.coordinates);
+  return valid && positions >= 4 && positions <= 25_000;
+}
+
+const SATELLITE_EVALSCRIPT = `//VERSION=3
+function setup() {
+  return {
+    input: [{ bands: ["B04", "B08", "SCL", "dataMask"] }],
+    output: [
+      { id: "data", bands: 1, sampleType: "FLOAT32" },
+      { id: "dataMask", bands: 1 }
+    ]
+  };
+}
+function evaluatePixel(samples) {
+  const denominator = samples.B08 + samples.B04;
+  const clearLand = samples.SCL === 4 || samples.SCL === 5;
+  const valid = samples.dataMask === 1 && clearLand && denominator > 0;
+  const ndvi = valid ? (samples.B08 - samples.B04) / denominator : 0;
+  return { data: [ndvi], dataMask: [valid ? 1 : 0] };
+}`;
+
+async function loadAdminBoundaryFeatures(scope: "district" | "subcounty") {
+  const url = new URL("https://data.mnwll.tech/api/geo/" + (scope === "district" ? "districts" : "subcounties"));
+  const response = await fetch(url, { headers: { Accept: "application/geo+json, application/json" }, signal: AbortSignal.timeout(15_000) });
+  if (!response.ok || new URL(response.url).hostname !== "data.mnwll.tech") {
+    throw new Error("Uganda administrative boundary source returned an invalid response.");
+  }
+  const raw = await response.text();
+  if (raw.length > 6_000_000) throw new Error("Administrative boundary response exceeded the 6 MB safety limit.");
+  const payload = JSON.parse(raw) as { type?: string; features?: AdminBoundaryFeature[] };
+  if (payload.type !== "FeatureCollection" || !Array.isArray(payload.features)) {
+    throw new Error("Administrative boundary source did not return a GeoJSON FeatureCollection.");
+  }
+  return new Map(payload.features.map(feature => [String(feature.properties?.id || ""), feature]));
+}
+
+async function collectSatelliteCropObservations() {
+  const clientId = Deno.env.get("COPERNICUS_CLIENT_ID") || "";
+  const clientSecret = Deno.env.get("COPERNICUS_CLIENT_SECRET") || "";
+  if (!clientId || !clientSecret) return { skipped: true, reason: "copernicus_credentials_missing", unitsChecked: 0, observationsStored: 0, failed: 0 };
+
+  const { data: farms, error: farmsError } = await db.from("farms")
+    .select("district_unit_id,district_name,subcounty_unit_id,subcounty,location_verification_status")
+    .eq("location_verification_status", "verified")
+    .limit(2000);
+  if (farmsError) throw farmsError;
+
+  const units = new Map<string, { admin_unit_id: string; admin_unit_name: string; spatial_scope: "district" | "subcounty" }>();
+  for (const farm of farms || []) {
+    const id = typeof farm.subcounty_unit_id === "string" && farm.subcounty_unit_id.startsWith("subcounty:")
+      ? farm.subcounty_unit_id
+      : typeof farm.district_unit_id === "string" && farm.district_unit_id.startsWith("district:")
+        ? farm.district_unit_id : "";
+    if (!id) continue;
+    const spatialScope = id.startsWith("subcounty:") ? "subcounty" : "district";
+    const name = spatialScope === "subcounty" ? String(farm.subcounty || "") : String(farm.district_name || "");
+    if (name) units.set(spatialScope + ":" + id, { admin_unit_id: id, admin_unit_name: name, spatial_scope: spatialScope });
+  }
+  if (!units.size) return { skipped: true, reason: "no_verified_administrative_units", unitsChecked: 0, observationsStored: 0, failed: 0 };
+
+  const unitList = [...units.values()];
+  const { data: states, error: statesError } = await db.from("administrative_satellite_collection_state")
+    .select("admin_unit_id,spatial_scope,last_success_at")
+    .in("admin_unit_id", unitList.map(unit => unit.admin_unit_id));
+  if (statesError) throw statesError;
+  const lastSuccess = new Map((states || []).map(row => [row.spatial_scope + ":" + row.admin_unit_id, row.last_success_at]));
+  const due = unitList.filter(unit => {
+    const checked = lastSuccess.get(unit.spatial_scope + ":" + unit.admin_unit_id);
+    return !checked || Date.now() - Date.parse(checked) >= 20 * 24 * 60 * 60 * 1000;
+  }).sort((a, b) => {
+    const aDate = Date.parse(lastSuccess.get(a.spatial_scope + ":" + a.admin_unit_id) || "1970-01-01");
+    const bDate = Date.parse(lastSuccess.get(b.spatial_scope + ":" + b.admin_unit_id) || "1970-01-01");
+    return aDate - bDate;
+  }).slice(0, 12);
+  if (!due.length) return { skipped: true, reason: "all_registered_units_recently_checked", unitsChecked: 0, observationsStored: 0, failed: 0 };
+
+  const token = await getSatelliteAccessToken();
+  const featureMaps: Partial<Record<"district" | "subcounty", Map<string, AdminBoundaryFeature>>> = {};
+  for (const scope of new Set(due.map(unit => unit.spatial_scope))) featureMaps[scope] = await loadAdminBoundaryFeatures(scope);
+
+  const from = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString();
+  const to = new Date().toISOString();
+  let observationsStored = 0, failed = 0, unitsChecked = 0;
+  const errors: string[] = [];
+  for (let offset = 0; offset < due.length; offset += 3) {
+    const batch = due.slice(offset, offset + 3);
+    const results = await Promise.all(batch.map(async unit => {
+      const stateKey = { admin_unit_id: unit.admin_unit_id, admin_unit_name: unit.admin_unit_name, spatial_scope: unit.spatial_scope, last_checked_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+      try {
+        const feature = featureMaps[unit.spatial_scope]?.get(unit.admin_unit_id);
+        if (!feature || !validateAdminGeometry(feature, unit.admin_unit_id)) throw new Error("No valid matching administrative polygon was found.");
+        const requestBody = {
+          input: {
+            bounds: {
+              geometry: feature.geometry,
+              properties: { crs: "http://www.opengis.net/def/crs/EPSG/0/4326" },
+            },
+            data: [{ type: "sentinel-2-l2a", dataFilter: { maxCloudCoverage: 80, mosaickingOrder: "leastCC" } }],
+          },
+          aggregation: {
+            timeRange: { from, to },
+            aggregationInterval: { of: "P30D" },
+            evalscript: SATELLITE_EVALSCRIPT,
+            resx: 10,
+            resy: 10,
+          },
+        };
+        const response = await fetch("https://sh.dataspace.copernicus.eu/statistics/v1", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify(requestBody),
+          signal: AbortSignal.timeout(25_000),
+        });
+        if (!response.ok) throw new Error("Copernicus Statistical API returned HTTP " + response.status + ".");
+        const payload = await response.json() as { data?: Array<Record<string, any>> };
+        if (!Array.isArray(payload.data)) throw new Error("Copernicus returned an unexpected statistics response.");
+        const rows = [];
+        for (const interval of payload.data) {
+          const stats = interval.outputs?.data?.bands?.B0?.stats || {};
+          const sampleCount = Number(stats.sampleCount);
+          const noDataCount = Number(stats.noDataCount);
+          const geometryPixelCount = Number(interval.geometryPixelCount);
+          const validCount = sampleCount - noDataCount;
+          const mean = Number(stats.mean);
+          const stDev = Number(stats.stDev);
+          const coverage = geometryPixelCount > 0 ? validCount / geometryPixelCount * 100 : NaN;
+          const periodStart = typeof interval.interval?.from === "string" ? interval.interval.from.slice(0, 10) : "";
+          const periodEnd = typeof interval.interval?.to === "string" ? interval.interval.to.slice(0, 10) : "";
+          if (!periodStart || !periodEnd || !Number.isFinite(mean) || mean < -1 || mean > 1 ||
+              !Number.isFinite(coverage) || coverage < 0 || coverage > 100 || !Number.isFinite(validCount) || validCount < 0) continue;
+          rows.push({
+            admin_unit_id: unit.admin_unit_id,
+            admin_unit_name: unit.admin_unit_name,
+            spatial_scope: unit.spatial_scope,
+            observation_date: periodEnd,
+            period_start: periodStart,
+            period_end: periodEnd,
+            index_name: "NDVI",
+            mean_value: mean,
+            standard_deviation: Number.isFinite(stDev) ? stDev : null,
+            valid_pixel_percent: Number(coverage.toFixed(2)),
+            cloud_percent: null,
+            sample_count: Math.floor(validCount),
+            spatial_resolution_m: 10,
+            source: "Copernicus Sentinel-2 L2A",
+            source_product: "sentinel-2-l2a",
+            provider_metadata: {
+              geometry_pixel_count: geometryPixelCount,
+              no_data_count: noDataCount,
+              aggregation_interval: "P30D",
+              cloud_filter_percent: 80,
+              mask: "Sentinel-2 SCL clear land classes 4 and 5; no-data excluded",
+              boundary_source: "uganda-locale / Uganda Open Data, CC BY 4.0",
+              boundary_source_url: "https://opendata.ssmusoke.dev/public/datasets/administrative-boundaries",
+            },
+          });
+        }
+        if (rows.length) {
+          const { error: upsertError } = await db.from("administrative_satellite_observations")
+            .upsert(rows, { onConflict: "admin_unit_id,spatial_scope,observation_date,index_name" });
+          if (upsertError) throw upsertError;
+        }
+        const { error: stateError } = await db.from("administrative_satellite_collection_state")
+          .upsert({ ...stateKey, last_success_at: new Date().toISOString(), last_error: null }, { onConflict: "admin_unit_id,spatial_scope" });
+        if (stateError) throw stateError;
+        return { checked: 1, stored: rows.length, failed: 0 };
+      } catch (error) {
+        const message = error instanceof Error ? error.message.slice(0, 350) : "Satellite collection failed.";
+        await db.from("administrative_satellite_collection_state")
+          .upsert({ ...stateKey, last_error: message }, { onConflict: "admin_unit_id,spatial_scope" });
+        return { checked: 1, stored: 0, failed: 1, message };
+      }
+    }));
+    for (const result of results) {
+      unitsChecked += result.checked;
+      observationsStored += result.stored;
+      failed += result.failed;
+      if ("message" in result && result.message) errors.push(result.message);
+    }
+  }
+  return { skipped: false, unitsChecked, observationsStored, failed, errors: errors.slice(0, 5) };
+}
+
 async function expireStaleItems() {
   const { data, error } = await db.from("agri_intelligence_items")
     .update({ verification_status: "expired", is_published: false })
