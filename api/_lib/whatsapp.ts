@@ -66,7 +66,7 @@ export async function sendWhatsAppText(to: string, text: string): Promise<string
   const body = text.trim().slice(0, 3800);
   if (!body) throw new Error('WhatsApp message cannot be empty.');
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
+  const timeout = setTimeout(() => controller.abort(), 8000);
   try {
     const response = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
       method: 'POST',
