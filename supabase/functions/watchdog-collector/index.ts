@@ -1045,6 +1045,7 @@ Deno.serve(async (request: Request) => {
     let rss = { checked: 0, inserted: 0, duplicates: 0, failed: 0 };
     let dms = { checked: 0, inserted: 0, duplicates: 0, changed: 0, skippedExpired: 0 };
     let fews = { checked: 0, inserted: 0, duplicates: 0, changed: 0, failed: 0, skippedStale: 0 };
+    let satellite = { skipped: true, reason: "not_run", unitsChecked: 0, observationsStored: 0, failed: 0 };
     let failed = 0;
     try { eonet = await collectEonet(); }
     catch (error) { failed++; console.error("NASA EONET collection failed:", error instanceof Error ? error.message : "Unknown error"); }
@@ -1054,6 +1055,8 @@ Deno.serve(async (request: Request) => {
     catch (error) { failed++; console.error("FEWS NET market collection failed:", error instanceof Error ? error.message : "Unknown error"); }
     try { rss = await collectApprovedRss(); }
     catch (error) { failed++; console.error("Approved RSS collection failed:", error instanceof Error ? error.message : "Unknown error"); }
+    try { satellite = await collectSatelliteCropObservations(); }
+    catch (error) { failed++; console.error("Satellite crop collection failed:", error instanceof Error ? error.message : "Unknown error"); }
     let expired = 0;
     try { expired = await expireStaleItems(); }
     catch (error) { failed++; console.error("Intelligence expiry sweep failed:", error instanceof Error ? error.message : "Unknown error"); }
@@ -1068,6 +1071,7 @@ Deno.serve(async (request: Request) => {
         uganda_dms_cap: dms,
         fews_net_market_prices: fews,
         approved_rss: rss,
+        satellite_crop_intelligence: satellite,
       },
       expired,
       changed: eonet.changed || 0,
