@@ -49,9 +49,10 @@ async function streamGroqModel(
   messages: Array<{ role: 'user' | 'assistant'; content: string }>,
   systemInstruction: string,
   sendChunk: (text: string) => void,
+  timeoutMs = 26000,
 ): Promise<string> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 26000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let answer = '';
   let emitted = false;
 
@@ -142,15 +143,19 @@ async function streamKatoAnswer(
   messages: Array<{ role: 'user' | 'assistant'; content: string }>,
   systemInstruction: string,
   sendChunk: (text: string) => void,
+  whatsappFastMode = false,
 ): Promise<string> {
-  // Both models are available on Groq's free developer tier; use the faster
-  // 20B model first and the larger 120B model only if the first fails early.
-  const models = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'];
+  // WhatsApp runs inside the webhook's bounded serverless window. Use the
+  // faster model with a shorter timeout there; app chat keeps its fallback.
+  const models = whatsappFastMode
+    ? ['openai/gpt-oss-20b']
+    : ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'];
+  const timeoutMs = whatsappFastMode ? 14000 : 26000;
   let lastError: unknown;
 
   for (const model of models) {
     try {
-      return await streamGroqModel(model, messages, systemInstruction, sendChunk);
+      return await streamGroqModel(model, messages, systemInstruction, sendChunk, timeoutMs);
     } catch (error) {
       lastError = error;
       const emitted = Boolean((error as any)?.streamEmitted);
@@ -601,7 +606,7 @@ ${agriculturalAssessment ? JSON.stringify(agriculturalAssessment) : 'No verified
         console.info('Kato first token timing', { milliseconds: Date.now() - requestStartedAt });
       }
       res.write(JSON.stringify({ text }) + '\n');
-    });
+    }, isInternal);
     console.info('Kato total response timing', { milliseconds: Date.now() - requestStartedAt, characters: answer.length });
     res.write(JSON.stringify({ done: true, content: answer }) + '\n');
     return res.end();
