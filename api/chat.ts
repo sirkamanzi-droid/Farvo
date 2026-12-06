@@ -130,7 +130,7 @@ async function streamGroqModel(
     return answer.trim();
   } catch (error) {
     if (controller.signal.aborted) {
-      throw new ProviderHttpError(408, 'Groq request timed out after 22 seconds.');
+      throw new ProviderHttpError(408, `Groq request timed out after ${Math.round(timeoutMs / 1000)} seconds.`);
     }
     (error as any).streamEmitted = emitted;
     throw error;
