@@ -162,7 +162,7 @@ async function processWhatsAppKatoMessage(
     }
     selectedFarmId = farms[0].id;
   }
-  const farm = farms.find(item => item.id === selectedFarmId);
+  let farm = farms.find(item => item.id === selectedFarmId);
   if (!farm) {
     selectedFarmId = null;
     conversationId = null;
@@ -172,6 +172,7 @@ async function processWhatsAppKatoMessage(
       return;
     }
     selectedFarmId = farms[0].id;
+    farm = farms[0];
   }
 
   if (!conversationId) {
@@ -217,7 +218,7 @@ async function processWhatsAppKatoMessage(
   const timeout = setTimeout(() => controller.abort(), 27000);
   let response: Response;
   try {
-    response = await fetch(`https://${host.replace(/^https?:\\/\\//, '')}/api/chat`, {
+    response = await fetch(`https://${host.replace(/^https?:\/\//, '')}/api/chat`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
