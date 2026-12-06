@@ -284,32 +284,35 @@ export async function dispatchWhatsAppOutboundMessages(db: SupabaseClient, limit
       .eq('status', 'pending')
       .select('id')
       .maybeSingle();
-    if (claimError) throw claimError;
+    if (claimError) {
+      console.error('Could not claim WhatsApp alert:', claimError.message);
+      return 'failed' as const;
+    }
     if (!claimed) return 'skipped' as const;
 
-    const { data: connection, error: connectionError } = await db.from('farmer_whatsapp_connections')
-      .select('wa_id,whatsapp_proactive_consent_at,whatsapp_opted_out_at')
-      .eq('user_id', row.user_id)
-      .maybeSingle();
-    if (connectionError) throw connectionError;
-    if (
-      !connection?.wa_id ||
-      !connection.whatsapp_proactive_consent_at ||
-      connection.whatsapp_opted_out_at ||
-      connection.wa_id !== row.recipient_wa_id
-    ) {
-      await db.from('whatsapp_outbound_messages').update({
-        status: 'cancelled', last_error: 'WhatsApp consent was withdrawn before delivery.',
-      }).eq('id', row.id);
-      if (row.delivery_log_id) {
-        await db.from('farmer_intelligence_delivery_log').update({
-          status: 'cancelled', failure_reason: 'WhatsApp consent was withdrawn before delivery.',
-        }).eq('id', row.delivery_log_id);
-      }
-      return 'skipped' as const;
-    }
-
     try {
+      const { data: connection, error: connectionError } = await db.from('farmer_whatsapp_connections')
+        .select('wa_id,whatsapp_proactive_consent_at,whatsapp_opted_out_at')
+        .eq('user_id', row.user_id)
+        .maybeSingle();
+      if (connectionError) throw connectionError;
+      if (
+        !connection?.wa_id ||
+        !connection.whatsapp_proactive_consent_at ||
+        connection.whatsapp_opted_out_at ||
+        connection.wa_id !== row.recipient_wa_id
+      ) {
+        await db.from('whatsapp_outbound_messages').update({
+          status: 'cancelled', last_error: 'WhatsApp consent was withdrawn before delivery.',
+        }).eq('id', row.id);
+        if (row.delivery_log_id) {
+          await db.from('farmer_intelligence_delivery_log').update({
+            status: 'cancelled', failure_reason: 'WhatsApp consent was withdrawn before delivery.',
+          }).eq('id', row.delivery_log_id);
+        }
+        return 'skipped' as const;
+      }
+
       const parameters = Array.isArray(row.template_parameters)
         ? row.template_parameters.filter((value: unknown) => typeof value === 'string').slice(0, 10)
         : [];
@@ -385,7 +388,6 @@ export async function dispatchWhatsAppOutboundMessages(db: SupabaseClient, limit
       return 'failed' as const;
     }
   }));
-
   return {
     considered: pending.length,
     sent: results.filter(result => result === 'sent').length,
@@ -454,7 +456,7 @@ export async function createWhatsAppFarmerNotifications(db: SupabaseClient, item
       farm_id: farm.id,
       item_id: item.id,
       farm,
-      relevance_reason: `Matched ${assets.length ? assets.join(', ') : farm.crop} with ${geographicLabel || 'the verified farm location'}.`,
+      relevance_reason: `Matched ${assets.length ? assets.join(', ') : (farm.crop || 'registered farm')} with ${geographicLabel || 'the verified farm location'}.`,
     });
   }
 
