@@ -32,6 +32,12 @@ export default function AccountScreen() {
   const [preferenceError, setPreferenceError] = useState('');
   const [preferenceNotice, setPreferenceNotice] = useState('');
   const [preferredTime, setPreferredTime] = useState('08:00');
+  const [whatsappConnected, setWhatsappConnected] = useState(false);
+  const [whatsappWaId, setWhatsappWaId] = useState<string | null>(null);
+  const [whatsappCode, setWhatsappCode] = useState<string | null>(null);
+  const [whatsappBusy, setWhatsappBusy] = useState(false);
+  const [whatsappError, setWhatsappError] = useState('');
+  const [whatsappNotice, setWhatsappNotice] = useState('');
 
   const updatesEnabled = useMemo(
     () => Boolean(profile?.proactive_contact_consent_at) && profile?.preferred_channel === 'in_app',
@@ -77,6 +83,53 @@ export default function AccountScreen() {
     void loadProfile();
     return () => { cancelled = true; };
   }, []);
+
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadWhatsAppStatus() {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      try {
+        const response = await fetch('/api/farm-decision?channel=whatsapp-link', {
+          method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'status' }), cache: 'no-store',
+        });
+        const result = await response.json();
+        if (!cancelled && response.ok) {
+          setWhatsappConnected(Boolean(result.connected));
+          setWhatsappWaId(typeof result.waId === 'string' ? result.waId : null);
+        }
+      } catch { /* Account details remain usable when the channel is offline. */ }
+    }
+    void loadWhatsAppStatus();
+    return () => { cancelled = true; };
+  }, []);
+
+  async function manageWhatsApp(action: 'create' | 'disconnect') {
+    setWhatsappBusy(true); setWhatsappError(''); setWhatsappNotice('');
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) { setWhatsappError('Your session expired. Sign in again.'); setWhatsappBusy(false); return; }
+    try {
+      const response = await fetch('/api/farm-decision?channel=whatsapp-link', {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }), cache: 'no-store',
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'WhatsApp could not be updated.');
+      if (action === 'create') {
+        setWhatsappCode(result.code);
+        setWhatsappNotice('Your one-time link code is ready. It expires in 10 minutes.');
+      } else {
+        setWhatsappConnected(false); setWhatsappWaId(null); setWhatsappCode(null);
+        setWhatsappNotice('WhatsApp has been disconnected from this Omulimi account.');
+      }
+    } catch (err) {
+      setWhatsappError(err instanceof Error ? err.message : 'WhatsApp could not be updated.');
+    } finally { setWhatsappBusy(false); }
+  }
 
   async function saveCommunicationPreferences(enabled: boolean) {
     setSavingPreferences(true);
