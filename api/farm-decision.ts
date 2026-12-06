@@ -80,17 +80,53 @@ async function sendAndRecordWhatsAppReply(
   userId: string | null,
   messageText: string,
   kind = 'kato_reply',
+  inboundProviderMessageId = 'system',
 ) {
-  const providerMessageId = await sendWhatsAppText(to, messageText);
-  const { error } = await db.from('whatsapp_outbound_messages').insert({
-    provider_message_id: providerMessageId,
+  const requestKey = `whatsapp:${inboundProviderMessageId}:${kind}`;
+  let outboundId: string;
+  const { data: created, error: createError } = await db.from('whatsapp_outbound_messages').insert({
+    request_key: requestKey,
     user_id: userId,
     recipient_wa_id: to,
     message_kind: kind,
     message_text: messageText.slice(0, 4000),
-  });
-  if (error && error.code !== '23505') throw error;
-  return providerMessageId;
+    status: 'pending',
+  }).select('id').maybeSingle();
+  if (!createError) {
+    if (!created?.id) throw new Error('Could not reserve the WhatsApp reply.');
+    outboundId = created.id;
+  } else if (createError.code === '23505') {
+    const { data: existing, error: existingError } = await db.from('whatsapp_outbound_messages')
+      .select('id,status,provider_message_id')
+      .eq('request_key', requestKey).single();
+    if (existingError) throw existingError;
+    if (existing.status === 'sent' || existing.status === 'pending') return existing.provider_message_id || null;
+    const { error: retryError } = await db.from('whatsapp_outbound_messages')
+      .update({ status: 'pending', last_error: null })
+      .eq('id', existing.id).eq('status', 'failed');
+    if (retryError) throw retryError;
+    outboundId = existing.id;
+  } else {
+    throw createError;
+  }
+
+  try {
+    const providerMessageId = await sendWhatsAppText(to, messageText);
+    const { error: updateError } = await db.from('whatsapp_outbound_messages').update({
+      provider_message_id: providerMessageId,
+      status: 'sent',
+      sent_at: new Date().toISOString(),
+      last_error: null,
+    }).eq('id', outboundId);
+    if (updateError) throw updateError;
+    return providerMessageId;
+  } catch (error) {
+    await db.from('whatsapp_outbound_messages').update({
+      status: 'failed',
+      last_error: error instanceof Error ? error.message.slice(0, 300) : 'WhatsApp send failed.',
+    }).eq('id', outboundId);
+    throw error;
+  }
 }
 
 async function listFarmerFarms(db: ReturnType<typeof createAdminDatabase>, userId: string) {
@@ -118,7 +154,7 @@ async function processWhatsAppKatoMessage(
   const farms = await listFarmerFarms(db, userId);
   if (!farms.length) {
     await sendAndRecordWhatsAppReply(db, message.senderWaId, userId,
-      'Your WhatsApp is linked, but no farm is registered on this Omulimi account yet. Open Omulimi, add your farm, then message Kato again.', 'account_help');
+      'Your WhatsApp is linked, but no farm is registered on this Omulimi account yet. Open Omulimi, add your farm, then message Kato again.', 'account_help', message.providerMessageId);
     return;
   }
 
@@ -132,7 +168,7 @@ async function processWhatsAppKatoMessage(
 
   if (/^(farms|my farms|list farms)$/i.test(text)) {
     await sendAndRecordWhatsAppReply(db, message.senderWaId, userId,
-      `Your farms in Omulimi:\n${formatFarmChoices(farms)}\n\nTo choose one, reply USE followed by its number (for example: USE 1).`, 'farm_selection');
+      `Your farms in Omulimi:\n${formatFarmChoices(farms)}\n\nTo choose one, reply USE followed by its number (for example: USE 1).`, 'farm_selection', message.providerMessageId);
     return;
   }
 
@@ -142,7 +178,7 @@ async function processWhatsAppKatoMessage(
     const farm = farms[index];
     if (!farm) {
       await sendAndRecordWhatsAppReply(db, message.senderWaId, userId,
-        `I couldn't find that farm number. Reply FARMS to see your list.\n\n${formatFarmChoices(farms)}`, 'farm_selection');
+        `I couldn't find that farm number. Reply FARMS to see your list.\n\n${formatFarmChoices(farms)}`, 'farm_selection', message.providerMessageId);
       return;
     }
     const { error } = await db.from('whatsapp_conversation_state').upsert({
@@ -150,7 +186,7 @@ async function processWhatsAppKatoMessage(
     }, { onConflict: 'user_id' });
     if (error) throw error;
     await sendAndRecordWhatsAppReply(db, message.senderWaId, userId,
-      `Selected ${farm.label || 'your farm'} in ${farm.district_name || 'your saved district'}. Ask Kato your farming question.`, 'farm_selection');
+      `Selected ${farm.label || 'your farm'} in ${farm.district_name || 'your saved district'}. Ask Kato your farming question.`, 'farm_selection', message.providerMessageId);
     return;
   }
 
@@ -158,7 +194,7 @@ async function processWhatsAppKatoMessage(
     conversationId = null;
     if (farms.length > 1) {
       await sendAndRecordWhatsAppReply(db, message.senderWaId, userId,
-        `Which farm are you asking about?\n${formatFarmChoices(farms)}\n\nReply USE 1, USE 2, and so on. You can change farms any time by sending FARMS.`, 'farm_selection');
+        `Which farm are you asking about?\n${formatFarmChoices(farms)}\n\nReply USE 1, USE 2, and so on. You can change farms any time by sending FARMS.`, 'farm_selection', message.providerMessageId);
       return;
     }
     selectedFarmId = farms[0].id;
@@ -169,7 +205,7 @@ async function processWhatsAppKatoMessage(
     conversationId = null;
     if (farms.length > 1) {
       await sendAndRecordWhatsAppReply(db, message.senderWaId, userId,
-        `Your previously selected farm is no longer available. Reply FARMS to choose another.\n${formatFarmChoices(farms)}`, 'farm_selection');
+        `Your previously selected farm is no longer available. Reply FARMS to choose another.\n${formatFarmChoices(farms)}`, 'farm_selection', message.providerMessageId);
       return;
     }
     selectedFarmId = farms[0].id;
@@ -186,7 +222,7 @@ async function processWhatsAppKatoMessage(
   if (rateError) throw rateError;
   if ((recentMessages || 0) > 5) {
     await sendAndRecordWhatsAppReply(db, message.senderWaId, userId,
-      'You have sent several messages in a short time. Please wait a few minutes, then send your next question.', 'rate_limit');
+      'You have sent several messages in a short time. Please wait a few minutes, then send your next question.', 'rate_limit', message.providerMessageId);
     return;
   }
 
@@ -281,7 +317,7 @@ async function processWhatsAppKatoMessage(
   await db.from('kato_conversations').update({
     title: question.slice(0, 58), updated_at: new Date().toISOString(),
   }).eq('id', conversationId).eq('user_id', userId);
-  await sendAndRecordWhatsAppReply(db, message.senderWaId, userId, answer, 'kato_reply');
+  await sendAndRecordWhatsAppReply(db, message.senderWaId, userId, answer, 'kato_reply', message.providerMessageId);
 }
 
 async function handleWhatsAppWebhook(req: VercelRequest, res: VercelResponse) {
@@ -366,7 +402,7 @@ async function handleWhatsAppWebhook(req: VercelRequest, res: VercelResponse) {
           if (rateError) throw rateError;
           if ((count || 0) > 5) {
             await sendAndRecordWhatsAppReply(db, message.senderWaId, null,
-              'Too many linking attempts. Please wait a few minutes and request a new code in Omulimi Account Settings.', 'account_help');
+              'Too many linking attempts. Please wait a few minutes and request a new code in Omulimi Account Settings.', 'account_help', message.providerMessageId);
           } else {
             const codeHash = createHash('sha256').update(linkMatch[1]).digest('hex');
             const { data: linkResult, error: linkError } = await db.rpc('consume_whatsapp_link_challenge', {
@@ -375,13 +411,13 @@ async function handleWhatsAppWebhook(req: VercelRequest, res: VercelResponse) {
             if (linkError) throw linkError;
             if (linkResult === 'linked') {
               await sendAndRecordWhatsAppReply(db, message.senderWaId, null,
-                'WhatsApp is now connected to your Omulimi account. You can ask Kato about any of your registered farms here. Connecting WhatsApp does not turn on proactive farm updates.', 'account_linked');
+                'WhatsApp is now connected to your Omulimi account. You can ask Kato about any of your registered farms here. Connecting WhatsApp does not turn on proactive farm updates.', 'account_linked', message.providerMessageId);
             } else if (linkResult === 'number_already_linked') {
               await sendAndRecordWhatsAppReply(db, message.senderWaId, null,
-                'This WhatsApp number is already connected to another Omulimi account. If you think this is a mistake, contact Omulimi support.', 'account_help');
+                'This WhatsApp number is already connected to another Omulimi account. If you think this is a mistake, contact Omulimi support.', 'account_help', message.providerMessageId);
             } else {
               await sendAndRecordWhatsAppReply(db, message.senderWaId, null,
-                'That linking code is invalid or expired. Return to Omulimi Account Settings and request a fresh code.', 'account_help');
+                'That linking code is invalid or expired. Return to Omulimi Account Settings and request a fresh code.', 'account_help', message.providerMessageId);
             }
           }
         } else {
@@ -390,17 +426,17 @@ async function handleWhatsAppWebhook(req: VercelRequest, res: VercelResponse) {
           if (connectionError) throw connectionError;
           if (!connection) {
             await sendAndRecordWhatsAppReply(db, message.senderWaId, null,
-              'To use Kato here, first sign in to Omulimi, open Account Settings, and connect this WhatsApp number.', 'account_help');
+              'To use Kato here, first sign in to Omulimi, open Account Settings, and connect this WhatsApp number.', 'account_help', message.providerMessageId);
           } else if (message.requestsOptOut) {
             const { error: optOutError } = await db.from('farmer_whatsapp_connections')
               .update({ whatsapp_proactive_consent_at: null, whatsapp_opted_out_at: new Date().toISOString(), updated_at: new Date().toISOString() })
               .eq('user_id', connection.user_id);
             if (optOutError) throw optOutError;
             await sendAndRecordWhatsAppReply(db, message.senderWaId, connection.user_id,
-              'You are opted out of proactive WhatsApp farm updates. You can still message Kato whenever you need farming help.', 'opt_out_confirmation');
+              'You are opted out of proactive WhatsApp farm updates. You can still message Kato whenever you need farming help.', 'opt_out_confirmation', message.providerMessageId);
           } else if (typeof message.text !== 'string' || !message.text.trim()) {
             await sendAndRecordWhatsAppReply(db, message.senderWaId, connection.user_id,
-              'I can read text messages right now. Please type your farming question to Kato.', 'unsupported_message');
+              'I can read text messages right now. Please type your farming question to Kato.', 'unsupported_message', message.providerMessageId);
           } else {
             await processWhatsAppKatoMessage(db, message, connection.user_id);
           }
