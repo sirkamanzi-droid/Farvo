@@ -39,6 +39,8 @@ export default function AccountScreen() {
   const [whatsappBusy, setWhatsappBusy] = useState(false);
   const [whatsappError, setWhatsappError] = useState('');
   const [whatsappNotice, setWhatsappNotice] = useState('');
+  const [whatsappProactiveAvailable, setWhatsappProactiveAvailable] = useState(false);
+  const [whatsappProactiveEnabled, setWhatsappProactiveEnabled] = useState(false);
 
   const updatesEnabled = useMemo(
     () => Boolean(profile?.proactive_contact_consent_at) && profile?.preferred_channel === 'in_app',
@@ -122,9 +124,32 @@ export default function AccountScreen() {
       if (!response.ok) throw new Error(result.error || 'Could not refresh WhatsApp status.');
       setWhatsappConnected(Boolean(result.connected));
       setWhatsappWaId(typeof result.waId === 'string' ? result.waId : null);
-      if (result.connected) { setWhatsappCode(null); setWhatsappNotice('WhatsApp is now connected to this Omulimi account.'); }
+      setWhatsappProactiveAvailable(Boolean(result.proactiveAvailable));
+      setWhatsappProactiveEnabled(Boolean(result.proactiveEnabled));
+      if (result.connected) { setWhatsappCode(null); }
     } catch (err) {
       setWhatsappError(err instanceof Error ? err.message : 'Could not refresh WhatsApp status.');
+    } finally { setWhatsappBusy(false); }
+  }
+
+  async function setWhatsAppProactiveConsent(enabled: boolean) {
+    setWhatsappBusy(true); setWhatsappError(''); setWhatsappNotice('');
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) { setWhatsappError('Your session expired. Sign in again.'); setWhatsappBusy(false); return; }
+    try {
+      const response = await fetch('/api/farm-decision?channel=whatsapp-link', {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'set-proactive-consent', enabled }), cache: 'no-store',
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'WhatsApp alert preference could not be updated.');
+      setWhatsappProactiveEnabled(Boolean(result.proactiveEnabled));
+      setWhatsappNotice(enabled
+        ? 'WhatsApp farm alerts are enabled. Routine alerts are limited to one in seven days; urgent alerts require verified approval.'
+        : 'WhatsApp farm alerts are disabled. You can still message Kato.');
+    } catch (err) {
+      setWhatsappError(err instanceof Error ? err.message : 'WhatsApp alert preference could not be updated.');
     } finally { setWhatsappBusy(false); }
   }
 
@@ -146,6 +171,7 @@ export default function AccountScreen() {
         setWhatsappNotice('Your one-time link code is ready. It expires in 10 minutes.');
       } else {
         setWhatsappConnected(false); setWhatsappWaId(null); setWhatsappCode(null);
+        setWhatsappProactiveEnabled(false); setWhatsappProactiveAvailable(false);
         setWhatsappNotice('WhatsApp has been disconnected from this Omulimi account.');
       }
     } catch (err) {
@@ -255,6 +281,17 @@ export default function AccountScreen() {
               <div className="mt-4 rounded-xl border border-[#cbd9c6] bg-[#e7eddf] p-3">
                 <p className="text-sm font-semibold text-[#285b40]">WhatsApp connected</p>
                 <p className="mt-1 text-xs text-[#47634d]">Linked number ending {whatsappWaId || '••••'}.</p>
+                {whatsappProactiveAvailable ? (
+                  <label className="mt-3 flex items-start gap-3 rounded-xl border border-[#d9cfbc] bg-white p-3 text-sm text-soil-700">
+                    <input type="checkbox" className="mt-1 h-4 w-4 accent-[#285b40]" checked={whatsappProactiveEnabled} disabled={whatsappBusy} onChange={(event) => void setWhatsAppProactiveConsent(event.target.checked)} />
+                    <span>
+                      <strong className="block text-soil-900">Allow proactive WhatsApp farm alerts</strong>
+                      <span className="mt-1 block text-xs leading-5 text-soil-600">Only verified, relevant information. Routine alerts are limited to one in seven days. You can turn this off here or send STOP at any time.</span>
+                    </span>
+                  </label>
+                ) : (
+                  <p className="mt-3 rounded-xl border border-[#e4dac7] bg-white p-3 text-xs leading-5 text-soil-600">Proactive WhatsApp alerts are not activated yet. They stay off until the official approved message template is configured.</p>
+                )}
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" disabled={whatsappBusy} onClick={() => void refreshWhatsAppStatus()} className="min-h-10 rounded-xl border border-[#b7c9b2] bg-white px-3 text-sm font-semibold text-[#285b40] disabled:opacity-50">Refresh status</button>
                   <button type="button" disabled={whatsappBusy} onClick={() => void manageWhatsApp('disconnect')} className="min-h-10 rounded-xl border border-[#d9cfbc] bg-white px-3 text-sm font-semibold text-soil-700 disabled:opacity-50">{whatsappBusy ? 'Please wait…' : 'Disconnect'}</button>
