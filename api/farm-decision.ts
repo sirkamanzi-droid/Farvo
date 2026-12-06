@@ -217,6 +217,7 @@ async function processWhatsAppKatoMessage(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 27000);
   let response: Response;
+  let raw = '';
   try {
     response = await fetch(`https://${host.replace(/^https?:\/\//, '')}/api/chat`, {
       method: 'POST',
@@ -233,11 +234,11 @@ async function processWhatsAppKatoMessage(
       }),
       signal: controller.signal,
     });
+    raw = await response.text();
   } finally {
     clearTimeout(timeout);
   }
-  if (!response.ok || !response.body) throw new Error(`Kato returned HTTP ${response.status}.`);
-  const raw = await response.text();
+  if (!response.ok) throw new Error(`Kato returned HTTP ${response.status}.`);
   let answer = '';
   let completed = false;
   for (const line of raw.split(/\r?\n/)) {
