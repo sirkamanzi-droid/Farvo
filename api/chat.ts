@@ -240,7 +240,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       timingSafeEqual(Buffer.from(internalSecret), Buffer.from(expectedInternalSecret)) &&
       /^[0-9a-f-]{36}$/i.test(internalUserId));
 
-    let supabase: ReturnType<typeof createClient>;
+    let supabase: ReturnType<typeof createAdminDatabase>;
     let authenticatedUserId = '';
     if (isInternal) {
       // The only server-to-server entry is the signed Meta webhook worker.
@@ -255,7 +255,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       supabase = createClient(supabaseUrl, supabaseKey, {
         auth: { persistSession: false, autoRefreshToken: false },
         global: { headers: { Authorization: `Bearer ${token}` } },
-      });
+      }) as ReturnType<typeof createAdminDatabase>;
       const { data: authData, error: authError } = await supabase.auth.getUser(token);
       if (authError || !authData.user) {
         return res.status(401).json({ error: 'Your session is invalid. Please sign in again.' });
