@@ -62,9 +62,51 @@ async function handleWhatsAppLink(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({ code, businessNumber, expiresInMinutes: 10, instruction: 'Send LINK followed by this code to the official Omulimi WhatsApp number.' });
   }
   if (action === 'status') {
-    const { data, error } = await db.from('farmer_whatsapp_connections').select('wa_id,connected_at').eq('user_id', userId).maybeSingle();
+    const { data, error } = await db.from('farmer_whatsapp_connections')
+      .select('wa_id,connected_at,whatsapp_proactive_consent_at,whatsapp_opted_out_at')
+      .eq('user_id', userId).maybeSingle();
     if (error) throw error;
-    return res.status(200).json({ connected: Boolean(data), waId: data?.wa_id ? data.wa_id.slice(-4).padStart(data.wa_id.length, '•') : null, connectedAt: data?.connected_at || null });
+    const proactiveAvailable = Boolean(
+      process.env.WHATSAPP_TEMPLATE_FARM_ALERT &&
+      process.env.WHATSAPP_TEMPLATE_FARM_ALERT_APPROVED === 'true'
+    );
+    return res.status(200).json({
+      connected: Boolean(data),
+      waId: data?.wa_id ? data.wa_id.slice(-4).padStart(data.wa_id.length, '•') : null,
+      connectedAt: data?.connected_at || null,
+      proactiveAvailable,
+      proactiveEnabled: Boolean(data?.whatsapp_proactive_consent_at && !data?.whatsapp_opted_out_at),
+    });
+  }
+  if (action === 'set-proactive-consent') {
+    const enabled = body.enabled === true;
+    if (enabled && !(
+      process.env.WHATSAPP_TEMPLATE_FARM_ALERT &&
+      process.env.WHATSAPP_TEMPLATE_FARM_ALERT_APPROVED === 'true'
+    )) {
+      return res.status(503).json({ error: 'WhatsApp farm alerts are not activated yet. The official approved message template must be configured first.' });
+    }
+    const { data: existing, error: existingError } = await db.from('farmer_whatsapp_connections')
+      .select('whatsapp_proactive_consent_at')
+      .eq('user_id', userId).maybeSingle();
+    if (existingError) throw existingError;
+    if (!existing) return res.status(409).json({ error: 'Connect WhatsApp before enabling farm alerts.' });
+    const previousConsent = existing.whatsapp_proactive_consent_at || null;
+    const nextConsent = enabled ? new Date().toISOString() : null;
+    const { error: updateError } = await db.from('farmer_whatsapp_connections').update({
+      whatsapp_proactive_consent_at: nextConsent,
+      whatsapp_opted_out_at: enabled ? null : new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }).eq('user_id', userId);
+    if (updateError) throw updateError;
+    const { error: eventError } = await db.from('farmer_whatsapp_consent_events').insert({
+      user_id: userId,
+      previous_consent_at: previousConsent,
+      new_consent_at: nextConsent,
+      source: 'account_settings',
+    });
+    if (eventError) throw eventError;
+    return res.status(200).json({ proactiveEnabled: enabled });
   }
   if (action === 'disconnect') {
     const { error } = await db.from('farmer_whatsapp_connections').delete().eq('user_id', userId);
@@ -491,10 +533,20 @@ async function handleWhatsAppWebhook(req: VercelRequest, res: VercelResponse) {
             await sendAndRecordWhatsAppReply(db, message.senderWaId, null,
               'To use Kato here, first sign in to Omulimi, open Account Settings, and connect this WhatsApp number.', 'account_help', message.providerMessageId);
           } else if (message.requestsOptOut) {
+            const { data: previous, error: previousError } = await db.from('farmer_whatsapp_connections')
+              .select('whatsapp_proactive_consent_at').eq('user_id', connection.user_id).maybeSingle();
+            if (previousError) throw previousError;
             const { error: optOutError } = await db.from('farmer_whatsapp_connections')
               .update({ whatsapp_proactive_consent_at: null, whatsapp_opted_out_at: new Date().toISOString(), updated_at: new Date().toISOString() })
               .eq('user_id', connection.user_id);
             if (optOutError) throw optOutError;
+            const { error: consentEventError } = await db.from('farmer_whatsapp_consent_events').insert({
+              user_id: connection.user_id,
+              previous_consent_at: previous?.whatsapp_proactive_consent_at || null,
+              new_consent_at: null,
+              source: 'whatsapp_stop',
+            });
+            if (consentEventError) throw consentEventError;
             await sendAndRecordWhatsAppReply(db, message.senderWaId, connection.user_id,
               'You are opted out of proactive WhatsApp farm updates. You can still message Kato whenever you need farming help.', 'opt_out_confirmation', message.providerMessageId);
           } else if (typeof message.text !== 'string' || !message.text.trim()) {
