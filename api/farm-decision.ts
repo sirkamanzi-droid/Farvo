@@ -287,13 +287,12 @@ async function processWhatsAppKatoMessage(
     .select('role,content')
     .eq('user_id', userId)
     .eq('conversation_id', conversationId)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })
     .limit(12);
   if (historyError) throw historyError;
-  const messages = (historyRows || [])
+  const messages = (historyRows || []).reverse()
     .filter(row => (row.role === 'user' || row.role === 'assistant') && typeof row.content === 'string')
     .slice(-12);
-  if (!questionAlreadySaved) messages.push({ role: 'user', content: question });
   const host = process.env.VERCEL_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL;
   const internalSecret = process.env.WHATSAPP_INTERNAL_SECRET;
   if (!host || !internalSecret) throw new Error('Internal Kato bridge is not configured.');
@@ -439,31 +438,41 @@ async function handleWhatsAppWebhook(req: VercelRequest, res: VercelResponse) {
 
       try {
         if (linkMatch) {
-          const recentSince = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-          const { count, error: rateError } = await db.from('whatsapp_inbound_messages')
-            .select('id', { count: 'exact', head: true })
-            .eq('sender_wa_id', message.senderWaId)
-            .eq('message_text', '[link-code-submitted]')
-            .gte('received_at', recentSince);
-          if (rateError) throw rateError;
-          if ((count || 0) > 5) {
-            await sendAndRecordWhatsAppReply(db, message.senderWaId, null,
-              'Too many linking attempts. Please wait a few minutes and request a new code in Omulimi Account Settings.', 'account_help', message.providerMessageId);
+          const { data: alreadyConnected, error: alreadyConnectedError } = await db.from('farmer_whatsapp_connections')
+            .select('user_id').eq('wa_id', message.senderWaId).maybeSingle();
+          if (alreadyConnectedError) throw alreadyConnectedError;
+          if (alreadyConnected) {
+            await sendAndRecordWhatsAppReply(db, message.senderWaId, alreadyConnected.user_id,
+              'This WhatsApp number is already connected to an Omulimi account. You can ask Kato your farming question here.', 'account_linked', message.providerMessageId);
           } else {
-            const codeHash = createHash('sha256').update(linkMatch[1]).digest('hex');
-            const { data: linkResult, error: linkError } = await db.rpc('consume_whatsapp_link_challenge', {
-              p_code_hash: codeHash, p_wa_id: message.senderWaId,
-            });
-            if (linkError) throw linkError;
-            if (linkResult === 'linked') {
+            const recentSince = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+            const { count, error: rateError } = await db.from('whatsapp_inbound_messages')
+              .select('id', { count: 'exact', head: true })
+              .eq('sender_wa_id', message.senderWaId)
+              .eq('message_text', '[link-code-submitted]')
+              .gte('received_at', recentSince);
+            if (rateError) throw rateError;
+            if ((count || 0) > 5) {
               await sendAndRecordWhatsAppReply(db, message.senderWaId, null,
-                'WhatsApp is now connected to your Omulimi account. You can ask Kato about any of your registered farms here. Connecting WhatsApp does not turn on proactive farm updates.', 'account_linked', message.providerMessageId);
-            } else if (linkResult === 'number_already_linked') {
-              await sendAndRecordWhatsAppReply(db, message.senderWaId, null,
-                'This WhatsApp number is already connected to another Omulimi account. If you think this is a mistake, contact Omulimi support.', 'account_help', message.providerMessageId);
+                'Too many linking attempts. Please wait a few minutes and request a new code in Omulimi Account Settings.', 'account_help', message.providerMessageId);
             } else {
-              await sendAndRecordWhatsAppReply(db, message.senderWaId, null,
-                'That linking code is invalid or expired. Return to Omulimi Account Settings and request a fresh code.', 'account_help', message.providerMessageId);
+              const codeHash = createHash('sha256').update(linkMatch[1]).digest('hex');
+              const { data: linkResult, error: linkError } = await db.rpc('consume_whatsapp_link_challenge', {
+                p_code_hash: codeHash, p_wa_id: message.senderWaId,
+              });
+              if (linkError) throw linkError;
+              if (linkResult === 'linked') {
+                const { data: newConnection } = await db.from('farmer_whatsapp_connections')
+                  .select('user_id').eq('wa_id', message.senderWaId).maybeSingle();
+                await sendAndRecordWhatsAppReply(db, message.senderWaId, newConnection?.user_id || null,
+                  'WhatsApp is now connected to your Omulimi account. You can ask Kato about any of your registered farms here. Connecting WhatsApp does not turn on proactive farm updates.', 'account_linked', message.providerMessageId);
+              } else if (linkResult === 'number_already_linked') {
+                await sendAndRecordWhatsAppReply(db, message.senderWaId, null,
+                  'This WhatsApp number is already connected to another Omulimi account. If you think this is a mistake, contact Omulimi support.', 'account_help', message.providerMessageId);
+              } else {
+                await sendAndRecordWhatsAppReply(db, message.senderWaId, null,
+                  'That linking code is invalid or expired. Return to Omulimi Account Settings and request a fresh code.', 'account_help', message.providerMessageId);
+              }
             }
           }
         } else {
