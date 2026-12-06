@@ -105,7 +105,7 @@ export function buildAgriculturalAssessment(
   const dataIntegrityIssues = assessFarmDataIntegrity(context.farm, crops, context.soilAssessments, now);
   const verification = text(context.farm.location_verification_status) || 'legacy';
   const satelliteScope = verification === 'verified'
-    ? (text(context.farm.subcounty) ? 'subcounty' as const : 'district' as const)
+    ? (text(context.farm.subcounty_unit_id) ? 'subcounty' as const : 'district' as const)
     : null;
   const satelliteCropIntelligence = assessSatelliteCropIntelligence(context.satelliteObservations, satelliteScope, now);
   const farmSignals: AgriculturalSignal[] = [];
