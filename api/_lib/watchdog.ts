@@ -1,6 +1,7 @@
 import type { VercelRequest } from '@vercel/node';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash } from 'node:crypto';
+import { sendWhatsAppTemplate } from './whatsapp.js';
 
 export function createAdminDatabase() {
   const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -255,6 +256,261 @@ export function assetsMatch(farm: any, crops: any[], livestock: any[], item: any
 
 export function isInAppDeliveryEligible(profile: any) {
   return Boolean(profile?.proactive_contact_consent_at) && profile?.preferred_channel === 'in_app';
+}
+
+export async function dispatchWhatsAppOutboundMessages(db: SupabaseClient, limit = 20) {
+  const templateName = process.env.WHATSAPP_TEMPLATE_FARM_ALERT || '';
+  const templateLanguage = process.env.WHATSAPP_TEMPLATE_LANGUAGE || 'en_US';
+  if (
+    !templateName ||
+    process.env.WHATSAPP_TEMPLATE_FARM_ALERT_APPROVED !== 'true' ||
+    !process.env.WHATSAPP_PHONE_NUMBER_ID ||
+    !process.env.WHATSAPP_ACCESS_TOKEN
+  ) return { considered: 0, sent: 0, failed: 0, skipped: 'template_or_channel_not_configured' };
+
+  const { data: pending, error: pendingError } = await db.from('whatsapp_outbound_messages')
+    .select('id,request_key,user_id,recipient_wa_id,message_text,delivery_log_id,template_name,template_language,template_parameters,metadata')
+    .eq('message_kind', 'farm_alert_template')
+    .eq('status', 'pending')
+    .order('created_at', { ascending: true })
+    .limit(Math.max(1, Math.min(limit, 30)));
+  if (pendingError) throw pendingError;
+  if (!pending?.length) return { considered: 0, sent: 0, failed: 0, skipped: null };
+
+  const results = await Promise.all((pending || []).map(async row => {
+    const { data: claimed, error: claimError } = await db.from('whatsapp_outbound_messages')
+      .update({ status: 'sending' })
+      .eq('id', row.id)
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle();
+    if (claimError) {
+      console.error('Could not claim WhatsApp alert:', claimError.message);
+      return 'failed' as const;
+    }
+    if (!claimed) return 'skipped' as const;
+
+    try {
+      const { data: connection, error: connectionError } = await db.from('farmer_whatsapp_connections')
+        .select('wa_id,whatsapp_proactive_consent_at,whatsapp_opted_out_at')
+        .eq('user_id', row.user_id)
+        .maybeSingle();
+      if (connectionError) throw connectionError;
+      if (
+        !connection?.wa_id ||
+        !connection.whatsapp_proactive_consent_at ||
+        connection.whatsapp_opted_out_at ||
+        connection.wa_id !== row.recipient_wa_id
+      ) {
+        await db.from('whatsapp_outbound_messages').update({
+          status: 'cancelled', last_error: 'WhatsApp consent was withdrawn before delivery.',
+        }).eq('id', row.id);
+        if (row.delivery_log_id) {
+          await db.from('farmer_intelligence_delivery_log').update({
+            status: 'cancelled', failure_reason: 'WhatsApp consent was withdrawn before delivery.',
+          }).eq('id', row.delivery_log_id);
+        }
+        return 'skipped' as const;
+      }
+
+      const parameters = Array.isArray(row.template_parameters)
+        ? row.template_parameters.filter((value: unknown): value is string => typeof value === 'string').slice(0, 10)
+        : [];
+      const providerMessageId = await sendWhatsAppTemplate(
+        row.recipient_wa_id,
+        row.template_name || templateName,
+        row.template_language || templateLanguage,
+        parameters,
+      );
+      const sentAt = new Date().toISOString();
+      const { error: sentError } = await db.from('whatsapp_outbound_messages').update({
+        provider_message_id: providerMessageId,
+        status: 'sent',
+        sent_at: sentAt,
+        provider_status: 'sent',
+        provider_status_at: sentAt,
+        last_error: null,
+      }).eq('id', row.id);
+      if (sentError) {
+        console.error('WhatsApp template accepted but outbound audit update failed:', sentError.message);
+      }
+      if (row.delivery_log_id) {
+        const { error: logError } = await db.from('farmer_intelligence_delivery_log').update({
+          status: 'sent',
+          sent_at: sentAt,
+          metadata: {
+            ...(row.metadata || {}),
+            delivery_surface: 'whatsapp_template',
+            provider_message_id: providerMessageId,
+            provider_status: 'sent',
+            read_confirmation: false,
+          },
+        }).eq('id', row.delivery_log_id);
+        if (logError) console.error('WhatsApp delivery ledger update failed:', logError.message);
+      }
+      const meta = row.metadata || {};
+      if (row.user_id && meta.farm_id && meta.item_id) {
+        const { error: eventError } = await db.from('farm_events').upsert([{
+          user_id: row.user_id,
+          farm_id: meta.farm_id,
+          event_type: 'alert',
+          source: 'system',
+          source_record_type: 'agri_intelligence_items',
+          source_record_id: meta.item_id,
+          idempotency_key: `whatsapp-alert:${row.delivery_log_id || row.id}`,
+          payload: {
+            intelligence_item_id: meta.item_id,
+            title: String(meta.title || '').slice(0, 300),
+            category: String(meta.category || '').slice(0, 40),
+            source_name: String(meta.source_name || '').slice(0, 120),
+            published_at: meta.published_at || null,
+            canonical_url: String(meta.canonical_url || '').slice(0, 1000),
+            relevance_reason: String(meta.relevance_reason || '').slice(0, 500),
+            delivery_channel: 'whatsapp',
+            delivery_status: 'sent',
+            delivery_log_id: row.delivery_log_id || null,
+            provider_message_id: providerMessageId,
+          },
+        }], { onConflict: 'user_id,idempotency_key', ignoreDuplicates: true });
+        if (eventError) console.error('Could not append WhatsApp alert to farm history:', eventError.message);
+      }
+      return 'sent' as const;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message.slice(0, 500) : 'WhatsApp template delivery failed.';
+      await db.from('whatsapp_outbound_messages').update({
+        status: 'failed', last_error: reason,
+      }).eq('id', row.id);
+      if (row.delivery_log_id) {
+        await db.from('farmer_intelligence_delivery_log').update({
+          status: 'failed', failure_reason: reason,
+        }).eq('id', row.delivery_log_id);
+      }
+      return 'failed' as const;
+    }
+  }));
+  return {
+    considered: pending.length,
+    sent: results.filter(result => result === 'sent').length,
+    failed: results.filter(result => result === 'failed').length,
+    skipped: results.filter(result => result === 'skipped').length,
+  };
+}
+
+export async function createWhatsAppFarmerNotifications(db: SupabaseClient, item: any) {
+  if (
+    item?.is_published !== true ||
+    item?.verification_status !== 'verified' ||
+    (item?.expires_at && new Date(item.expires_at).getTime() <= Date.now())
+  ) return { queued: 0, sent: 0, failed: 0, skipped: 'item_not_eligible' };
+
+  const templateName = process.env.WHATSAPP_TEMPLATE_FARM_ALERT || '';
+  const templateLanguage = process.env.WHATSAPP_TEMPLATE_LANGUAGE || 'en_US';
+  if (
+    !templateName ||
+    process.env.WHATSAPP_TEMPLATE_FARM_ALERT_APPROVED !== 'true' ||
+    !process.env.WHATSAPP_PHONE_NUMBER_ID ||
+    !process.env.WHATSAPP_ACCESS_TOKEN
+  ) return { queued: 0, sent: 0, failed: 0, skipped: 'template_or_channel_not_configured' };
+
+  const { data: farms, error: farmsError } = await db.from('farms')
+    .select('id,user_id,label,crop,region,district_name,village,parish,subcounty,location_verification_status');
+  if (farmsError) throw farmsError;
+  const farmIds = (farms || []).map(farm => farm.id);
+  if (!farmIds.length) return { queued: 0, sent: 0, failed: 0, skipped: 'no_farms' };
+
+  const [cropResult, animalResult] = await Promise.all([
+    db.from('farm_crops').select('farm_id,crop_name').eq('is_active', true).in('farm_id', farmIds),
+    db.from('farm_livestock').select('farm_id,species').eq('is_active', true).in('farm_id', farmIds),
+  ]);
+  if (cropResult.error) throw cropResult.error;
+  if (animalResult.error) throw animalResult.error;
+
+  const matches = (farms || []).filter(farm =>
+    farm.location_verification_status === 'verified' &&
+    geographyMatches(farm, item) &&
+    assetsMatch(farm, cropResult.data || [], animalResult.data || [], item)
+  );
+  if (!matches.length) return { queued: 0, sent: 0, failed: 0, skipped: 'no_relevant_farms' };
+
+  const userIds = [...new Set(matches.map(farm => farm.user_id))];
+  const { data: connections, error: connectionError } = await db.from('farmer_whatsapp_connections')
+    .select('user_id,wa_id,whatsapp_proactive_consent_at,whatsapp_opted_out_at')
+    .in('user_id', userIds);
+  if (connectionError) throw connectionError;
+  const eligibleConnections = new Map<string, any>((connections || [])
+    .filter(connection => connection.wa_id && connection.whatsapp_proactive_consent_at && !connection.whatsapp_opted_out_at)
+    .map(connection => [connection.user_id, connection]));
+  if (!eligibleConnections.size) return { queued: 0, sent: 0, failed: 0, skipped: 'no_whatsapp_consent' };
+
+  const recordsByUser = new Map<string, any>();
+  for (const farm of matches) {
+    if (!eligibleConnections.has(farm.user_id) || recordsByUser.has(farm.user_id)) continue;
+    const cropNames = (cropResult.data || []).filter(row => row.farm_id === farm.id).map(row => row.crop_name);
+    const animalNames = (animalResult.data || []).filter(row => row.farm_id === farm.id).map(row => row.species);
+    const assets = [...cropNames, ...animalNames];
+    const geographicLabel = item.geography_scope === 'national'
+      ? 'Uganda-wide coverage'
+      : [item.region, item.district, item.metadata?.local_area].filter(Boolean).join(', ');
+    recordsByUser.set(farm.user_id, {
+      user_id: farm.user_id,
+      farm_id: farm.id,
+      item_id: item.id,
+      farm,
+      relevance_reason: `Matched ${assets.length ? assets.join(', ') : (farm.crop || 'registered farm')} with ${geographicLabel || 'the verified farm location'}.`,
+    });
+  }
+
+  let queued = 0;
+  for (const record of recordsByUser.values()) {
+    const urgentApproved = item.category === 'threat' && item.metadata?.urgent_approved === true;
+    const { data: reservation, error: reservationError } = await db.rpc('reserve_farmer_whatsapp_delivery', {
+      p_user_id: record.user_id,
+      p_farm_id: record.farm_id,
+      p_item_id: record.item_id,
+      p_urgent_approved: urgentApproved,
+    });
+    if (reservationError) throw reservationError;
+    const decision = Array.isArray(reservation) ? reservation[0] : reservation;
+    if (!decision?.allowed || !decision?.delivery_id) continue;
+
+    const connection = eligibleConnections.get(record.user_id);
+    const title = String(item.title || 'Farm information').slice(0, 250);
+    const summary = String(item.summary || item.title || 'Verified information may affect your farm.').slice(0, 900);
+    const relevance = String(record.relevance_reason || '').slice(0, 500);
+    const renderedText = `Omulimi farm alert: ${title}. ${summary} Why it matters: ${relevance}`.slice(0, 3800);
+    const { error: queueError } = await db.from('whatsapp_outbound_messages').insert({
+      request_key: `whatsapp-delivery:${decision.delivery_id}`,
+      delivery_log_id: decision.delivery_id,
+      user_id: record.user_id,
+      recipient_wa_id: connection.wa_id,
+      message_kind: 'farm_alert_template',
+      message_text: renderedText,
+      status: 'pending',
+      template_name: templateName,
+      template_language: templateLanguage,
+      template_parameters: [title, summary, relevance],
+      metadata: {
+        item_id: item.id,
+        farm_id: record.farm_id,
+        title,
+        category: item.category,
+        source_name: item.source_name,
+        published_at: item.published_at || null,
+        canonical_url: item.canonical_url || null,
+        relevance_reason: relevance,
+      },
+    });
+    if (queueError) {
+      await db.from('farmer_intelligence_delivery_log').update({
+        status: 'failed', failure_reason: queueError.message.slice(0, 500),
+      }).eq('id', decision.delivery_id);
+      continue;
+    }
+    queued += 1;
+  }
+
+  const dispatch = queued ? await dispatchWhatsAppOutboundMessages(db, 20) : { sent: 0, failed: 0 };
+  return { queued, sent: dispatch.sent || 0, failed: dispatch.failed || 0, skipped: null };
 }
 
 export async function createFarmerNotifications(db: SupabaseClient, item: any) {

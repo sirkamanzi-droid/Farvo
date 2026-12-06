@@ -2,6 +2,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   createAdminDatabase,
   createFarmerNotifications,
+  createWhatsAppFarmerNotifications,
+  dispatchWhatsAppOutboundMessages,
   ingestApprovedFeeds,
   requireOmulimiAdmin,
   requireWatchdogCron,
@@ -150,8 +152,15 @@ async function publish(req: VercelRequest, res: VercelResponse) {
     const { data: published, error: updateError } = await db.from('agri_intelligence_items')
       .update(updates).eq('id', itemId).select('*').single();
     if (updateError) throw updateError;
+    let whatsappDelivery = { queued: 0, sent: 0, failed: 0, skipped: 'not_attempted' as string | null };
+    try {
+      whatsappDelivery = await createWhatsAppFarmerNotifications(db, published);
+    } catch (whatsappError) {
+      console.error('WhatsApp alert dispatch failed after verified publication:', whatsappError instanceof Error ? whatsappError.message : 'Unknown error');
+      whatsappDelivery = { queued: 0, sent: 0, failed: 1, skipped: 'dispatch_error' };
+    }
     const notificationsCreated = await createFarmerNotifications(db, published);
-    return res.status(200).json({ ok: true, itemId, notificationsCreated, published: true });
+    return res.status(200).json({ ok: true, itemId, notificationsCreated, whatsappDelivery, published: true });
   } catch (error) {
     console.error('Could not publish agricultural intelligence item:', error instanceof Error ? error.message : 'Unknown error');
     return res.status(500).json({ error: 'The item could not be published. Check the source and farm matching data.' });
@@ -272,6 +281,27 @@ async function runFollowUps(req: VercelRequest, res: VercelResponse) {
 }
 
 
+async function runWhatsAppDispatch(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET');
+    return res.status(405).json({ error: 'Method not allowed.' });
+  }
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret || req.headers.authorization !== `Bearer ${cronSecret}`) {
+    return res.status(401).json({ error: 'Scheduled task authentication failed.' });
+  }
+  try {
+    const db = createAdminDatabase();
+    const authorised = await requireWatchdogCron(req, db);
+    if (!authorised) return res.status(401).json({ error: 'Scheduled task authentication failed.' });
+    const result = await dispatchWhatsAppOutboundMessages(db, 20);
+    return res.status(200).json({ ok: true, ...result });
+  } catch (error) {
+    console.error('WhatsApp outbound dispatch failed:', error instanceof Error ? error.message : 'Unknown error');
+    return res.status(500).json({ error: 'The WhatsApp dispatch run could not be completed.' });
+  }
+}
+
 async function runWeeklyBriefings(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
@@ -307,6 +337,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return review(req, res);
     case 'run-followups':
       return runFollowUps(req, res);
+    case 'run-whatsapp-dispatch':
+      return runWhatsAppDispatch(req, res);
     case 'briefing':
     case 'run-weekly-briefings':
       return runWeeklyBriefings(req, res);
