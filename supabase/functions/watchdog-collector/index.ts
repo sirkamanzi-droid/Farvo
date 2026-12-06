@@ -943,7 +943,12 @@ async function collectSatelliteCropObservations() {
           const validCount = sampleCount - noDataCount;
           const mean = Number(stats.mean);
           const stDev = Number(stats.stDev);
-          const coverage = geometryPixelCount > 0 ? validCount / geometryPixelCount * 100 : NaN;
+          // Sentinel Hub's documented examples expose sampleCount/noDataCount. When
+          // geometryPixelCount is absent, bbox coverage is a conservative lower bound
+          // because pixels outside the polygon remain in the denominator.
+          const hasGeometryPixelCount = Number.isFinite(geometryPixelCount) && geometryPixelCount > 0;
+          const coverageDenominator = hasGeometryPixelCount ? geometryPixelCount : sampleCount;
+          const coverage = coverageDenominator > 0 ? validCount / coverageDenominator * 100 : NaN;
           const periodStart = typeof interval.interval?.from === "string" ? interval.interval.from.slice(0, 10) : "";
           const periodEnd = typeof interval.interval?.to === "string" ? interval.interval.to.slice(0, 10) : "";
           if (!periodStart || !periodEnd || !Number.isFinite(mean) || mean < -1 || mean > 1 ||
@@ -965,7 +970,8 @@ async function collectSatelliteCropObservations() {
             source: "Copernicus Sentinel-2 L2A",
             source_product: "sentinel-2-l2a",
             provider_metadata: {
-              geometry_pixel_count: geometryPixelCount,
+              geometry_pixel_count: hasGeometryPixelCount ? geometryPixelCount : null,
+              coverage_basis: hasGeometryPixelCount ? "geometry_pixels" : "conservative_bounding_box_pixels",
               no_data_count: noDataCount,
               aggregation_interval: "P30D",
               cloud_filter_percent: 80,
