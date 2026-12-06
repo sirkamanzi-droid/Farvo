@@ -25,12 +25,7 @@ create table if not exists public.whatsapp_outbound_messages (
   request_key text not null unique,
   provider_message_id text unique,
   user_id uuid references auth.users(id) on delete set null,
-  recipient_wa_id text not null check (recipient_wa_id ~ '^[0-9]{6,20}
-);
-alter table public.whatsapp_outbound_messages enable row level security;
-revoke all on public.whatsapp_outbound_messages from anon, authenticated;
-grant all on public.whatsapp_outbound_messages to service_role;
-),
+  recipient_wa_id text not null check (recipient_wa_id ~ '^[0-9]{6,20}$'),
   message_kind text not null default 'kato_reply',
   message_text text not null check (char_length(message_text) <= 4000),
   status text not null default 'pending' check (status in ('pending', 'sent', 'failed')),
