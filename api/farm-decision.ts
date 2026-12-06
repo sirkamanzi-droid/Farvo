@@ -239,29 +239,61 @@ async function processWhatsAppKatoMessage(
     if (stateError) throw stateError;
   }
 
+  const question = text.slice(0, 3500);
+  const farmerEventKey = `whatsapp:${message.providerMessageId}:farmer`;
+  const assistantEventKey = `whatsapp:${message.providerMessageId}:assistant`;
+  const { data: existingAssistantEvent, error: existingAssistantError } = await db.from('farm_events')
+    .select('source_record_id')
+    .eq('idempotency_key', assistantEventKey)
+    .maybeSingle();
+  if (existingAssistantError) throw existingAssistantError;
+  if (existingAssistantEvent?.source_record_id) {
+    const { data: existingAnswer, error: existingAnswerError } = await db.from('kato_messages')
+      .select('content')
+      .eq('id', existingAssistantEvent.source_record_id)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (existingAnswerError) throw existingAnswerError;
+    if (typeof existingAnswer?.content === 'string') {
+      await sendAndRecordWhatsAppReply(db, message.senderWaId, userId, existingAnswer.content, 'kato_reply', message.providerMessageId);
+      return;
+    }
+  }
+
+  const { data: existingFarmerEvent, error: existingFarmerError } = await db.from('farm_events')
+    .select('source_record_id')
+    .eq('idempotency_key', farmerEventKey)
+    .maybeSingle();
+  if (existingFarmerError) throw existingFarmerError;
+  let questionAlreadySaved = Boolean(existingFarmerEvent?.source_record_id);
+  if (!questionAlreadySaved) {
+    const { data: savedQuestion, error: questionError } = await db.from('kato_messages').insert({
+      conversation_id: conversationId, user_id: userId, role: 'user', content: question,
+    }).select('id').single();
+    if (questionError) throw questionError;
+    const { error: eventError } = await db.from('farm_events').insert({
+      user_id: userId, farm_id: selectedFarmId, event_type: 'farmer_reply', source: 'farmer',
+      source_record_type: 'kato_messages', source_record_id: savedQuestion.id,
+      idempotency_key: farmerEventKey,
+      payload: { conversation_id: conversationId, role: 'user', channel: 'whatsapp', message_length: question.length },
+    });
+    if (eventError && eventError.code !== '23505') {
+      await db.from('kato_messages').delete().eq('id', savedQuestion.id).eq('user_id', userId);
+      throw eventError;
+    }
+  }
+
   const { data: historyRows, error: historyError } = await db.from('kato_messages')
     .select('role,content')
     .eq('user_id', userId)
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: true })
-    .limit(11);
+    .limit(12);
   if (historyError) throw historyError;
-  const question = text.slice(0, 3500);
-  const { data: savedQuestion, error: questionError } = await db.from('kato_messages').insert({
-    conversation_id: conversationId, user_id: userId, role: 'user', content: question,
-  }).select('id').single();
-  if (questionError) throw questionError;
-  const { error: eventError } = await db.from('farm_events').insert({
-    user_id: userId, farm_id: selectedFarmId, event_type: 'farmer_reply', source: 'farmer',
-    source_record_type: 'kato_messages', source_record_id: savedQuestion.id,
-    idempotency_key: `whatsapp:${message.providerMessageId}:farmer`,
-    payload: { conversation_id: conversationId, role: 'user', channel: 'whatsapp', message_length: question.length },
-  });
-  if (eventError && eventError.code !== '23505') throw eventError;
-
-  const messages = [...(historyRows || []).map(row => ({ role: row.role, content: row.content })), { role: 'user', content: question }]
+  const messages = (historyRows || [])
     .filter(row => (row.role === 'user' || row.role === 'assistant') && typeof row.content === 'string')
     .slice(-12);
+  if (!questionAlreadySaved) messages.push({ role: 'user', content: question });
   const host = process.env.VERCEL_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL;
   const internalSecret = process.env.WHATSAPP_INTERNAL_SECRET;
   if (!host || !internalSecret) throw new Error('Internal Kato bridge is not configured.');
@@ -310,10 +342,24 @@ async function processWhatsAppKatoMessage(
     user_id: userId, farm_id: selectedFarmId, event_type: 'advice', source: 'kato',
     source_record_type: 'kato_messages', source_record_id: savedAnswer.id,
     related_event_id: null,
-    idempotency_key: `whatsapp:${message.providerMessageId}:assistant`,
+    idempotency_key: assistantEventKey,
     payload: { conversation_id: conversationId, role: 'assistant', channel: 'whatsapp' },
   });
-  if (adviceError && adviceError.code !== '23505') throw adviceError;
+  if (adviceError && adviceError.code !== '23505') {
+    await db.from('kato_messages').delete().eq('id', savedAnswer.id).eq('user_id', userId);
+    throw adviceError;
+  }
+  if (adviceError?.code === '23505') {
+    await db.from('kato_messages').delete().eq('id', savedAnswer.id).eq('user_id', userId);
+    const { data: winningEvent, error: winningEventError } = await db.from('farm_events')
+      .select('source_record_id').eq('idempotency_key', assistantEventKey).single();
+    if (winningEventError) throw winningEventError;
+    const { data: winningAnswer, error: winningAnswerError } = await db.from('kato_messages')
+      .select('content').eq('id', winningEvent.source_record_id).eq('user_id', userId).single();
+    if (winningAnswerError) throw winningAnswerError;
+    await sendAndRecordWhatsAppReply(db, message.senderWaId, userId, winningAnswer.content, 'kato_reply', message.providerMessageId);
+    return;
+  }
   await db.from('kato_conversations').update({
     title: question.slice(0, 58), updated_at: new Date().toISOString(),
   }).eq('id', conversationId).eq('user_id', userId);
