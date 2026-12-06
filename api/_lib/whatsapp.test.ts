@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { parseWhatsAppInbound, verifyWhatsAppSignature } from './whatsapp.js';
+import { parseWhatsAppInbound, sendWhatsAppText, verifyWhatsAppSignature } from './whatsapp.js';
 
 test('WhatsApp signature verification accepts the exact signed raw body only', () => {
   const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [] });
@@ -29,4 +29,52 @@ test('WhatsApp parser extracts inbound text and recognises opt-out words', () =>
 test('WhatsApp parser ignores unrelated or malformed webhook payloads', () => {
   assert.deepEqual(parseWhatsAppInbound({ object: 'not_whatsapp', entry: [] }), []);
   assert.deepEqual(parseWhatsAppInbound(null), []);
+});
+
+
+test('WhatsApp Cloud API sender validates recipient and version before network access', async () => {
+  const oldPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const oldToken = process.env.WHATSAPP_ACCESS_TOKEN;
+  const oldVersion = process.env.WHATSAPP_GRAPH_API_VERSION;
+  process.env.WHATSAPP_PHONE_NUMBER_ID = '123456789';
+  process.env.WHATSAPP_ACCESS_TOKEN = 'test-token';
+  process.env.WHATSAPP_GRAPH_API_VERSION = 'v27.0';
+  try {
+    await assert.rejects(sendWhatsAppText('not-a-phone', 'hello'), /configuration or recipient is invalid/);
+    process.env.WHATSAPP_GRAPH_API_VERSION = 'latest';
+    await assert.rejects(sendWhatsAppText('256700000001', 'hello'), /configuration or recipient is invalid/);
+  } finally {
+    if (oldPhoneId === undefined) delete process.env.WHATSAPP_PHONE_NUMBER_ID; else process.env.WHATSAPP_PHONE_NUMBER_ID = oldPhoneId;
+    if (oldToken === undefined) delete process.env.WHATSAPP_ACCESS_TOKEN; else process.env.WHATSAPP_ACCESS_TOKEN = oldToken;
+    if (oldVersion === undefined) delete process.env.WHATSAPP_GRAPH_API_VERSION; else process.env.WHATSAPP_GRAPH_API_VERSION = oldVersion;
+  }
+});
+
+test('WhatsApp Cloud API sender posts text using the configured version', async () => {
+  const oldPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const oldToken = process.env.WHATSAPP_ACCESS_TOKEN;
+  const oldVersion = process.env.WHATSAPP_GRAPH_API_VERSION;
+  const originalFetch = globalThis.fetch;
+  let requestedUrl = '';
+  let requestBody: Record<string, any> = {};
+  process.env.WHATSAPP_PHONE_NUMBER_ID = '123456789';
+  process.env.WHATSAPP_ACCESS_TOKEN = 'test-token';
+  process.env.WHATSAPP_GRAPH_API_VERSION = 'v27.0';
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    requestedUrl = String(input);
+    requestBody = JSON.parse(String(init?.body || '{}'));
+    return new Response(JSON.stringify({ messages: [{ id: 'wamid.test' }] }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const id = await sendWhatsAppText('256700000001', 'Hello from Kato');
+    assert.equal(id, 'wamid.test');
+    assert.equal(requestedUrl, 'https://graph.facebook.com/v27.0/123456789/messages');
+    assert.equal(requestBody.to, '256700000001');
+    assert.equal(requestBody.text.body, 'Hello from Kato');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldPhoneId === undefined) delete process.env.WHATSAPP_PHONE_NUMBER_ID; else process.env.WHATSAPP_PHONE_NUMBER_ID = oldPhoneId;
+    if (oldToken === undefined) delete process.env.WHATSAPP_ACCESS_TOKEN; else process.env.WHATSAPP_ACCESS_TOKEN = oldToken;
+    if (oldVersion === undefined) delete process.env.WHATSAPP_GRAPH_API_VERSION; else process.env.WHATSAPP_GRAPH_API_VERSION = oldVersion;
+  }
 });

@@ -51,3 +51,47 @@ export function parseWhatsAppInbound(payload: unknown): WhatsAppInboundMessage[]
   }
   return messages;
 }
+
+
+export async function sendWhatsAppText(to: string, text: string): Promise<string> {
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const accessToken = process.env.WHATSAPP_ACCESS_TOKEN;
+  const version = process.env.WHATSAPP_GRAPH_API_VERSION || 'v27.0';
+  if (!phoneNumberId || !accessToken) {
+    throw new Error('WhatsApp Cloud API sending is not configured.');
+  }
+  if (!/^v\d+\.\d+$/.test(version) || !/^\d{6,20}$/.test(to)) {
+    throw new Error('WhatsApp Cloud API configuration or recipient is invalid.');
+  }
+  const body = text.trim().slice(0, 3800);
+  if (!body) throw new Error('WhatsApp message cannot be empty.');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to,
+        type: 'text',
+        text: { preview_url: false, body },
+      }),
+      signal: controller.signal,
+    });
+    const payload = await response.json().catch(() => ({})) as Record<string, any>;
+    if (!response.ok) {
+      const code = typeof payload.error?.code === 'number' ? payload.error.code : response.status;
+      throw new Error(`WhatsApp send failed (${code}).`);
+    }
+    const messageId = payload.messages?.[0]?.id;
+    if (typeof messageId !== 'string' || !messageId) throw new Error('WhatsApp did not confirm the outbound message.');
+    return messageId;
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error('WhatsApp send timed out.');
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}

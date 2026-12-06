@@ -1,8 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { loadFarmContext } from './_lib/farmContext.js';
 import { buildFarmMemoryTimeline } from './_lib/farmMemory.js';
 import { buildAgriculturalAssessment, type IntelligenceWeather } from './_lib/agriculturalIntelligence.js';
+import { createAdminDatabase } from './_lib/watchdog.js';
 
 type IncomingMessage = { role: 'user' | 'assistant'; content: string };
 
@@ -47,9 +49,10 @@ async function streamGroqModel(
   messages: Array<{ role: 'user' | 'assistant'; content: string }>,
   systemInstruction: string,
   sendChunk: (text: string) => void,
+  timeoutMs = 26000,
 ): Promise<string> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 26000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let answer = '';
   let emitted = false;
 
@@ -127,7 +130,7 @@ async function streamGroqModel(
     return answer.trim();
   } catch (error) {
     if (controller.signal.aborted) {
-      throw new ProviderHttpError(408, 'Groq request timed out after 22 seconds.');
+      throw new ProviderHttpError(408, `Groq request timed out after ${Math.round(timeoutMs / 1000)} seconds.`);
     }
     (error as any).streamEmitted = emitted;
     throw error;
@@ -140,15 +143,19 @@ async function streamKatoAnswer(
   messages: Array<{ role: 'user' | 'assistant'; content: string }>,
   systemInstruction: string,
   sendChunk: (text: string) => void,
+  whatsappFastMode = false,
 ): Promise<string> {
-  // Both models are available on Groq's free developer tier; use the faster
-  // 20B model first and the larger 120B model only if the first fails early.
-  const models = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'];
+  // WhatsApp runs inside the webhook's bounded serverless window. Use the
+  // faster model with a shorter timeout there; app chat keeps its fallback.
+  const models = whatsappFastMode
+    ? ['openai/gpt-oss-20b']
+    : ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'];
+  const timeoutMs = whatsappFastMode ? 14000 : 26000;
   let lastError: unknown;
 
   for (const model of models) {
     try {
-      return await streamGroqModel(model, messages, systemInstruction, sendChunk);
+      return await streamGroqModel(model, messages, systemInstruction, sendChunk, timeoutMs);
     } catch (error) {
       lastError = error;
       const emitted = Boolean((error as any)?.streamEmitted);
@@ -222,20 +229,40 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
     const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
     const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
+    const internalSecretHeader = req.headers['x-omulimi-internal-secret'];
+    const internalUserHeader = req.headers['x-omulimi-user-id'];
+    const expectedInternalSecret = process.env.WHATSAPP_INTERNAL_SECRET || '';
+    const internalSecret = Array.isArray(internalSecretHeader) ? internalSecretHeader[0] : internalSecretHeader;
+    const internalUserId = Array.isArray(internalUserHeader) ? internalUserHeader[0] : internalUserHeader;
+    const isInternal = Boolean(expectedInternalSecret && typeof internalSecret === 'string' &&
+      typeof internalUserId === 'string' &&
+      internalSecret.length === expectedInternalSecret.length &&
+      timingSafeEqual(Buffer.from(internalSecret), Buffer.from(expectedInternalSecret)) &&
+      /^[0-9a-f-]{36}$/i.test(internalUserId));
 
-    if (!token || !supabaseUrl || !supabaseKey) {
-      return res.status(401).json({ error: 'Please sign in to use Kato.' });
+    let supabase: ReturnType<typeof createAdminDatabase>;
+    let authenticatedUserId = '';
+    if (isInternal) {
+      // The only server-to-server entry is the signed Meta webhook worker.
+      // Its shared secret is server-only; user identity comes from a verified
+      // WhatsApp sender-to-account mapping, never from the public request body.
+      supabase = createAdminDatabase();
+      authenticatedUserId = internalUserId!;
+    } else {
+      if (!token || !supabaseUrl || !supabaseKey) {
+        return res.status(401).json({ error: 'Please sign in to use Kato.' });
+      }
+      supabase = createClient(supabaseUrl, supabaseKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { headers: { Authorization: `Bearer ${token}` } },
+      }) as ReturnType<typeof createAdminDatabase>;
+      const { data: authData, error: authError } = await supabase.auth.getUser(token);
+      if (authError || !authData.user) {
+        return res.status(401).json({ error: 'Your session is invalid. Please sign in again.' });
+      }
+      authenticatedUserId = authData.user.id;
     }
-
-    // Forward the verified farmer session so RLS applies to every database read.
-    const supabase = createClient(supabaseUrl, supabaseKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { Authorization: `Bearer ${token}` } },
-    });
-    const { data: authData, error: authError } = await supabase.auth.getUser(token);
-    if (authError || !authData.user) {
-      return res.status(401).json({ error: 'Your session is invalid. Please sign in again.' });
-    }
+    const authData = { user: { id: authenticatedUserId } };
 
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const rawMessages = body.messages;
@@ -579,7 +606,7 @@ ${agriculturalAssessment ? JSON.stringify(agriculturalAssessment) : 'No verified
         console.info('Kato first token timing', { milliseconds: Date.now() - requestStartedAt });
       }
       res.write(JSON.stringify({ text }) + '\n');
-    });
+    }, isInternal);
     console.info('Kato total response timing', { milliseconds: Date.now() - requestStartedAt, characters: answer.length });
     res.write(JSON.stringify({ done: true, content: answer }) + '\n');
     return res.end();
