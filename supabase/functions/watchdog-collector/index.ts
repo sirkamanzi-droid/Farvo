@@ -1051,7 +1051,7 @@ Deno.serve(async (request: Request) => {
     let rss = { checked: 0, inserted: 0, duplicates: 0, failed: 0 };
     let dms = { checked: 0, inserted: 0, duplicates: 0, changed: 0, skippedExpired: 0 };
     let fews = { checked: 0, inserted: 0, duplicates: 0, changed: 0, failed: 0, skippedStale: 0 };
-    let satellite = { skipped: true, reason: "not_run", unitsChecked: 0, observationsStored: 0, failed: 0 };
+    let satellite: { skipped: boolean; reason?: string; unitsChecked: number; observationsStored: number; failed: number; errors?: string[] } = { skipped: true, reason: "not_run", unitsChecked: 0, observationsStored: 0, failed: 0 };
     let failed = 0;
     try { eonet = await collectEonet(); }
     catch (error) { failed++; console.error("NASA EONET collection failed:", error instanceof Error ? error.message : "Unknown error"); }
