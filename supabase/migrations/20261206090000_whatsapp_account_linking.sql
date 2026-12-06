@@ -3,7 +3,6 @@ create table if not exists public.whatsapp_link_challenges (
   user_id uuid not null references auth.users(id) on delete cascade,
   code_hash text not null unique,
   expires_at timestamptz not null,
-  attempts integer not null default 0 check (attempts between 0 and 5),
   consumed_at timestamptz,
   created_at timestamptz not null default now()
 );
@@ -49,19 +48,18 @@ begin
    where code_hash = p_code_hash
      and consumed_at is null
      and expires_at > now()
-     and attempts < 5
    for update;
 
   if not found then
     return 'invalid';
   end if;
 
-  update public.whatsapp_link_challenges
-     set consumed_at = now()
-   where id = v_challenge.id
-     and consumed_at is null;
-
   begin
+    update public.whatsapp_link_challenges
+       set consumed_at = now()
+     where id = v_challenge.id
+       and consumed_at is null;
+
     insert into public.farmer_whatsapp_connections (user_id, wa_id, updated_at)
     values (v_challenge.user_id, p_wa_id, now())
     on conflict (user_id) do update
