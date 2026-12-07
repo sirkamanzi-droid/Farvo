@@ -12,6 +12,7 @@ import {
 } from "./monitoring.ts";
 import {
   aggregateSatelliteTileStatistics,
+  estimateAdministrativePixelCount,
   extractSatelliteTileId,
   selectSatelliteSceneGroups,
   type SatelliteTileStatistic,
@@ -780,7 +781,7 @@ async function collectFewsNetMarketPrices() {
 
 type AdminBoundaryFeature = {
   type?: string;
-  properties?: { id?: string; name?: string };
+  properties?: { id?: string; name?: string; area_km2?: number };
   geometry?: { type?: string; coordinates?: unknown };
 };
 
@@ -926,6 +927,15 @@ async function collectSatelliteCropObservations() {
           item.tileId.length > 0
         );
 
+        const expectedPolygonPixels = estimateAdministrativePixelCount(
+          feature.geometry,
+          Number(feature.properties?.area_km2),
+          1024,
+        );
+        if (!expectedPolygonPixels) {
+          throw new Error("Verified administrative boundary is missing a usable area estimate for satellite quality checks.");
+        }
+
         // Keep all intersecting MGRS tiles for each selected acquisition date.
         // A single Sentinel-2 tile can cover only a fraction of a sub-county.
         const sceneGroups = selectSatelliteSceneGroups(candidates);
@@ -944,7 +954,9 @@ async function collectSatelliteCropObservations() {
               statsUrl.searchParams.append("assets", "B08");
               statsUrl.searchParams.append("assets", "B04");
               statsUrl.searchParams.set("expression", "(B08_b1-B04_b1)/(B08_b1+B04_b1)");
-              // Preserve the source raster's own nodata mask. Zero is a valid NDVI value.
+              // Planetary Computer Sentinel-2 COGs may lack a GDAL nodata tag.
+              // Zero is no-data in the raw B04/B08 bands; the computed NDVI may still be zero.
+              statsUrl.searchParams.set("nodata", "0");
               statsUrl.searchParams.set("max_size", "1024");
 
               const statsResponse = await fetch(statsUrl, {
@@ -982,17 +994,13 @@ async function collectSatelliteCropObservations() {
               if (!stats) return null;
 
               const mean = Number(stats.mean);
-              const coveragePercent = Number(stats.valid_percent);
-              const validPixels = Number(stats.valid_pixels);
-              const maskedPixels = Number(stats.masked_pixels);
-              const sampleCount = Number.isFinite(validPixels) ? validPixels :
-                (Number.isFinite(maskedPixels) && Number.isFinite(coveragePercent) &&
-                  coveragePercent > 0 && coveragePercent < 100
-                  ? Math.round(maskedPixels * coveragePercent / (100 - coveragePercent))
-                  : NaN);
+              // The provider's valid_percent is the polygon's fill ratio inside
+              // the rectangular output window, not polygon coverage. Keep it
+              // for diagnostics only; use valid_pixels for the area-based check.
+              const providerReportedValidPercent = Number(stats.valid_percent);
+              const sampleCount = Number(stats.valid_pixels);
               const rawStandardDeviation = Number(stats.std);
               if (!Number.isFinite(mean) || mean < -1 || mean > 1 ||
-                  !Number.isFinite(coveragePercent) || coveragePercent <= 0 || coveragePercent > 100 ||
                   !Number.isFinite(sampleCount) || sampleCount < 10) return null;
 
               return {
@@ -1002,7 +1010,9 @@ async function collectSatelliteCropObservations() {
                 cloudPercent: scene.cloud,
                 mean,
                 standardDeviation: Number.isFinite(rawStandardDeviation) ? rawStandardDeviation : null,
-                coveragePercent,
+                providerReportedValidPercent: Number.isFinite(providerReportedValidPercent)
+                  ? providerReportedValidPercent
+                  : null,
                 sampleCount: Math.floor(sampleCount),
               } satisfies SatelliteTileStatistic;
             } catch (error) {
@@ -1017,7 +1027,7 @@ async function collectSatelliteCropObservations() {
           );
           // Calculate even rejected groups for diagnostics, but never store a
           // group unless it reaches the 60% whole-polygon coverage threshold.
-          const aggregate = aggregateSatelliteTileStatistics(validTileStats, 0);
+          const aggregate = aggregateSatelliteTileStatistics(validTileStats, expectedPolygonPixels, 0);
           if (!aggregate) continue;
           unitMaxCoverage = Math.max(unitMaxCoverage, aggregate.coveragePercent);
           if (aggregate.coveragePercent < 60) continue;
@@ -1047,12 +1057,18 @@ async function collectSatelliteCropObservations() {
               scene_cloud_percent: aggregate.cloudPercent,
               scene_cloud_filter_percent: 20,
               aggregation_method: "sample-count-weighted aggregation across distinct MGRS tiles",
+              expected_polygon_pixels: expectedPolygonPixels,
+              provider_valid_percent_by_tile: validTileStats.map(tile => ({
+                tile_id: tile.tileId,
+                valid_percent: tile.providerReportedValidPercent,
+              })),
               statistics_max_size: 1024,
               nominal_source_resolution_m: 10,
               statistics_max_dimension_pixels: 1024,
               effective_summary_resolution: "Variable by administrative polygon size; not 10m",
               expression: "(B08-B04)/(B08+B04)",
-              valid_pixel_metric: "Sum of distinct MGRS tile coverage percentages for the administrative polygon; capped at 100",
+              valid_pixel_metric: "Valid pixel count divided by estimated polygon pixel count using boundary area and the 1024-pixel output scale; capped at 100. Provider valid_percent is only the polygon fill ratio of its rectangular output window.",
+              source_nodata_handling: "Raw B04/B08 zero values are masked as source no-data; computed NDVI zero remains valid.",
               minimum_polygon_coverage_percent: 60,
               cloud_masking: "Scene-level eo:cloud_cover <= 20%; no per-pixel SCL cloud/shadow mask applied",
               temporal_sampling: "Up to 8 acquisition dates, at least 12 days apart; all selected intersecting MGRS tiles",
