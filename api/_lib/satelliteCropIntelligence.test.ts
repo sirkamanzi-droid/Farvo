@@ -118,3 +118,24 @@ test('rejects observations with missing cloud-quality metadata', () => {
   assert.equal(result.observationsUsed, 3);
   assert.equal(result.latestQualityApprovedObservation?.observationDate, '2026-11-12');
 });
+
+
+test('accepts NASA HLS-VI pixels when the product quality mask is applied and scene cloud percent is unavailable', () => {
+  const hls = (date: string, value: number) => row(date, value, {
+    source: 'NASA AppEEARS HLS Vegetation Indices',
+    cloud_percent: null,
+    spatial_resolution_m: 30,
+    valid_pixel_percent: 94,
+    sample_count: 42000,
+  });
+  const result = assessSatelliteCropIntelligence([
+    hls('2026-10-20', 0.62),
+    hls('2026-11-01', 0.63),
+    hls('2026-11-12', 0.64),
+    hls('2026-12-01', 0.65),
+  ], 'subcounty', now);
+  assert.equal(result.status, 'stable');
+  assert.equal(result.observationsUsed, 4);
+  assert.equal(result.latestQualityApprovedObservation?.cloudPercent, null);
+  assert.equal(result.latestQualityApprovedObservation?.validPixelPercent, 94);
+});
