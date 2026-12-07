@@ -2,13 +2,10 @@ import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 import {
   appEearsLogin,
   buildHlsAreaTask,
-  downloadAppEearsFile,
   downloadAppEearsRaster,
   summarizeHlsNdviGeoTiff,
   getAppEearsBundle,
   getAppEearsTaskStatus,
-  normalizeAppEearsStatsRow,
-  parseAppEearsCsv,
   resolveHlsNdviLayers,
   submitAppEearsTask,
 } from "./appeears.ts";
