@@ -1373,7 +1373,7 @@ async function collectAppEearsHlsObservations() {
       tasksSubmitted++;
     } catch (error) {
       failed++;
-      const message = error instanceof Error ? error.message.slice(0, 300) : "NASA AppEEARS HLS collection failed.";
+      const message = error instanceof Error ? error.message.slice(0, 300) : String(error ?? "Unknown error").slice(0, 300);
       errors.push(unit.admin_unit_id + ": " + message);
       await db.from("administrative_satellite_appeears_tasks").upsert({
         admin_unit_id: unit.admin_unit_id,
