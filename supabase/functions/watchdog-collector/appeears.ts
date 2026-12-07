@@ -85,6 +85,12 @@ export function buildHlsAreaTask(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || startDate > endDate) {
     throw new Error("AppEEARS date range is invalid.");
   }
+  const sourceGeometry = feature.geometry as { type?: string; coordinates?: unknown } | null;
+  // NASA's official area API tutorial requires one extra coordinate-list
+  // wrapper for Polygon geometries submitted through the task endpoint.
+  const apiGeometry = sourceGeometry?.type === "Polygon"
+    ? { ...sourceGeometry, coordinates: [sourceGeometry.coordinates] }
+    : sourceGeometry;
   return {
     task_type: "area",
     task_name: taskName.slice(0, 80),
@@ -96,7 +102,7 @@ export function buildHlsAreaTask(
         type: "FeatureCollection",
         features: [{
           type: "Feature",
-          geometry: feature.geometry,
+          geometry: apiGeometry,
           properties: feature.properties || {},
         }],
       },
@@ -203,9 +209,11 @@ export function normalizeAppEearsStatsRow(row: AppEEARSLayerStatsRow) {
   // NASA HLS-VI NDVI is int16 with a 0.0001 scale factor. AppEEARS
   // statistics may expose either physical values or the stored integer.
   const rawMean = numeric(["mean", "mean_value", "average"], ["mean", "average"]);
-  const mean = rawMean !== null && Math.abs(rawMean) > 1 && Math.abs(rawMean) <= 10_000
-    ? rawMean * 0.0001
-    : rawMean;
+  const mean = rawMean !== null && rawMean <= -9_999
+    ? null // HLS-VI fill/no-data sentinel values are not vegetation measurements.
+    : rawMean !== null && Math.abs(rawMean) > 1 && Math.abs(rawMean) <= 10_000
+      ? rawMean * 0.0001
+      : rawMean;
   return {
     date,
     mean,
