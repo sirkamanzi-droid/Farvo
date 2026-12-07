@@ -1225,9 +1225,10 @@ async function collectAppEearsHlsObservations() {
         const status = String(statusPayload.status || statusPayload.task_status || "unknown").toLowerCase();
         if (status === "done" || status === "complete" || status === "completed") {
           const files = await getAppEearsBundle(token, taskId);
-          const statsFiles = files.filter(file =>
-            /statistics\.csv$/i.test(file.file_name)
-          );
+          // AppEEARS area bundles use supporting CSV names that can vary
+          // by task/product version. Inspect every CSV and accept only rows
+          // that actually contain parseable NDVI statistics.
+          const statsFiles = files.filter(file => /\\.csv$/i.test(file.file_name));
           if (!statsFiles.length) {
             await db.from("administrative_satellite_appeears_tasks").update({
               task_status: "failed",
