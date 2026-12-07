@@ -40,6 +40,15 @@ test("keeps distinct tiles for one date and the clearest item per tile", () => {
   assert.equal(groups[1].date, "2026-11-10");
 });
 
+test("can evaluate nearby acquisition dates before applying spacing to accepted data", () => {
+  const groups = selectSatelliteSceneGroups([
+    { id: "newest-cloudy", date: "2026-11-29", cloud: 10, tileId: "36MTE" },
+    { id: "nearby-clear", date: "2026-11-25", cloud: 8, tileId: "35MRV" },
+    { id: "older-clear", date: "2026-11-10", cloud: 6, tileId: "35MRU" },
+  ], 16, 0, 6);
+  assert.deepEqual(groups.map(group => group.date), ["2026-11-29", "2026-11-25", "2026-11-10"]);
+});
+
 test("combines tile NDVI using sample-count weights and estimates polygon coverage", () => {
   const result = aggregateSatelliteTileStatistics([
     {
