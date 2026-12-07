@@ -34,10 +34,12 @@ function validObservation(row: SatelliteObservation, now: number): boolean {
   const date = typeof row.observation_date === 'string' ? Date.parse(row.observation_date + 'T00:00:00Z') : NaN;
   const mean = finite(row.mean_value);
   const coverage = finite(row.valid_pixel_percent);
+  const cloud = finite(row.cloud_percent);
   const samples = finite(row.sample_count);
   return Number.isFinite(date) && date <= now && now - date <= 120 * 86_400_000 &&
     mean !== null && mean >= -1 && mean <= 1 &&
     coverage !== null && coverage >= 60 &&
+    cloud !== null && cloud >= 0 && cloud <= 20 &&
     samples !== null && samples >= 10 &&
     (row.index_name === 'NDVI' || row.index_name === 'EVI') &&
     (row.spatial_scope === 'district' || row.spatial_scope === 'subcounty');

@@ -89,3 +89,22 @@ test('does not assess unverified locations', () => {
   ], null, now);
   assert.equal(result.status, 'unavailable');
 });
+
+
+test('excludes observations above the collector cloud threshold', () => {
+  const result = assessSatelliteCropIntelligence([
+    row('2026-10-20', 0.70), row('2026-11-01', 0.69),
+    row('2026-11-12', 0.71), row('2026-12-01', 0.30, { cloud_percent: 35 }),
+  ], 'subcounty', now);
+  assert.equal(result.status, 'insufficient_data');
+  assert.equal(result.observationsUsed, 3);
+});
+
+test('rejects observations with missing cloud-quality metadata', () => {
+  const result = assessSatelliteCropIntelligence([
+    row('2026-10-20', 0.70), row('2026-11-01', 0.69),
+    row('2026-11-12', 0.71), row('2026-12-01', 0.30, { cloud_percent: null }),
+  ], 'subcounty', now);
+  assert.equal(result.status, 'insufficient_data');
+  assert.equal(result.observationsUsed, 3);
+});
