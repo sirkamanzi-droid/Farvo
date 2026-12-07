@@ -60,7 +60,7 @@ export async function resolveHlsNdviLayers(token: string): Promise<Array<{ produ
   const candidates = products
     .map(item => item.ProductAndVersion)
     .filter((value): value is string =>
-      typeof value === "string" && /^HLS(?:L30|S30)_VI\\./i.test(value)
+      typeof value === "string" && /^HLS(?:L30|S30)_VI\./i.test(value)
     )
     .sort((a, b) => a.localeCompare(b));
   const layers: Array<{ product: string; layer: string }> = [];
@@ -69,7 +69,6 @@ export async function resolveHlsNdviLayers(token: string): Promise<Array<{ produ
     throw new Error("NASA AppEEARS catalogue currently lists no HLS L30/S30 vegetation-index products.");
   }
   for (const product of candidates) {
-    if (!available.has(product)) continue;
     const response = await fetch(API_ROOT + "product/" + encodeURIComponent(product), {
       headers: { ...authHeader(token), Accept: "application/json" },
       signal: AbortSignal.timeout(20_000),
