@@ -17,8 +17,8 @@ export type SatelliteTileStatistic = {
   cloudPercent: number;
   mean: number;
   standardDeviation: number | null;
-  coveragePercent: number;
   sampleCount: number;
+  providerReportedValidPercent: number | null;
 };
 
 export type AggregatedSatelliteStatistic = {
@@ -79,22 +79,70 @@ export function selectSatelliteSceneGroups(
 }
 
 /**
- * Combine same-date tile summaries into one administrative-area observation.
- * Each tile's TiTiler valid_percent is its share of the requested polygon
- * represented by valid raster pixels. Summing distinct MGRS tiles estimates
- * total polygon coverage; values are capped at 100. Low-coverage dates are
- * rejected instead of being presented as whole-area observations.
+ * Estimate the number of output pixels expected inside an administrative
+ * polygon. Planetary Computer's valid_percent is the polygon fill ratio of
+ * the rectangular output window, not the percentage of the polygon covered.
+ * We therefore estimate polygon pixels from the authoritative area and the
+ * max_size output pixel scale, then compare valid_pixels against that count.
+ */
+export function estimateAdministrativePixelCount(
+  geometry: unknown,
+  areaKm2: number,
+  maxSize = 1024,
+): number | null {
+  if (!Number.isFinite(areaKm2) || areaKm2 <= 0 ||
+      !Number.isFinite(maxSize) || maxSize < 64) return null;
+
+  const positions: Array<[number, number]> = [];
+  const visit = (value: unknown): void => {
+    if (!Array.isArray(value)) return;
+    if (value.length >= 2 && typeof value[0] === "number" && typeof value[1] === "number") {
+      const lon = value[0], lat = value[1];
+      if (Number.isFinite(lon) && Number.isFinite(lat) && lon >= -180 && lon <= 180 && lat >= -90 && lat <= 90) {
+        positions.push([lon, lat]);
+      }
+      return;
+    }
+    for (const child of value) visit(child);
+  };
+  const coordinateRoot = typeof geometry === "object" && geometry !== null && "coordinates" in geometry
+    ? (geometry as { coordinates: unknown }).coordinates
+    : geometry;
+  visit(coordinateRoot);
+  if (positions.length < 4) return null;
+
+  const longitudes = positions.map(position => position[0]);
+  const latitudes = positions.map(position => position[1]);
+  const minLon = Math.min(...longitudes), maxLon = Math.max(...longitudes);
+  const minLat = Math.min(...latitudes), maxLat = Math.max(...latitudes);
+  const averageLatitude = latitudes.reduce((sum, value) => sum + value, 0) / latitudes.length;
+  const widthMeters = (maxLon - minLon) * 111_320 * Math.cos(averageLatitude * Math.PI / 180);
+  const heightMeters = (maxLat - minLat) * 110_574;
+  const pixelSizeMeters = Math.max(widthMeters, heightMeters) / maxSize;
+  if (!Number.isFinite(pixelSizeMeters) || pixelSizeMeters <= 0) return null;
+
+  const expectedPixels = areaKm2 * 1_000_000 / (pixelSizeMeters * pixelSizeMeters);
+  if (!Number.isFinite(expectedPixels) || expectedPixels < 10) return null;
+  return Math.round(expectedPixels);
+}
+
+/**
+ * Combine same-date tile summaries using sample-count weights. Coverage is
+ * valid pixels divided by the estimated number of pixels in the polygon;
+ * provider valid_percent is retained only as diagnostic metadata because it
+ * measures polygon fill inside the rectangular output window.
  */
 export function aggregateSatelliteTileStatistics(
   tiles: SatelliteTileStatistic[],
+  expectedPolygonPixels: number,
   minimumCoveragePercent = 60,
 ): AggregatedSatelliteStatistic | null {
+  if (!Number.isFinite(expectedPolygonPixels) || expectedPolygonPixels < 10) return null;
   const byTile = new Map<string, SatelliteTileStatistic>();
   for (const tile of tiles) {
     if (!tile.itemId || !tile.tileId || !/^\d{4}-\d{2}-\d{2}$/.test(tile.date) ||
         !Number.isFinite(tile.cloudPercent) || tile.cloudPercent < 0 || tile.cloudPercent > 20 ||
         !Number.isFinite(tile.mean) || tile.mean < -1 || tile.mean > 1 ||
-        !Number.isFinite(tile.coveragePercent) || tile.coveragePercent <= 0 || tile.coveragePercent > 100 ||
         !Number.isFinite(tile.sampleCount) || tile.sampleCount < 10) continue;
     const existing = byTile.get(tile.tileId);
     if (!existing || tile.cloudPercent < existing.cloudPercent) byTile.set(tile.tileId, tile);
@@ -104,7 +152,7 @@ export function aggregateSatelliteTileStatistics(
   if (!selected.length) return null;
   const sampleCount = selected.reduce((sum, tile) => sum + tile.sampleCount, 0);
   if (sampleCount < 10) return null;
-  const coveragePercent = Math.min(100, selected.reduce((sum, tile) => sum + tile.coveragePercent, 0));
+  const coveragePercent = Math.min(100, sampleCount / expectedPolygonPixels * 100);
   if (coveragePercent < minimumCoveragePercent) return null;
 
   const mean = selected.reduce((sum, tile) => sum + tile.mean * tile.sampleCount, 0) / sampleCount;
@@ -124,7 +172,7 @@ export function aggregateSatelliteTileStatistics(
     date: selected[0].date,
     mean,
     standardDeviation,
-    coveragePercent: Number(coveragePercent.toFixed(2)),
+    coveragePercent: Number(Math.min(100, coveragePercent).toFixed(2)),
     cloudPercent: Number(cloudPercent.toFixed(2)),
     sampleCount: Math.floor(sampleCount),
     tileIds: selected.map(tile => tile.tileId).sort(),
