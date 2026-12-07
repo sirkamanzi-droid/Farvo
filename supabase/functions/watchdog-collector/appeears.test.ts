@@ -29,6 +29,7 @@ Deno.test("HLS area task requests the exact verified layer and polygon", () => {
   );
   if (task.task_type !== "area") throw new Error("Expected an area task.");
   if (task.params.layers[0].layer !== "NDVI") throw new Error("Expected NDVI layer.");
+  if (task.params.dates[0].startDate !== "10-01-2026" || task.params.dates[0].endDate !== "11-30-2026") throw new Error("AppEEARS API dates must use MM-DD-YYYY.");
   if (task.params.geo.features[0].geometry !== feature.geometry) throw new Error("Expected the supplied polygon.");
 });
 
