@@ -59,7 +59,9 @@ Deno.test("AppEEARS layer-prefixed statistics columns are recognized", () => {
 
 Deno.test("HLS NDVI integer scale factor is normalized to physical values", () => {
   const stats = normalizeAppEearsStatsRow({ Date: "2026-11-20", NDVI_mean: "5800", NDVI_count: "1250" });
-  if (stats.mean !== 0.58) throw new Error("Expected raw HLS NDVI integer to be scaled by 0.0001.");
+  if (stats.mean === null || Math.abs(stats.mean - 0.58) > 1e-9) {
+    throw new Error("Expected raw HLS NDVI integer to be scaled by 0.0001.");
+  }
 });
 
 Deno.test("HLS NDVI fill values are rejected", () => {
