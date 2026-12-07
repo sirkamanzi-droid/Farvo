@@ -51,6 +51,21 @@ test('satellite decline is included as a cautious administrative-area signal onl
   assert.match(assessment.satelliteCropIntelligence.limitation, /individual field/);
 });
 
+test('exposes the latest older quality-approved observation as historical context without creating a current trend', () => {
+  const observations = [
+    { observation_date: '2026-08-24', index_name: 'NDVI', mean_value: 0.23, valid_pixel_percent: 85, cloud_percent: 10, sample_count: 40, spatial_scope: 'subcounty', source: 'Microsoft Planetary Computer Sentinel-2 L2A' },
+    { observation_date: '2026-09-08', index_name: 'NDVI', mean_value: 0.43, valid_pixel_percent: 85, cloud_percent: 10, sample_count: 40, spatial_scope: 'subcounty', source: 'Microsoft Planetary Computer Sentinel-2 L2A' },
+    { observation_date: '2026-10-23', index_name: 'NDVI', mean_value: 0.40, valid_pixel_percent: 85, cloud_percent: 10, sample_count: 40, spatial_scope: 'subcounty', source: 'Microsoft Planetary Computer Sentinel-2 L2A' },
+    { observation_date: '2026-11-29', index_name: 'NDVI', mean_value: 0.42, valid_pixel_percent: 1.3, cloud_percent: 14.31, sample_count: 11950, spatial_scope: 'subcounty', source: 'Microsoft Planetary Computer Sentinel-2 L2A' },
+  ];
+  const assessment = buildAgriculturalAssessment(context({ satelliteObservations: observations }), null, null, Date.parse('2026-12-06T12:00:00Z'));
+  assert.equal(assessment.satelliteCropIntelligence.status, 'insufficient_data');
+  assert.equal(assessment.satelliteCropIntelligence.latestObservationAt, null);
+  assert.equal(assessment.satelliteCropIntelligence.latestQualityApprovedObservation?.observationDate, '2026-10-23');
+  assert.equal(assessment.satelliteCropIntelligence.latestQualityApprovedObservation?.ageDays, 44);
+  assert.ok(!assessment.farmSignals.some(signal => signal.id === 'satellite-vegetation-decline'));
+});
+
 test('satellite evidence is not used when the administrative location is unverified', () => {
   const observations = [
     { observation_date: '2026-10-20', index_name: 'NDVI', mean_value: 0.70, valid_pixel_percent: 85, cloud_percent: 10, sample_count: 40, spatial_scope: 'district' },

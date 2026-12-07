@@ -18,6 +18,7 @@ test('requires four valid observations before reporting a trend', () => {
   ], 'subcounty', now);
   assert.equal(result.status, 'insufficient_data');
   assert.equal(result.observationsUsed, 3);
+  assert.equal(result.latestQualityApprovedObservation?.observationDate, '2026-11-20');
 });
 
 test('detects material decline against three recent baseline observations', () => {
@@ -30,6 +31,7 @@ test('detects material decline against three recent baseline observations', () =
   assert.ok(result.absoluteChange !== null && result.absoluteChange <= -0.12);
   assert.match(result.limitation, /individual field/);
   assert.match(result.explanation, /does not establish/);
+  assert.equal(result.latestQualityApprovedObservation?.observationDate, '2026-12-01');
 });
 
 test('excludes observations with inadequate valid-pixel coverage', () => {
@@ -38,9 +40,10 @@ test('excludes observations with inadequate valid-pixel coverage', () => {
     row('2026-11-12', 0.71), row('2026-12-01', 0.30, { valid_pixel_percent: 25 }),
   ], 'subcounty', now);
   assert.equal(result.status, 'insufficient_data');
+  assert.equal(result.latestQualityApprovedObservation?.observationDate, '2026-11-12');
 });
 
-test('rejects the real-world low-coverage pattern rather than treating it as a fresh trend', () => {
+test('rejects the real-world low-coverage pattern but preserves the latest older approved observation', () => {
   const result = assessSatelliteCropIntelligence([
     row('2026-08-24', 0.23),
     row('2026-09-08', 0.43),
@@ -53,6 +56,9 @@ test('rejects the real-world low-coverage pattern rather than treating it as a f
   assert.equal(result.status, 'insufficient_data');
   assert.equal(result.observationsUsed, 3);
   assert.equal(result.latestObservationAt, null);
+  assert.equal(result.latestQualityApprovedObservation?.observationDate, '2026-10-23');
+  assert.equal(result.latestQualityApprovedObservation?.ageDays, 44);
+  assert.equal(result.latestQualityApprovedObservation?.validPixelPercent, 85);
 });
 
 test('requires a usable observation within 30 days even when four older records exist', () => {
@@ -65,6 +71,7 @@ test('requires a usable observation within 30 days even when four older records 
   assert.equal(result.status, 'insufficient_data');
   assert.equal(result.observationsUsed, 4);
   assert.match(result.explanation, /more than 30 days old/);
+  assert.equal(result.latestQualityApprovedObservation?.observationDate, '2026-10-23');
 });
 
 test('rejects stale and wrong-scope observations', () => {
@@ -73,6 +80,7 @@ test('rejects stale and wrong-scope observations', () => {
     row('2026-08-20', 0.71), row('2026-08-30', 0.50),
   ], 'subcounty', now);
   assert.equal(stale.status, 'insufficient_data');
+  assert.equal(stale.latestQualityApprovedObservation?.observationDate, '2026-08-30');
   const wrongScope = assessSatelliteCropIntelligence([
     row('2026-10-20', 0.70, { spatial_scope: 'district' }),
     row('2026-11-01', 0.69, { spatial_scope: 'district' }),
@@ -80,6 +88,7 @@ test('rejects stale and wrong-scope observations', () => {
     row('2026-12-01', 0.50, { spatial_scope: 'district' }),
   ], 'subcounty', now);
   assert.equal(wrongScope.status, 'insufficient_data');
+  assert.equal(wrongScope.latestQualityApprovedObservation, null);
 });
 
 test('does not assess unverified locations', () => {
@@ -90,7 +99,6 @@ test('does not assess unverified locations', () => {
   assert.equal(result.status, 'unavailable');
 });
 
-
 test('excludes observations above the collector cloud threshold', () => {
   const result = assessSatelliteCropIntelligence([
     row('2026-10-20', 0.70), row('2026-11-01', 0.69),
@@ -98,6 +106,7 @@ test('excludes observations above the collector cloud threshold', () => {
   ], 'subcounty', now);
   assert.equal(result.status, 'insufficient_data');
   assert.equal(result.observationsUsed, 3);
+  assert.equal(result.latestQualityApprovedObservation?.observationDate, '2026-11-12');
 });
 
 test('rejects observations with missing cloud-quality metadata', () => {
@@ -107,4 +116,5 @@ test('rejects observations with missing cloud-quality metadata', () => {
   ], 'subcounty', now);
   assert.equal(result.status, 'insufficient_data');
   assert.equal(result.observationsUsed, 3);
+  assert.equal(result.latestQualityApprovedObservation?.observationDate, '2026-11-12');
 });
