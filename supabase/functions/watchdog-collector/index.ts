@@ -1244,7 +1244,7 @@ async function collectAppEearsHlsObservations() {
           const areaKm2 = Number(feature.properties?.area_km2);
           if (!Number.isFinite(areaKm2) || areaKm2 <= 0) throw new Error("Administrative boundary is missing a valid area estimate.");
           const expectedPixels = areaKm2 * 1_000_000 / 900;
-          const rows: Array<Record<string, unknown>> = [];
+          const rowsByDate = new Map<string, Record<string, unknown> & { sample_count: number }>();
 
           for (const file of statsFiles) {
             const csv = await downloadAppEearsFile(token, taskId, file.file_id);
@@ -1263,7 +1263,7 @@ async function collectAppEearsHlsObservations() {
               const productHint = String(stats.raw.product_and_version || stats.raw.product || stats.raw.product_id || "");
               const product = productHint.includes("HLSL30_VI") || /HLSL30_VI/i.test(file.file_name)
                 ? "HLSL30_VI.002" : "HLSS30_VI.002";
-              rows.push({
+              const candidate = {
                 admin_unit_id: unit.admin_unit_id,
                 admin_unit_name: unit.admin_unit_name,
                 spatial_scope: unit.spatial_scope,
@@ -1291,9 +1291,16 @@ async function collectAppEearsHlsObservations() {
                   cloud_percent: "Not separately inferred; HLS-VI masked invalid cloud/shadow pixels",
                   administrative_boundary_source: "uganda-locale / Uganda Open Data, CC BY 4.0",
                 },
-              });
+              } as Record<string, unknown> & { sample_count: number };
+              const previous = rowsByDate.get(observationDate);
+              // L30 and S30 can both contribute the same date. Keep the source
+              // with more valid pixels rather than double-counting overlap.
+              if (!previous || candidate.sample_count > previous.sample_count) {
+                rowsByDate.set(observationDate, candidate);
+              }
             }
           }
+          const rows = [...rowsByDate.values()];
           if (rows.length) {
             const { error: upsertError } = await db.from("administrative_satellite_observations")
               .upsert(rows, { onConflict: "admin_unit_id,spatial_scope,observation_date,index_name" });
