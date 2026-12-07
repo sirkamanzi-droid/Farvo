@@ -1452,11 +1452,11 @@ Deno.serve(async (request: Request) => {
     try { expired = await expireStaleItems(); }
     catch (error) { failed++; console.error("Intelligence expiry sweep failed:", error instanceof Error ? error.message : "Unknown error"); }
     return json({
-      ok: failed === 0 && rss.failed === 0,
+      ok: failed === 0 && rss.failed === 0 && Number(appeears.failed || 0) === 0,
       checked: eonet.checked + dms.checked + fews.checked + rss.checked,
       inserted: eonet.inserted + dms.inserted + fews.inserted + rss.inserted,
       duplicates: eonet.duplicates + dms.duplicates + fews.duplicates + rss.duplicates,
-      failed: failed + fews.failed + rss.failed,
+      failed: failed + fews.failed + rss.failed + Number(appeears.failed || 0),
       sources: {
         nasa_eonet: eonet,
         uganda_dms_cap: dms,
