@@ -1225,7 +1225,7 @@ async function collectAppEearsHlsObservations() {
         if (status === "done" || status === "complete" || status === "completed") {
           const files = await getAppEearsBundle(token, taskId);
           const statsFiles = files.filter(file =>
-            /statistics\.csv$/i.test(file.file_name) && /hls.*vi|vi.*hls/i.test(file.file_name)
+            /statistics\.csv$/i.test(file.file_name)
           );
           if (!statsFiles.length) {
             await db.from("administrative_satellite_appeears_tasks").update({
@@ -1260,7 +1260,9 @@ async function collectAppEearsHlsObservations() {
               if (ageDays < -1 || ageDays > 120) continue;
               const coverage = Math.min(100, (stats.validPixels as number) / expectedPixels * 100);
               if (coverage < 60) continue;
-              const product = /HLSL30_VI/i.test(file.file_name) ? "HLSL30_VI.002" : "HLSS30_VI.002";
+              const productHint = String(stats.raw.product_and_version || stats.raw.product || stats.raw.product_id || "");
+              const product = productHint.includes("HLSL30_VI") || /HLSL30_VI/i.test(file.file_name)
+                ? "HLSL30_VI.002" : "HLSS30_VI.002";
               rows.push({
                 admin_unit_id: unit.admin_unit_id,
                 admin_unit_name: unit.admin_unit_name,
