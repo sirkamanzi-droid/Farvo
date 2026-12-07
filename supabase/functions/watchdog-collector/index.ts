@@ -1251,11 +1251,14 @@ async function collectAppEearsHlsObservations() {
             count: number; sum: number; sumSquares: number; products: Set<string>; files: string[];
           }>();
 
-          const latestRasterFiles = [...rasterFiles].sort((left, right) =>
+          const rasterOffsetMatch = String(existing?.last_error || "").match(/^raster_batch_offset:(\d+)$/);
+          const rasterOffset = rasterOffsetMatch ? Number(rasterOffsetMatch[1]) : 0;
+          const sortedRasterFiles = [...rasterFiles].sort((left, right) =>
             (right.file_name.match(/_(\d{8})T/i)?.[1] || "").localeCompare(
               left.file_name.match(/_(\d{8})T/i)?.[1] || ""
             )
-          ).slice(0, 4);
+          );
+          const latestRasterFiles = sortedRasterFiles.slice(rasterOffset, rasterOffset + 4);
           for (const file of latestRasterFiles) {
             const dateMatch = file.file_name.match(/_(\d{4})(\d{2})(\d{2})T/i);
             if (!dateMatch) continue;
@@ -1327,11 +1330,14 @@ async function collectAppEearsHlsObservations() {
             if (upsertError) throw upsertError;
             observationsStored += rows.length;
           }
+          const hasMoreRasterBatches = rasterOffset + latestRasterFiles.length < sortedRasterFiles.length;
           await db.from("administrative_satellite_appeears_tasks").update({
-            task_status: "done",
+            task_status: hasMoreRasterBatches ? "running" : "done",
             last_checked_at: new Date().toISOString(),
-            completed_at: new Date().toISOString(),
-            last_error: rows.length ? null : "Task completed, but no observation met the minimum 60% polygon coverage and validity checks.",
+            completed_at: hasMoreRasterBatches ? null : new Date().toISOString(),
+            last_error: hasMoreRasterBatches
+              ? "raster_batch_offset:" + (rasterOffset + latestRasterFiles.length)
+              : rows.length ? null : "Task completed, but no observation met the minimum 60% polygon coverage and validity checks.",
             updated_at: new Date().toISOString(),
           }).eq("admin_unit_id", unit.admin_unit_id).eq("spatial_scope", unit.spatial_scope);
         } else if (["failed", "error", "cancelled", "expired"].includes(status)) {
