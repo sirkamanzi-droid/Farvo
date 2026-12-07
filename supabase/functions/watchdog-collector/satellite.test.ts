@@ -19,7 +19,7 @@ test("keeps distinct tiles for one date and the clearest item per tile", () => {
     { id: "scene-b-cloudier", date: "2026-11-29", cloud: 18, tileId: "36MTE" },
     { id: "scene-c", date: "2026-11-29", cloud: 14, tileId: "35MRV" },
     { id: "scene-d", date: "2026-11-10", cloud: 9, tileId: "36MTE" },
-    { id: "scene-e", date: "2026-11-15", cloud: 5, tileId: "35MRU" },
+    { id: "scene-e", date: "2026-11-22", cloud: 5, tileId: "35MRU" },
   ]);
   assert.equal(groups.length, 2);
   assert.equal(groups[0].date, "2026-11-29");
