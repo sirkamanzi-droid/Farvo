@@ -42,3 +42,14 @@ Deno.test("HLS area task rejects invalid date ranges", () => {
   }
   if (!rejected) throw new Error("Invalid date range should be rejected.");
 });
+
+
+Deno.test("AppEEARS layer-prefixed statistics columns are recognized", () => {
+  const rows = parseAppEearsCsv(
+    "Date,HLSL30_VI.002_NDVI_mean,HLSL30_VI.002_NDVI_count,HLSL30_VI.002_NDVI_std\\n2026-11-20,0.58,1250,0.12\\n",
+  );
+  const stats = normalizeAppEearsStatsRow(rows[0]);
+  if (stats.mean !== 0.58 || stats.validPixels !== 1250 || stats.standardDeviation !== 0.12) {
+    throw new Error("Layer-prefixed AppEEARS statistics columns were not recognized.");
+  }
+});
