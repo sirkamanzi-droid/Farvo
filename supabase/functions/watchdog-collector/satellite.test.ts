@@ -40,7 +40,7 @@ test("keeps distinct tiles for one date and the clearest item per tile", () => {
   assert.equal(groups[1].date, "2026-11-10");
 });
 
-test("combines tile NDVI using sample-count weights and sums area coverage", () => {
+test("combines tile NDVI using sample-count weights and estimates polygon coverage", () => {
   const result = aggregateSatelliteTileStatistics([
     {
       itemId: "tile-a", tileId: "35MRU", date: "2026-10-23", cloudPercent: 11,
@@ -54,7 +54,7 @@ test("combines tile NDVI using sample-count weights and sums area coverage", () 
   assert.ok(result);
   const expectedMean = (0.293956 * 381659 + 0.395698 * 503739) / (381659 + 503739);
   assert.ok(Math.abs(result.mean - expectedMean) < 1e-9);
-  assert.equal(result.coveragePercent, 97.16);
+  assert.equal(result.coveragePercent, 98.38);
   assert.equal(result.sampleCount, 885398);
   assert.deepEqual(result.tileIds, ["35MRU", "35MRV"]);
   assert.equal(result.date, "2026-10-23");
@@ -90,7 +90,7 @@ test("deduplicates overlapping records from the same MGRS tile", () => {
     },
   ], 800000);
   assert.ok(result);
-  assert.equal(result.coveragePercent, 62);
+  assert.equal(result.coveragePercent, 70);
   assert.equal(result.sampleCount, 560000);
   assert.deepEqual(result.itemIds, ["tile-a-clearer", "tile-b"]);
 });
