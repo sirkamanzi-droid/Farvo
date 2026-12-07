@@ -1431,7 +1431,8 @@ Deno.serve(async (request: Request) => {
     let rss = { checked: 0, inserted: 0, duplicates: 0, failed: 0 };
     let dms = { checked: 0, inserted: 0, duplicates: 0, changed: 0, skippedExpired: 0 };
     let fews = { checked: 0, inserted: 0, duplicates: 0, changed: 0, failed: 0, skippedStale: 0 };
-    let satellite: { skipped: boolean; reason?: string; unitsChecked: number; observationsStored: number; failed: number; errors?: string[] } = { skipped: true, reason: "not_run", unitsChecked: 0, observationsStored: 0, failed: 0 };\n    let appeears: Record<string, unknown> = { skipped: true, reason: "not_run" };
+    let satellite: { skipped: boolean; reason?: string; unitsChecked: number; observationsStored: number; failed: number; errors?: string[] } = { skipped: true, reason: "not_run", unitsChecked: 0, observationsStored: 0, failed: 0 };
+    let appeears: Record<string, unknown> = { skipped: true, reason: "not_run" };
     let failed = 0;
     try { eonet = await collectEonet(); }
     catch (error) { failed++; console.error("NASA EONET collection failed:", error instanceof Error ? error.message : "Unknown error"); }
@@ -1443,6 +1444,8 @@ Deno.serve(async (request: Request) => {
     catch (error) { failed++; console.error("Approved RSS collection failed:", error instanceof Error ? error.message : "Unknown error"); }
     try { satellite = await collectSatelliteCropObservations(); }
     catch (error) { failed++; console.error("Satellite crop collection failed:", error instanceof Error ? error.message : "Unknown error"); }
+    try { appeears = await collectAppEearsHlsObservations(); }
+    catch (error) { failed++; console.error("NASA AppEEARS HLS collection failed:", error instanceof Error ? error.message : "Unknown error"); }
     let expired = 0;
     try { expired = await expireStaleItems(); }
     catch (error) { failed++; console.error("Intelligence expiry sweep failed:", error instanceof Error ? error.message : "Unknown error"); }
@@ -1457,7 +1460,8 @@ Deno.serve(async (request: Request) => {
         uganda_dms_cap: dms,
         fews_net_market_prices: fews,
         approved_rss: rss,
-        satellite_crop_intelligence: satellite,\n        nasa_appeears_hls: appeears,
+        satellite_crop_intelligence: satellite,
+        nasa_appeears_hls: appeears,
       },
       expired,
       changed: eonet.changed || 0,
