@@ -41,7 +41,7 @@ The collector does not need a Copernicus OAuth client or a Planetary Computer su
 ### Quality and interpretation safeguards
 
 - Only scenes with a reported `eo:cloud_cover` value of 20% or lower are considered.
-- Up to eight acquisition dates are selected, at least 12 days apart. Every unique intersecting MGRS tile for each selected date is included, up to the collector's per-date safety cap.
+- The collector evaluates up to 16 recent acquisition-date groups first. It applies the 12-day spacing only after a date passes the coverage and sample-quality checks, so a partial or cloudy newest scene cannot suppress a nearby usable scene. Every unique intersecting MGRS tile for each evaluated date is included, up to the per-date safety cap; at most eight accepted dates are stored.
 - Planetary Computer's hosted Data API GeoJSON statistics endpoint receives the administrative geometry as a root-level GeoJSON FeatureCollection and returns NDVI mean, per-tile polygon coverage percentage, valid sample count and standard deviation. The collector follows the live endpoint's request validation, not stale examples from older deployments.
 - Planetary Computer Sentinel-2 COGs created since April 2026 may omit the source nodata tag. The collector explicitly treats raw B04/B08 value 0 as source no-data while preserving a computed NDVI value of 0.
 - All selected Sentinel-2 MGRS tiles for an acquisition date are combined into one sample-count-weighted administrative-area observation. Duplicate tile records are removed.
