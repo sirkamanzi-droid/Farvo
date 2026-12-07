@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  aggregateSatelliteTileStatistics,
+  extractSatelliteTileId,
+  selectSatelliteSceneGroups,
+} from "./satellite.ts";
+
+test("extracts the MGRS tile from a Sentinel-2 item id", () => {
+  assert.equal(
+    extractSatelliteTileId("S2A_MSIL2A_20261129T082501_R078_T36MTE_20261129T132006"),
+    "36MTE",
+  );
+});
+
+test("keeps distinct tiles for one date and the clearest item per tile", () => {
+  const groups = selectSatelliteSceneGroups([
+    { id: "scene-a", date: "2026-11-29", cloud: 12, tileId: "36MTE" },
+    { id: "scene-b-cloudier", date: "2026-11-29", cloud: 18, tileId: "36MTE" },
+    { id: "scene-c", date: "2026-11-29", cloud: 14, tileId: "35MRV" },
+    { id: "scene-d", date: "2026-11-10", cloud: 9, tileId: "36MTE" },
+    { id: "scene-e", date: "2026-11-22", cloud: 5, tileId: "35MRU" },
+  ]);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].date, "2026-11-29");
+  assert.deepEqual(groups[0].scenes.map(scene => scene.id).sort(), ["scene-a", "scene-c"]);
+  assert.equal(groups[1].date, "2026-11-10");
+});
+
+test("combines tile NDVI using sample-count weights and sums area coverage", () => {
+  const result = aggregateSatelliteTileStatistics([
+    {
+      itemId: "tile-a", tileId: "35MRU", date: "2026-10-23", cloudPercent: 11,
+      mean: 0.293956, standardDeviation: 0.109756, coveragePercent: 42.26, sampleCount: 381659,
+    },
+    {
+      itemId: "tile-b", tileId: "35MRV", date: "2026-10-23", cloudPercent: 16,
+      mean: 0.395698, standardDeviation: 0.135182, coveragePercent: 54.90, sampleCount: 503739,
+    },
+  ]);
+  assert.ok(result);
+  const expectedMean = (0.293956 * 381659 + 0.395698 * 503739) / (381659 + 503739);
+  assert.ok(Math.abs(result.mean - expectedMean) < 1e-9);
+  assert.equal(result.coveragePercent, 97.16);
+  assert.equal(result.sampleCount, 885398);
+  assert.deepEqual(result.tileIds, ["35MRU", "35MRV"]);
+  assert.equal(result.date, "2026-10-23");
+});
+
+test("rejects a date group that does not cover at least 60 percent of the polygon", () => {
+  const result = aggregateSatelliteTileStatistics([
+    {
+      itemId: "tile-a", tileId: "36MTE", date: "2026-11-29", cloudPercent: 14,
+      mean: 0.418779, standardDeviation: 0.113384, coveragePercent: 1.30, sampleCount: 11950,
+    },
+    {
+      itemId: "tile-b", tileId: "35MRV", date: "2026-11-29", cloudPercent: 16,
+      mean: 0.395698, standardDeviation: 0.135182, coveragePercent: 54.90, sampleCount: 503739,
+    },
+  ]);
+  assert.equal(result, null);
+});
+
+test("deduplicates overlapping records from the same MGRS tile", () => {
+  const result = aggregateSatelliteTileStatistics([
+    {
+      itemId: "tile-a-cloudier", tileId: "35MRU", date: "2026-10-23", cloudPercent: 18,
+      mean: 0.20, standardDeviation: 0.1, coveragePercent: 42, sampleCount: 380000,
+    },
+    {
+      itemId: "tile-a-clearer", tileId: "35MRU", date: "2026-10-23", cloudPercent: 10,
+      mean: 0.30, standardDeviation: 0.1, coveragePercent: 42, sampleCount: 380000,
+    },
+    {
+      itemId: "tile-b", tileId: "35MRV", date: "2026-10-23", cloudPercent: 12,
+      mean: 0.40, standardDeviation: 0.1, coveragePercent: 20, sampleCount: 180000,
+    },
+  ]);
+  assert.ok(result);
+  assert.equal(result.coveragePercent, 62);
+  assert.equal(result.sampleCount, 560000);
+  assert.deepEqual(result.itemIds, ["tile-a-clearer", "tile-b"]);
+});

@@ -10,6 +10,12 @@ import {
   mergeFewsMarketFactMetadata,
   type DmsCapAlert,
 } from "./monitoring.ts";
+import {
+  aggregateSatelliteTileStatistics,
+  extractSatelliteTileId,
+  selectSatelliteSceneGroups,
+  type SatelliteTileStatistic,
+} from "./satellite.ts";
 
 type XmlElement = {
   textContent: string | null;
@@ -889,126 +895,161 @@ async function collectSatelliteCropObservations() {
         });
         if (!searchResponse.ok) throw new Error("Planetary Computer STAC search returned HTTP " + searchResponse.status + ".");
         const searchPayload = await searchResponse.json() as {
-          features?: Array<{ id?: string; properties?: { datetime?: string; "eo:cloud_cover"?: number } }>;
+          features?: Array<{
+            id?: string;
+            properties?: {
+              datetime?: string;
+              "eo:cloud_cover"?: number;
+              "s2:mgrs_tile"?: string;
+            };
+          }>;
         };
         if (!Array.isArray(searchPayload.features)) throw new Error("Planetary Computer returned an unexpected STAC search response.");
 
-        const candidates = searchPayload.features.map(item => ({
-          id: typeof item.id === "string" ? item.id : "",
-          date: typeof item.properties?.datetime === "string" ? item.properties.datetime.slice(0, 10) : "",
-          cloud: Number(item.properties?.["eo:cloud_cover"]),
-        })).filter(item =>
+        const candidates = searchPayload.features.map(item => {
+          const id = typeof item.id === "string" ? item.id : "";
+          const date = typeof item.properties?.datetime === "string" ? item.properties.datetime.slice(0, 10) : "";
+          const cloud = Number(item.properties?.["eo:cloud_cover"]);
+          const tileId = typeof item.properties?.["s2:mgrs_tile"] === "string"
+            ? item.properties["s2:mgrs_tile"]!.toUpperCase()
+            : extractSatelliteTileId(id);
+          return { id, date, cloud, tileId };
+        }).filter(item =>
           item.id.length > 0 &&
           /^\d{4}-\d{2}-\d{2}$/.test(item.date) &&
           Number.isFinite(Date.parse(item.date + "T00:00:00Z")) &&
-          Number.isFinite(item.cloud) && item.cloud >= 0 && item.cloud <= 20
-        ).sort((a, b) => b.date.localeCompare(a.date));
+          Number.isFinite(item.cloud) && item.cloud >= 0 && item.cloud <= 20 &&
+          item.tileId.length > 0
+        );
 
-        // Keep one scene per date and space samples across time. This is a
-        // scene-level cloud screen, not a pixel-level cloud/shadow mask.
-        const scenes: typeof candidates = [];
-        for (const candidate of candidates) {
-          const candidateTime = Date.parse(candidate.date + "T00:00:00Z");
-          if (scenes.some(scene => Math.abs(candidateTime - Date.parse(scene.date + "T00:00:00Z")) < 12 * 86_400_000)) continue;
-          scenes.push(candidate);
-          if (scenes.length >= 8) break;
-        }
-
+        // Keep all intersecting MGRS tiles for each selected acquisition date.
+        // A single Sentinel-2 tile can cover only a fraction of a sub-county.
+        const sceneGroups = selectSatelliteSceneGroups(candidates);
         const rows = [];
-        for (const scene of scenes) {
-          const statsUrl = new URL("https://planetarycomputer.microsoft.com/api/data/v1/item/statistics");
-          statsUrl.searchParams.set("collection", "sentinel-2-l2a");
-          statsUrl.searchParams.set("item", scene.id);
-          statsUrl.searchParams.append("assets", "B08");
-          statsUrl.searchParams.append("assets", "B04");
-          statsUrl.searchParams.set("expression", "(B08_b1-B04_b1)/(B08_b1+B04_b1)");
-          // Preserve the source raster's own nodata mask. Zero is a valid NDVI
-          // value and must never be overridden as nodata.
-          statsUrl.searchParams.set("max_size", "1024");
+        const tileFailures: string[] = [];
 
-          const statsResponse = await fetch(statsUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Accept: "application/geo+json, application/json" },
-            // The live hosted endpoint validates a GeoJSON FeatureCollection
-            // at the request root (not a nested geojson property).
-            body: JSON.stringify({
-              type: "FeatureCollection",
-              features: [{ type: "Feature", geometry: feature.geometry, properties: {} }],
-            }),
-            signal: AbortSignal.timeout(25_000),
-          });
-          if (!statsResponse.ok) {
-            const providerDetail = (await statsResponse.text())
-              .replaceAll("https://", "[provider-url]")
-              .replaceAll("http://", "[provider-url]")
-              .split("\n").join(" ")
-              .split("\r").join(" ")
-              .trim()
-              .slice(0, 400);
-            throw new Error(
-              "Planetary Computer raster statistics returned HTTP " +
-              statsResponse.status +
-              (providerDetail ? ": " + providerDetail : "."),
-            );
-          }
-          const statsPayload = await statsResponse.json() as {
-            features?: Array<{ properties?: { statistics?: Record<string, Record<string, unknown>> } }>;
-            properties?: { statistics?: Record<string, Record<string, unknown>> };
-          };
-          const statistics = statsPayload.features?.[0]?.properties?.statistics || statsPayload.properties?.statistics || {};
-          const stats = Object.values(statistics).find(value => value && typeof value === "object" && Number.isFinite(Number(value.mean)));
-          if (!stats) continue;
+        for (const group of sceneGroups) {
+          const tileStats = await Promise.all(group.scenes.map(async scene => {
+            try {
+              const statsUrl = new URL("https://planetarycomputer.microsoft.com/api/data/v1/item/statistics");
+              statsUrl.searchParams.set("collection", "sentinel-2-l2a");
+              statsUrl.searchParams.set("item", scene.id);
+              statsUrl.searchParams.append("assets", "B08");
+              statsUrl.searchParams.append("assets", "B04");
+              statsUrl.searchParams.set("expression", "(B08_b1-B04_b1)/(B08_b1+B04_b1)");
+              // Preserve the source raster's own nodata mask. Zero is a valid NDVI value.
+              statsUrl.searchParams.set("max_size", "1024");
 
-          const mean = Number(stats.mean);
-          const validPercent = Number(stats.valid_percent);
-          const validPixels = Number(stats.valid_pixels);
-          const maskedPixels = Number(stats.masked_pixels);
-          const sampleCount = Number.isFinite(validPixels) ? validPixels :
-            (Number.isFinite(maskedPixels) && Number.isFinite(validPercent) && validPercent > 0
-              ? Math.round(maskedPixels * validPercent / (100 - validPercent)) : NaN);
-          const standardDeviation = Number(stats.std);
-          if (!Number.isFinite(mean) || mean < -1 || mean > 1 ||
-              !Number.isFinite(validPercent) || validPercent < 0 || validPercent > 100 ||
-              !Number.isFinite(sampleCount) || sampleCount < 0) continue;
+              const statsResponse = await fetch(statsUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Accept: "application/geo+json, application/json" },
+                body: JSON.stringify({
+                  type: "FeatureCollection",
+                  features: [{ type: "Feature", geometry: feature.geometry, properties: {} }],
+                }),
+                signal: AbortSignal.timeout(25_000),
+              });
+              if (!statsResponse.ok) {
+                const providerDetail = (await statsResponse.text())
+                  .replaceAll("https://", "[provider-url]")
+                  .replaceAll("http://", "[provider-url]")
+                  .split("\n").join(" ")
+                  .split("\r").join(" ")
+                  .trim()
+                  .slice(0, 300);
+                throw new Error(
+                  "Planetary Computer raster statistics returned HTTP " +
+                  statsResponse.status +
+                  (providerDetail ? ": " + providerDetail : "."),
+                );
+              }
+
+              const statsPayload = await statsResponse.json() as {
+                features?: Array<{ properties?: { statistics?: Record<string, Record<string, unknown>> } }>;
+                properties?: { statistics?: Record<string, Record<string, unknown>> };
+              };
+              const statistics = statsPayload.features?.[0]?.properties?.statistics || statsPayload.properties?.statistics || {};
+              const stats = Object.values(statistics).find(value =>
+                value && typeof value === "object" && Number.isFinite(Number(value.mean))
+              );
+              if (!stats) return null;
+
+              const mean = Number(stats.mean);
+              const coveragePercent = Number(stats.valid_percent);
+              const validPixels = Number(stats.valid_pixels);
+              const maskedPixels = Number(stats.masked_pixels);
+              const sampleCount = Number.isFinite(validPixels) ? validPixels :
+                (Number.isFinite(maskedPixels) && Number.isFinite(coveragePercent) &&
+                  coveragePercent > 0 && coveragePercent < 100
+                  ? Math.round(maskedPixels * coveragePercent / (100 - coveragePercent))
+                  : NaN);
+              const rawStandardDeviation = Number(stats.std);
+              if (!Number.isFinite(mean) || mean < -1 || mean > 1 ||
+                  !Number.isFinite(coveragePercent) || coveragePercent <= 0 || coveragePercent > 100 ||
+                  !Number.isFinite(sampleCount) || sampleCount < 10) return null;
+
+              return {
+                itemId: scene.id,
+                tileId: scene.tileId,
+                date: group.date,
+                cloudPercent: scene.cloud,
+                mean,
+                standardDeviation: Number.isFinite(rawStandardDeviation) ? rawStandardDeviation : null,
+                coveragePercent,
+                sampleCount: Math.floor(sampleCount),
+              } satisfies SatelliteTileStatistic;
+            } catch (error) {
+              const message = error instanceof Error ? error.message.slice(0, 300) : "Tile statistics failed.";
+              tileFailures.push(scene.id + ": " + message);
+              return null;
+            }
+          }));
+
+          const aggregate = aggregateSatelliteTileStatistics(
+            tileStats.filter((value): value is SatelliteTileStatistic => value !== null),
+          );
+          if (!aggregate) continue;
 
           rows.push({
             admin_unit_id: unit.admin_unit_id,
             admin_unit_name: unit.admin_unit_name,
             spatial_scope: unit.spatial_scope,
-            observation_date: scene.date,
-            period_start: scene.date,
-            period_end: scene.date,
+            observation_date: group.date,
+            period_start: group.date,
+            period_end: group.date,
             index_name: "NDVI",
-            mean_value: mean,
-            standard_deviation: Number.isFinite(standardDeviation) ? standardDeviation : null,
-            valid_pixel_percent: Number(Number(validPercent).toFixed(2)),
-            cloud_percent: scene.cloud,
-            sample_count: Math.floor(sampleCount),
-            // Statistics are downsampled to max_size=1024; 10m is only the
-            // native band pixel size, not the effective summary resolution.
+            mean_value: aggregate.mean,
+            standard_deviation: aggregate.standardDeviation,
+            valid_pixel_percent: aggregate.coveragePercent,
+            cloud_percent: aggregate.cloudPercent,
+            sample_count: aggregate.sampleCount,
             spatial_resolution_m: null,
             source: "Microsoft Planetary Computer Sentinel-2 L2A",
             source_product: "sentinel-2-l2a",
             provider_metadata: {
               provider: "Microsoft Planetary Computer",
-              provider_item_id: scene.id,
-              scene_cloud_percent: scene.cloud,
+              provider_item_id: aggregate.itemIds[0] || null,
+              provider_item_ids: aggregate.itemIds,
+              provider_tile_ids: aggregate.tileIds,
+              tile_count: aggregate.tileIds.length,
+              scene_cloud_percent: aggregate.cloudPercent,
               scene_cloud_filter_percent: 20,
-              aggregation_method: "Planetary Computer TiTiler polygon statistics",
+              aggregation_method: "sample-count-weighted aggregation across distinct MGRS tiles",
               statistics_max_size: 1024,
               nominal_source_resolution_m: 10,
               statistics_max_dimension_pixels: 1024,
               effective_summary_resolution: "Variable by administrative polygon size; not 10m",
               expression: "(B08-B04)/(B08+B04)",
-              valid_pixel_metric: "TiTiler valid_percent for the polygon; source nodata/mask handling",
+              valid_pixel_metric: "Sum of distinct MGRS tile coverage percentages for the administrative polygon; capped at 100",
+              minimum_polygon_coverage_percent: 60,
               cloud_masking: "Scene-level eo:cloud_cover <= 20%; no per-pixel SCL cloud/shadow mask applied",
-              temporal_sampling: "One scene per date, at least 12 days apart",
+              temporal_sampling: "Up to 8 acquisition dates, at least 12 days apart; all selected intersecting MGRS tiles",
+              tile_request_failures: tileFailures.length,
               boundary_source: "uganda-locale / Uganda Open Data, CC BY 4.0",
               boundary_source_url: "https://opendata.ssmusoke.dev/public/datasets/administrative-boundaries",
             },
           });
         }
-
         if (rows.length) {
           const { error: upsertError } = await db.from("administrative_satellite_observations")
             .upsert(rows, { onConflict: "admin_unit_id,spatial_scope,observation_date,index_name" });
@@ -1017,7 +1058,9 @@ async function collectSatelliteCropObservations() {
         const stateUpdate = {
           ...stateKey,
           last_success_at: rows.length ? new Date().toISOString() : null,
-          last_error: rows.length ? null : "No recent Sentinel-2 scenes met the conservative scene-cloud and raster-quality checks.",
+          last_error: rows.length ? null : (tileFailures.length
+            ? ("No selected date reached 60% polygon coverage; " + tileFailures.length + " tile request(s) failed. " + tileFailures[0]).slice(0, 350)
+            : "No recent Sentinel-2 date group met the 60% polygon coverage and raster-quality checks."),
         };
         const { error: stateError } = await db.from("administrative_satellite_collection_state")
           .upsert(stateUpdate, { onConflict: "admin_unit_id,spatial_scope" });
