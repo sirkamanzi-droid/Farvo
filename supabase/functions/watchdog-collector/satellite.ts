@@ -18,7 +18,7 @@ export type SatelliteTileStatistic = {
   mean: number;
   standardDeviation: number | null;
   sampleCount: number;
-  providerReportedValidPercent?: number | null;
+  providerReportedValidPercent: number | null;
 };
 
 export type AggregatedSatelliteStatistic = {
