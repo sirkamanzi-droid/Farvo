@@ -44,6 +44,8 @@ The collector does not need a Copernicus OAuth client or a Planetary Computer su
 - At most one scene per date is used, with at least 12 days between selected scenes.
 - Planetary Computer's hosted Data API GeoJSON statistics endpoint receives the administrative geometry as a root-level GeoJSON FeatureCollection and returns NDVI mean, valid-pixel percentage, valid sample count and standard deviation. The collector follows the live endpoint's request validation, not stale examples from older deployments.
 - The statistics request preserves the Sentinel-2 source nodata mask; NDVI value zero remains valid data.
+- All selected Sentinel-2 MGRS tiles for an acquisition date are combined into one sample-count-weighted administrative-area observation. Duplicate tile records are removed.
+- A date is stored only when the combined tiles cover at least 60% of the administrative polygon and contain at least 10 valid samples. Partial-tile observations are rejected rather than treated as whole-sub-county measurements.
 - Statistics are capped at a 1024-pixel maximum dimension. The native Sentinel-2 bands are 10m, but the administrative-area summary's effective sampling resolution varies with polygon size and is not represented as 10m in the database.
 - Scene-level cloud cover is not a per-pixel cloud mask. Provider metadata explicitly records that no per-pixel SCL cloud/shadow mask is applied.
 - A result with inadequate valid pixels, missing statistics, invalid NDVI, or too few samples is not stored.
