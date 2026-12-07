@@ -17,7 +17,7 @@ export type SatelliteQualityApprovedObservation = {
   index: 'NDVI' | 'EVI';
   mean: number;
   validPixelPercent: number;
-  cloudPercent: number;
+  cloudPercent: number | null;
   sampleCount: number;
   source: string;
   ageDays: number;
@@ -48,10 +48,15 @@ function validObservation(row: SatelliteObservation, now: number): boolean {
   const coverage = finite(row.valid_pixel_percent);
   const cloud = finite(row.cloud_percent);
   const samples = finite(row.sample_count);
+  const hlsPixelQualityMasked = typeof row.source === 'string' &&
+    row.source === 'NASA AppEEARS HLS Vegetation Indices';
+  const cloudQualityPass = cloud !== null
+    ? cloud >= 0 && cloud <= 20
+    : hlsPixelQualityMasked;
   return Number.isFinite(date) && date <= now && now - date <= 120 * 86_400_000 &&
     mean !== null && mean >= -1 && mean <= 1 &&
     coverage !== null && coverage >= 60 &&
-    cloud !== null && cloud >= 0 && cloud <= 20 &&
+    cloudQualityPass &&
     samples !== null && samples >= 10 &&
     (row.index_name === 'NDVI' || row.index_name === 'EVI') &&
     (row.spatial_scope === 'district' || row.spatial_scope === 'subcounty');
@@ -68,7 +73,7 @@ function toQualityApprovedObservation(
   const coverage = finite(row.valid_pixel_percent);
   const cloud = finite(row.cloud_percent);
   const samples = finite(row.sample_count);
-  if (mean === null || coverage === null || cloud === null || samples === null ||
+  if (mean === null || coverage === null || samples === null ||
       (row.index_name !== 'NDVI' && row.index_name !== 'EVI')) return null;
   return {
     observationDate: date,

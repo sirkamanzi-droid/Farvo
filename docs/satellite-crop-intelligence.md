@@ -34,23 +34,28 @@ The app already consumes the Uganda Open Data / uganda-locale boundary API throu
 
 ## Data-source and geometry gate
 
-The provider is **Microsoft Planetary Computer**, using its public STAC API and Sentinel-2 L2A collection (`sentinel-2-l2a`). STAC metadata search is public. The collector searches scenes intersecting the exact validated administrative polygon over a rolling 180-day period, then uses the Planetary Computer TiTiler polygon-statistics endpoint to calculate NDVI from Sentinel-2 B08 (NIR) and B04 (red).
+The production provider is **NASA LP DAAC AppEEARS**, using the HLS vegetation-index products for Landsat 8/9 and Sentinel-2. Product IDs and layer names are resolved from NASA's live AppEEARS catalogue rather than hard-coded. The collector requests the NDVI layer for the exact verified administrative polygon and receives GeoTIFF rasters.
 
-The collector does not need a Copernicus OAuth client or a Planetary Computer subscription key. Planetary Computer documents that some direct Azure Blob assets require temporary SAS signing; this implementation uses the hosted Data API for raster statistics rather than storing asset URLs or long-lived credentials. If Microsoft changes access behaviour or throttles requests, collection records a provider error and safely skips the affected unit.
+### Raster processing
+
+- Each GeoTIFF's declared EPSG CRS and geotransform are read from the raster itself. Uganda's WGS84 UTM zones are explicitly registered for coordinate transformation.
+- The verified district/sub-county boundary is transformed into the raster CRS. Only pixel centres inside the administrative polygon contribute to the summary; no bounding-box average is used.
+- AppEEARS bundle files are streamed from their signed HTTPS asset URLs using raster range reads. Processing is resumable in small batches so a large 90-day task does not exceed the Edge Function compute budget.
+- Adjacent UTM tile contributions from the same acquisition date are combined by valid-pixel count. Duplicate observations are upserted by administrative unit, date, and index.
+- HLS-VI fill/no-data pixels, including cloud/shadow-masked pixels, are excluded. Only finite NDVI values in [-1, 1] are accepted.
+- An observation is saved only when at least 60% of the estimated administrative polygon is represented by valid 30m pixels and at least 10 valid pixels are present.
+- The HLS-VI product does not provide a separate scene-cloud percentage in the returned NDVI raster. `cloud_percent` remains null; Kato must say that cloud percentage is not separately reported and that the HLS quality mask excludes invalid/cloud-affected pixels. It must never invent a zero cloud percentage.
+- The source product version, AppEEARS task ID, acquisition tile files, pixel count, polygon coverage, boundary attribution, and processing method are stored in observation provenance.
+- Task processing is limited to four rasters per invocation and resumes from the next batch. The collector retains the existing 60% coverage threshold rather than relaxing quality rules to force a result.
 
 ### Quality and interpretation safeguards
 
-- Only scenes with a reported `eo:cloud_cover` value of 20% or lower are considered.
-- The collector evaluates up to 16 recent acquisition-date groups first. It applies the 12-day spacing only after a date passes the coverage and sample-quality checks, so a partial or cloudy newest scene cannot suppress a nearby usable scene. Every unique intersecting MGRS tile for each evaluated date is included, up to the per-date safety cap; at most eight accepted dates are stored.
-- Planetary Computer's hosted Data API GeoJSON statistics endpoint receives the administrative geometry as a root-level GeoJSON FeatureCollection and returns NDVI mean, per-tile polygon coverage percentage, valid sample count and standard deviation. The collector follows the live endpoint's request validation, not stale examples from older deployments.
-- Planetary Computer Sentinel-2 COGs created since April 2026 may omit the source nodata tag. The collector explicitly treats raw B04/B08 value 0 as source no-data while preserving a computed NDVI value of 0.
-- All selected Sentinel-2 MGRS tiles for an acquisition date are combined into one sample-count-weighted administrative-area observation. Duplicate tile records are removed.
-- A date is stored only when the combined tiles cover at least 60% of the administrative polygon and contain at least 10 valid samples. Partial-tile observations are rejected rather than treated as whole-sub-county measurements.
-- Statistics are capped at a 1024-pixel maximum dimension. The native Sentinel-2 bands are 10m, but the administrative-area summary's effective sampling resolution varies with polygon size and is not represented as 10m in the database.
-- Scene-level cloud cover is not a per-pixel cloud mask. Provider metadata explicitly records that no per-pixel SCL cloud/shadow mask is applied.
-- The provider's `valid_percent` describes how much of the rectangular output window is occupied by the polygon; it is not polygon coverage. The collector estimates expected polygon pixels from the boundary area and output pixel scale, then calculates coverage as valid pixels divided by expected polygon pixels.
-- A date group with less than 60% estimated polygon coverage, missing statistics, invalid NDVI, or fewer than 10 samples is not stored.
-- The source item ID, provider, expression, scene cloud percentage and boundary attribution are stored with each observation.
-- The provider's public APIs may change or throttle requests; failures are logged per administrative unit and do not create synthetic observations.
+- Only verified administrative locations are eligible, and the exact saved administrative ID must match the validated Uganda boundary feature.
+- Observations older than 120 days are excluded from storage. The newest observation must be within 30 days to support a current trend.
+- A current trend needs at least four quality-approved observations for the same vegetation index. The baseline is the median of the three preceding observations.
+- A decline is flagged only when the latest value is at least 0.12 lower and at least 20% below the baseline.
+- An administrative-area signal is never a field-level measurement, crop identification, disease diagnosis, yield estimate, or proof of the cause of vegetation change.
+- When there are fewer than four observations or the newest is older than 30 days, Kato may share the latest approved observation as historical context only when relevant, clearly naming its date and age and stating that it is not current.
+- Failed downloads, invalid CRS/geotransforms, low coverage, fill-only rasters, or incomplete tasks are logged and never create synthetic observations.
 
-**Production collection is not yet confirmed.** The collector code has been switched to Planetary Computer, but a successful live run and genuine observation rows still need verification. Until then, Kato must say satellite evidence is unavailable or insufficient. No sample or synthetic data should be inserted into production.
+**Production verification:** real NASA AppEEARS tasks have completed and quality-approved NDVI observations have been saved for Kayonza and Kyahenda. The collector's live processing and database writes have been verified. Farmer-facing Kato retrieval and device-level display still require a signed-in production test.

@@ -2,11 +2,10 @@ import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 import {
   appEearsLogin,
   buildHlsAreaTask,
-  downloadAppEearsFile,
+  downloadAppEearsRaster,
+  summarizeHlsNdviGeoTiff,
   getAppEearsBundle,
   getAppEearsTaskStatus,
-  normalizeAppEearsStatsRow,
-  parseAppEearsCsv,
   resolveHlsNdviLayers,
   submitAppEearsTask,
 } from "./appeears.ts";
@@ -169,7 +168,7 @@ function parseFeedEntries(xml: string) {
   return [...rssItems, ...atomEntries].slice(0, 40).map((entry) => {
     const title = nodeText(entry, ["title"]);
     const summary = nodeText(entry, ["description", "summary", "encoded", "content"])
-      .replace(/<[^>]+>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 500);
+      .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 500);
     const linkNode = entry.getElementsByTagNameNS("*", "link")[0] || entry.getElementsByTagName("link")[0];
     const rawLink = linkNode?.getAttribute("href") || linkNode?.textContent?.trim() || "";
     const dateText = nodeText(entry, ["pubDate", "published", "updated", "date"]);
@@ -1225,15 +1224,17 @@ async function collectAppEearsHlsObservations() {
         const status = String(statusPayload.status || statusPayload.task_status || "unknown").toLowerCase();
         if (status === "done" || status === "complete" || status === "completed") {
           const files = await getAppEearsBundle(token, taskId);
-          // AppEEARS area bundles use supporting CSV names that can vary
-          // by task/product version. Inspect every CSV and accept only rows
-          // that actually contain parseable NDVI statistics.
-          const statsFiles = files.filter(file => /\\.csv$/i.test(file.file_name));
-          if (!statsFiles.length) {
+          // AppEEARS HLS-VI area bundles return GeoTIFF rasters, not summary CSVs.
+          // Clip valid NDVI pixel centres to the verified administrative polygon.
+          const rasterFiles = files.filter(file =>
+            /\.tif(?:f)?$/i.test(file.file_name) && /_NDVI_/i.test(file.file_name)
+          );
+          if (!rasterFiles.length) {
             await db.from("administrative_satellite_appeears_tasks").update({
               task_status: "failed",
               last_checked_at: new Date().toISOString(),
-              last_error: "Completed AppEEARS task did not include an HLS vegetation-index statistics CSV.",
+              last_error: "Completed AppEEARS task contained no NDVI GeoTIFF. Files=" +
+                JSON.stringify(files.slice(0, 12).map(file => file.file_name)).slice(0, 320),
               updated_at: new Date().toISOString(),
             }).eq("admin_unit_id", unit.admin_unit_id).eq("spatial_scope", unit.spatial_scope);
             continue;
@@ -1246,74 +1247,97 @@ async function collectAppEearsHlsObservations() {
           const areaKm2 = Number(feature.properties?.area_km2);
           if (!Number.isFinite(areaKm2) || areaKm2 <= 0) throw new Error("Administrative boundary is missing a valid area estimate.");
           const expectedPixels = areaKm2 * 1_000_000 / 900;
-          const rowsByDate = new Map<string, Record<string, unknown> & { sample_count: number }>();
+          const rowsByDate = new Map<string, {
+            count: number; sum: number; sumSquares: number; products: Set<string>; files: string[];
+          }>();
 
-          for (const file of statsFiles) {
-            const csv = await downloadAppEearsFile(token, taskId, file.file_id);
-            for (const rawRow of parseAppEearsCsv(csv)) {
-              const stats = normalizeAppEearsStatsRow(rawRow);
-              const dateText = stats.date || file.file_name.match(/_(\d{4})(\d{2})(\d{2})T/)?.slice(1).join("-");
-              const observationDate = dateText ? String(dateText).slice(0, 10) : "";
-              if (!/^\d{4}-\d{2}-\d{2}$/.test(observationDate) ||
-                  !Number.isFinite(Date.parse(observationDate + "T00:00:00Z")) ||
-                  !Number.isFinite(stats.mean) || (stats.mean as number) < -1 || (stats.mean as number) > 1 ||
-                  !Number.isFinite(stats.validPixels) || (stats.validPixels as number) < 10) continue;
-              const ageDays = (Date.now() - Date.parse(observationDate + "T00:00:00Z")) / 86_400_000;
-              if (ageDays < -1 || ageDays > 120) continue;
-              const coverage = Math.min(100, (stats.validPixels as number) / expectedPixels * 100);
-              if (coverage < 60) continue;
-              const productHint = String(stats.raw.product_and_version || stats.raw.product || stats.raw.product_id || "");
-              const product = productHint.includes("HLSL30_VI") || /HLSL30_VI/i.test(file.file_name)
-                ? "HLSL30_VI.002" : "HLSS30_VI.002";
-              const candidate = {
-                admin_unit_id: unit.admin_unit_id,
-                admin_unit_name: unit.admin_unit_name,
-                spatial_scope: unit.spatial_scope,
-                observation_date: observationDate,
-                period_start: observationDate,
-                period_end: observationDate,
-                index_name: "NDVI",
-                mean_value: stats.mean,
-                standard_deviation: stats.standardDeviation,
-                valid_pixel_percent: Number(coverage.toFixed(2)),
-                cloud_percent: null,
-                sample_count: Math.floor(stats.validPixels as number),
-                spatial_resolution_m: 30,
-                source: "NASA AppEEARS HLS Vegetation Indices",
-                source_product: product,
-                provider_metadata: {
-                  provider: "NASA LP DAAC AppEEARS",
-                  appEears_task_id: taskId,
-                  product,
-                  layer: "NDVI",
-                  nominal_source_resolution_m: 30,
-                  quality_method: "HLS-VI NDVI product masks cloud, cloud shadow and adjacent cloud/shadow pixels; only valid NDVI pixels counted",
-                  expected_polygon_pixels: Math.round(expectedPixels),
-                  minimum_polygon_coverage_percent: 60,
-                  cloud_percent: "Not separately inferred; HLS-VI masked invalid cloud/shadow pixels",
-                  administrative_boundary_source: "uganda-locale / Uganda Open Data, CC BY 4.0",
-                },
-              } as Record<string, unknown> & { sample_count: number };
-              const previous = rowsByDate.get(observationDate);
-              // L30 and S30 can both contribute the same date. Keep the source
-              // with more valid pixels rather than double-counting overlap.
-              if (!previous || candidate.sample_count > previous.sample_count) {
-                rowsByDate.set(observationDate, candidate);
-              }
-            }
+          const rasterOffsetMatch = String(existing?.last_error || "").match(/^raster_batch_offset:(\d+)$/);
+          const rasterOffset = rasterOffsetMatch ? Number(rasterOffsetMatch[1]) : 0;
+          const sortedRasterFiles = [...rasterFiles].sort((left, right) =>
+            (right.file_name.match(/_(\d{8})T/i)?.[1] || "").localeCompare(
+              left.file_name.match(/_(\d{8})T/i)?.[1] || ""
+            )
+          );
+          const latestRasterFiles = sortedRasterFiles.slice(rasterOffset, rasterOffset + 4);
+          for (const file of latestRasterFiles) {
+            const dateMatch = file.file_name.match(/_(\d{4})(\d{2})(\d{2})T/i);
+            if (!dateMatch) continue;
+            const observationDate = dateMatch.slice(1).join("-");
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(observationDate)) continue;
+            const ageDays = (Date.now() - Date.parse(observationDate + "T00:00:00Z")) / 86_400_000;
+            if (ageDays < -1 || ageDays > 120) continue;
+
+            const rasterSource = typeof file.s3_url === "string" && file.s3_url.startsWith("https://")
+              ? file.s3_url
+              : await downloadAppEearsRaster(token, taskId, file.file_id);
+            const summary = await summarizeHlsNdviGeoTiff(rasterSource, feature.geometry as { type: string; coordinates: unknown });
+            if (summary.count < 10) continue;
+            const current = rowsByDate.get(observationDate) || {
+              count: 0, sum: 0, sumSquares: 0, products: new Set<string>(), files: [],
+            };
+            current.count += summary.count;
+            current.sum += summary.mean * summary.count;
+            current.sumSquares += (summary.standardDeviation ** 2 + summary.mean ** 2) * summary.count;
+            const productMatch = file.file_name.match(/(HLS(?:L30|S30)_VI\.\d+)/i);
+            if (productMatch) current.products.add(productMatch[1].toUpperCase());
+            current.files.push(file.file_name.slice(-100));
+            rowsByDate.set(observationDate, current);
           }
-          const rows = [...rowsByDate.values()];
+
+          const rows = [...rowsByDate.entries()].flatMap(([observationDate, stats]) => {
+            const coverage = Math.min(100, stats.count / expectedPixels * 100);
+            if (coverage < 60 || stats.count < 10) return [];
+            const mean = stats.sum / stats.count;
+            if (!Number.isFinite(mean) || mean < -1 || mean > 1) return [];
+            const variance = Math.max(0, stats.sumSquares / stats.count - mean * mean);
+            const products = [...stats.products];
+            return [{
+              admin_unit_id: unit.admin_unit_id,
+              admin_unit_name: unit.admin_unit_name,
+              spatial_scope: unit.spatial_scope,
+              observation_date: observationDate,
+              period_start: observationDate,
+              period_end: observationDate,
+              index_name: "NDVI",
+              mean_value: mean,
+              standard_deviation: Math.sqrt(variance),
+              valid_pixel_percent: Number(coverage.toFixed(2)),
+              cloud_percent: null,
+              sample_count: stats.count,
+              spatial_resolution_m: 30,
+              source: "NASA AppEEARS HLS Vegetation Indices",
+              source_product: products.join("+") || "NASA_HLS_VI",
+              provider_metadata: {
+                provider: "NASA LP DAAC AppEEARS",
+                appEears_task_id: taskId,
+                products,
+                layer: "NDVI",
+                nominal_source_resolution_m: 30,
+                processing: "GeoTIFF NDVI pixels transformed from declared raster CRS and clipped by pixel-centre inclusion against the verified Uganda administrative polygon",
+                invalid_pixel_handling: "HLS-VI fill/no-data pixels excluded; only finite NDVI values in [-1,1] counted",
+                expected_polygon_pixels: Math.round(expectedPixels),
+                valid_polygon_pixels: stats.count,
+                minimum_polygon_coverage_percent: 60,
+                cloud_percent: "Not estimated separately; invalid HLS-VI pixels are excluded by the product quality mask",
+                tile_files: stats.files,
+                administrative_boundary_source: "uganda-locale / Uganda Open Data, CC BY 4.0",
+              },
+            } as Record<string, unknown> & { sample_count: number }];
+          });
           if (rows.length) {
             const { error: upsertError } = await db.from("administrative_satellite_observations")
               .upsert(rows, { onConflict: "admin_unit_id,spatial_scope,observation_date,index_name" });
             if (upsertError) throw upsertError;
             observationsStored += rows.length;
           }
+          const hasMoreRasterBatches = rasterOffset + latestRasterFiles.length < sortedRasterFiles.length;
           await db.from("administrative_satellite_appeears_tasks").update({
-            task_status: "done",
+            task_status: hasMoreRasterBatches ? "running" : "done",
             last_checked_at: new Date().toISOString(),
-            completed_at: new Date().toISOString(),
-            last_error: rows.length ? null : "Task completed, but no observation met the minimum 60% polygon coverage and validity checks.",
+            completed_at: hasMoreRasterBatches ? null : new Date().toISOString(),
+            last_error: hasMoreRasterBatches
+              ? "raster_batch_offset:" + (rasterOffset + latestRasterFiles.length)
+              : rows.length ? null : "Task completed, but no observation met the minimum 60% polygon coverage and validity checks.",
             updated_at: new Date().toISOString(),
           }).eq("admin_unit_id", unit.admin_unit_id).eq("spatial_scope", unit.spatial_scope);
         } else if (["failed", "error", "cancelled", "expired"].includes(status)) {
@@ -1362,7 +1386,7 @@ async function collectAppEearsHlsObservations() {
       tasksSubmitted++;
     } catch (error) {
       failed++;
-      const message = error instanceof Error ? error.message.slice(0, 300) : "NASA AppEEARS HLS collection failed.";
+      const message = error instanceof Error ? error.message.slice(0, 300) : String(error ?? "Unknown error").slice(0, 300);
       errors.push(unit.admin_unit_id + ": " + message);
       await db.from("administrative_satellite_appeears_tasks").upsert({
         admin_unit_id: unit.admin_unit_id,
