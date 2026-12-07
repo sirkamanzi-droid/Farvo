@@ -40,10 +40,10 @@ test('assessment is farm-level and never invents crop growth stage', () => {
 
 test('satellite decline is included as a cautious administrative-area signal only', () => {
   const observations = [
-    { observation_date: '2026-10-20', index_name: 'NDVI', mean_value: 0.70, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'subcounty', source: 'Copernicus Sentinel-2 L2A' },
-    { observation_date: '2026-11-01', index_name: 'NDVI', mean_value: 0.69, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'subcounty', source: 'Copernicus Sentinel-2 L2A' },
-    { observation_date: '2026-11-12', index_name: 'NDVI', mean_value: 0.71, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'subcounty', source: 'Copernicus Sentinel-2 L2A' },
-    { observation_date: '2026-12-01', index_name: 'NDVI', mean_value: 0.52, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'subcounty', source: 'Copernicus Sentinel-2 L2A' },
+    { observation_date: '2026-10-20', index_name: 'NDVI', mean_value: 0.70, valid_pixel_percent: 85, cloud_percent: 10, sample_count: 40, spatial_scope: 'subcounty', source: 'Copernicus Sentinel-2 L2A' },
+    { observation_date: '2026-11-01', index_name: 'NDVI', mean_value: 0.69, valid_pixel_percent: 85, cloud_percent: 10, sample_count: 40, spatial_scope: 'subcounty', source: 'Copernicus Sentinel-2 L2A' },
+    { observation_date: '2026-11-12', index_name: 'NDVI', mean_value: 0.71, valid_pixel_percent: 85, cloud_percent: 10, sample_count: 40, spatial_scope: 'subcounty', source: 'Copernicus Sentinel-2 L2A' },
+    { observation_date: '2026-12-01', index_name: 'NDVI', mean_value: 0.52, valid_pixel_percent: 85, cloud_percent: 10, sample_count: 40, spatial_scope: 'subcounty', source: 'Copernicus Sentinel-2 L2A' },
   ];
   const assessment = buildAgriculturalAssessment(context({ satelliteObservations: observations }), null, null, Date.parse('2026-12-06T12:00:00Z'));
   assert.equal(assessment.satelliteCropIntelligence.status, 'declining');
@@ -53,10 +53,10 @@ test('satellite decline is included as a cautious administrative-area signal onl
 
 test('satellite evidence is not used when the administrative location is unverified', () => {
   const observations = [
-    { observation_date: '2026-10-20', index_name: 'NDVI', mean_value: 0.70, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'district' },
-    { observation_date: '2026-11-01', index_name: 'NDVI', mean_value: 0.69, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'district' },
-    { observation_date: '2026-11-12', index_name: 'NDVI', mean_value: 0.71, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'district' },
-    { observation_date: '2026-12-01', index_name: 'NDVI', mean_value: 0.50, valid_pixel_percent: 85, sample_count: 40, spatial_scope: 'district' },
+    { observation_date: '2026-10-20', index_name: 'NDVI', mean_value: 0.70, valid_pixel_percent: 85, cloud_percent: 10, sample_count: 40, spatial_scope: 'district' },
+    { observation_date: '2026-11-01', index_name: 'NDVI', mean_value: 0.69, valid_pixel_percent: 85, cloud_percent: 10, sample_count: 40, spatial_scope: 'district' },
+    { observation_date: '2026-11-12', index_name: 'NDVI', mean_value: 0.71, valid_pixel_percent: 85, cloud_percent: 10, sample_count: 40, spatial_scope: 'district' },
+    { observation_date: '2026-12-01', index_name: 'NDVI', mean_value: 0.50, valid_pixel_percent: 85, cloud_percent: 10, sample_count: 40, spatial_scope: 'district' },
   ];
   const assessment = buildAgriculturalAssessment(context({
     farm: { ...context().farm, location_verification_status: 'location_unverified' },
