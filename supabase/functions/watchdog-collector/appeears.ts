@@ -275,10 +275,10 @@ export type RasterNdviSummary = {
  * GeoTIFF CRS is read from its own GeoKeys; no tile-zone guessing is allowed.
  */
 export async function summarizeHlsNdviGeoTiff(
-  bytes: ArrayBuffer,
+  bytes: ArrayBuffer | string,
   geometry: { type: string; coordinates: unknown },
 ): Promise<RasterNdviSummary> {
-  const [{ fromArrayBuffer }, proj4Module] = await Promise.all([
+  const [{ fromArrayBuffer, fromUrl }, proj4Module] = await Promise.all([
     import("npm:geotiff@2.1.3"),
     import("npm:proj4@2.12.1"),
   ]);
@@ -289,7 +289,7 @@ export async function summarizeHlsNdviGeoTiff(
     proj4.defs("EPSG:" + (32600 + zone), "+proj=utm +zone=" + zone + " +datum=WGS84 +units=m +no_defs +type=crs");
     proj4.defs("EPSG:" + (32700 + zone), "+proj=utm +zone=" + zone + " +south +datum=WGS84 +units=m +no_defs +type=crs");
   }
-  const tiff = await fromArrayBuffer(bytes);
+  const tiff = typeof bytes === "string" ? await fromUrl(bytes) : await fromArrayBuffer(bytes);
   const image = await tiff.getImage();
   const width = image.getWidth();
   const height = image.getHeight();
