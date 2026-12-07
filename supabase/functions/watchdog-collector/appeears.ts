@@ -89,7 +89,7 @@ export function buildHlsAreaTask(
     task_type: "area",
     task_name: taskName.slice(0, 80),
     params: {
-      dates: [{ startDate, endDate }],
+      dates: [{ startDate: startDate.slice(5, 7) + "-" + startDate.slice(8, 10) + "-" + startDate.slice(0, 4), endDate: endDate.slice(5, 7) + "-" + endDate.slice(8, 10) + "-" + endDate.slice(0, 4) }],
       layers,
       output: { format: { type: "geotiff", filename_date: "calendar" }, projection: "native" },
       geo: {
