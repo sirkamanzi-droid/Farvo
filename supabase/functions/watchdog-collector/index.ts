@@ -863,6 +863,7 @@ async function collectSatelliteCropObservations() {
   const from = fromDate.toISOString();
   const to = new Date().toISOString();
   let observationsStored = 0, failed = 0, unitsChecked = 0;
+  let dateGroupsEvaluated = 0, tileScenesChecked = 0, maxCoveragePercent = 0;
   const errors: string[] = [];
 
   for (let offset = 0; offset < due.length; offset += 3) {
@@ -927,8 +928,11 @@ async function collectSatelliteCropObservations() {
         const sceneGroups = selectSatelliteSceneGroups(candidates);
         const rows = [];
         const tileFailures: string[] = [];
+        let unitDateGroupsEvaluated = 0, unitTileScenesChecked = 0, unitMaxCoverage = 0;
 
         for (const group of sceneGroups) {
+          unitDateGroupsEvaluated += 1;
+          unitTileScenesChecked += group.scenes.length;
           const tileStats = await Promise.all(group.scenes.map(async scene => {
             try {
               const statsUrl = new URL("https://planetarycomputer.microsoft.com/api/data/v1/item/statistics");
@@ -1005,10 +1009,15 @@ async function collectSatelliteCropObservations() {
             }
           }));
 
-          const aggregate = aggregateSatelliteTileStatistics(
-            tileStats.filter((value): value is SatelliteTileStatistic => value !== null),
+          const validTileStats = tileStats.filter(
+            (value): value is SatelliteTileStatistic => value !== null,
           );
+          // Calculate even rejected groups for diagnostics, but never store a
+          // group unless it reaches the 60% whole-polygon coverage threshold.
+          const aggregate = aggregateSatelliteTileStatistics(validTileStats, 0);
           if (!aggregate) continue;
+          unitMaxCoverage = Math.max(unitMaxCoverage, aggregate.coveragePercent);
+          if (aggregate.coveragePercent < 60) continue;
 
           rows.push({
             admin_unit_id: unit.admin_unit_id,
@@ -1059,13 +1068,25 @@ async function collectSatelliteCropObservations() {
           ...stateKey,
           last_success_at: rows.length ? new Date().toISOString() : null,
           last_error: rows.length ? null : (tileFailures.length
-            ? ("No selected date reached 60% polygon coverage; " + tileFailures.length + " tile request(s) failed. " + tileFailures[0]).slice(0, 350)
-            : "No recent Sentinel-2 date group met the 60% polygon coverage and raster-quality checks."),
+            ? ("No selected date reached 60% polygon coverage; max coverage " +
+              unitMaxCoverage.toFixed(1) + "% across " + unitDateGroupsEvaluated +
+              " dates; " + tileFailures.length + " tile request(s) failed. " + tileFailures[0]).slice(0, 350)
+            : ("No date group met 60% polygon coverage; max observed " +
+              unitMaxCoverage.toFixed(1) + "% across " + unitDateGroupsEvaluated +
+              " dates and " + unitTileScenesChecked + " tile scenes.").slice(0, 350)),
         };
         const { error: stateError } = await db.from("administrative_satellite_collection_state")
           .upsert(stateUpdate, { onConflict: "admin_unit_id,spatial_scope" });
         if (stateError) throw stateError;
-        return { checked: 1, stored: rows.length, failed: 0 };
+        return {
+          checked: 1,
+          stored: rows.length,
+          failed: 0,
+          dateGroupsEvaluated: unitDateGroupsEvaluated,
+          tileScenesChecked: unitTileScenesChecked,
+          maxCoveragePercent: Number(unitMaxCoverage.toFixed(2)),
+          message: rows.length ? undefined : stateUpdate.last_error,
+        };
       } catch (error) {
         const message = error instanceof Error ? error.message.slice(0, 350) : "Satellite collection failed.";
         await db.from("administrative_satellite_collection_state")
@@ -1077,10 +1098,29 @@ async function collectSatelliteCropObservations() {
       unitsChecked += result.checked;
       observationsStored += result.stored;
       failed += result.failed;
-      if ("message" in result && result.message) errors.push(result.message);
+      if ("dateGroupsEvaluated" in result && typeof result.dateGroupsEvaluated === "number") {
+        dateGroupsEvaluated += result.dateGroupsEvaluated;
+      }
+      if ("tileScenesChecked" in result && typeof result.tileScenesChecked === "number") {
+        tileScenesChecked += result.tileScenesChecked;
+      }
+      if ("maxCoveragePercent" in result && typeof result.maxCoveragePercent === "number") {
+        maxCoveragePercent = Math.max(maxCoveragePercent, result.maxCoveragePercent);
+      }
+      if ("message" in result && typeof result.message === "string" && result.message) errors.push(result.message);
     }
   }
-  return { skipped: false, provider: "microsoft_planetary_computer", unitsChecked, observationsStored, failed, errors: errors.slice(0, 5) };
+  return {
+    skipped: false,
+    provider: "microsoft_planetary_computer",
+    unitsChecked,
+    observationsStored,
+    failed,
+    dateGroupsEvaluated,
+    tileScenesChecked,
+    maxCoveragePercent: Number(maxCoveragePercent.toFixed(2)),
+    errors: errors.slice(0, 5),
+  };
 }
 
 async function expireStaleItems() {
