@@ -1210,6 +1210,7 @@ async function collectAppEearsHlsObservations() {
   const isoDate = (date: Date) => date.toISOString().slice(0, 10);
   const start = isoDate(startDate), end = isoDate(endDate);
   let tasksSubmitted = 0, observationsStored = 0, tasksPolled = 0, failed = 0;
+  const maxNewTasksPerRun = 3;
   const errors: string[] = [];
 
   for (const unit of unitList) {
@@ -1332,6 +1333,7 @@ async function collectAppEearsHlsObservations() {
         continue;
       }
 
+      if (tasksSubmitted >= maxNewTasksPerRun) continue;
       const lastSubmitted = existing?.submitted_at ? Date.parse(String(existing.submitted_at)) : 0;
       if (lastSubmitted && Date.now() - lastSubmitted < 7 * 86_400_000) continue;
       const feature = featureMaps[unit.spatial_scope]?.get(unit.admin_unit_id);
