@@ -928,9 +928,12 @@ async function collectSatelliteCropObservations() {
 
           const statsResponse = await fetch(statsUrl, {
             method: "POST",
-            headers: { "Content-Type": "application/geo+json", Accept: "application/geo+json, application/json" },
-            // TiTiler's GeoJSON statistics endpoint accepts the Feature itself.
-            body: JSON.stringify({ type: "Feature", geometry: feature.geometry, properties: {} }),
+            headers: { "Content-Type": "application/json", Accept: "application/geo+json, application/json" },
+            // Planetary Computer's hosted Data API wraps the GeoJSON Feature
+            // in a required geojson request property.
+            body: JSON.stringify({
+              geojson: { type: "Feature", geometry: feature.geometry, properties: {} },
+            }),
             signal: AbortSignal.timeout(25_000),
           });
           if (!statsResponse.ok) throw new Error("Planetary Computer raster statistics returned HTTP " + statsResponse.status + ".");
