@@ -1,5 +1,16 @@
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 import {
+  appEearsLogin,
+  buildHlsAreaTask,
+  downloadAppEearsFile,
+  getAppEearsBundle,
+  getAppEearsTaskStatus,
+  normalizeAppEearsStatsRow,
+  parseAppEearsCsv,
+  resolveHlsNdviLayers,
+  submitAppEearsTask,
+} from "./appeears.ts";
+import {
   classifyEonetGeography,
   createEonetObservationSnapshot,
   mergeEonetObservationMetadata,
@@ -1153,6 +1164,232 @@ async function collectSatelliteCropObservations() {
   };
 }
 
+
+async function collectAppEearsHlsObservations() {
+  const username = Deno.env.get("EARTHDATA_USERNAME") || "";
+  const password = Deno.env.get("EARTHDATA_PASSWORD") || "";
+  if (!username || !password) {
+    return { skipped: true, reason: "earthdata_credentials_not_configured", tasksSubmitted: 0, observationsStored: 0, failed: 0 };
+  }
+
+  const { data: farms, error: farmsError } = await db.from("farms")
+    .select("district_unit_id,district_name,subcounty_unit_id,subcounty,location_verification_status")
+    .eq("location_verification_status", "verified")
+    .limit(2000);
+  if (farmsError) throw farmsError;
+
+  const units = new Map<string, { admin_unit_id: string; admin_unit_name: string; spatial_scope: "district" | "subcounty" }>();
+  for (const farm of farms || []) {
+    const id = typeof farm.subcounty_unit_id === "string" && farm.subcounty_unit_id.startsWith("subcounty:")
+      ? farm.subcounty_unit_id
+      : typeof farm.district_unit_id === "string" && farm.district_unit_id.startsWith("district:")
+        ? farm.district_unit_id : "";
+    if (!id) continue;
+    const spatialScope = id.startsWith("subcounty:") ? "subcounty" : "district";
+    const name = spatialScope === "subcounty" ? String(farm.subcounty || "") : String(farm.district_name || "");
+    if (name) units.set(spatialScope + ":" + id, { admin_unit_id: id, admin_unit_name: name, spatial_scope: spatialScope });
+  }
+  if (!units.size) return { skipped: true, reason: "no_verified_administrative_units", tasksSubmitted: 0, observationsStored: 0, failed: 0 };
+
+  const token = await appEearsLogin(username, password);
+  const layers = await resolveHlsNdviLayers(token);
+  const unitList = [...units.values()].slice(0, 12);
+  const { data: taskRows, error: taskError } = await db.from("administrative_satellite_appeears_tasks")
+    .select("*")
+    .in("admin_unit_id", unitList.map(unit => unit.admin_unit_id));
+  if (taskError) throw taskError;
+  const taskByKey = new Map((taskRows || []).map(row => [row.spatial_scope + ":" + row.admin_unit_id, row]));
+
+  const scopes = [...new Set(unitList.map(unit => unit.spatial_scope))];
+  const featureMaps: Partial<Record<"district" | "subcounty", Map<string, AdminBoundaryFeature>>> = {};
+  for (const scope of scopes) featureMaps[scope] = await loadAdminBoundaryFeatures(scope);
+
+  const now = new Date();
+  const endDate = new Date(now.getTime() - 5 * 86_400_000);
+  const startDate = new Date(endDate.getTime() - 90 * 86_400_000);
+  const isoDate = (date: Date) => date.toISOString().slice(0, 10);
+  const start = isoDate(startDate), end = isoDate(endDate);
+  let tasksSubmitted = 0, observationsStored = 0, tasksPolled = 0, failed = 0;
+  const maxNewTasksPerRun = 3;
+  const errors: string[] = [];
+
+  for (const unit of unitList) {
+    const key = unit.spatial_scope + ":" + unit.admin_unit_id;
+    const existing = taskByKey.get(key);
+    const taskId = typeof existing?.task_id === "string" ? existing.task_id : "";
+    const active = taskId && ["submitted", "running", "queued"].includes(String(existing?.task_status));
+    try {
+      if (active) {
+        tasksPolled++;
+        const statusPayload = await getAppEearsTaskStatus(token, taskId);
+        const status = String(statusPayload.status || statusPayload.task_status || "unknown").toLowerCase();
+        if (status === "done" || status === "complete" || status === "completed") {
+          const files = await getAppEearsBundle(token, taskId);
+          // AppEEARS area bundles use supporting CSV names that can vary
+          // by task/product version. Inspect every CSV and accept only rows
+          // that actually contain parseable NDVI statistics.
+          const statsFiles = files.filter(file => /\\.csv$/i.test(file.file_name));
+          if (!statsFiles.length) {
+            await db.from("administrative_satellite_appeears_tasks").update({
+              task_status: "failed",
+              last_checked_at: new Date().toISOString(),
+              last_error: "Completed AppEEARS task did not include an HLS vegetation-index statistics CSV.",
+              updated_at: new Date().toISOString(),
+            }).eq("admin_unit_id", unit.admin_unit_id).eq("spatial_scope", unit.spatial_scope);
+            continue;
+          }
+
+          const feature = featureMaps[unit.spatial_scope]?.get(unit.admin_unit_id);
+          if (!feature || !validateAdminGeometry(feature, unit.admin_unit_id)) {
+            throw new Error("No valid matching Uganda administrative polygon was found for completed HLS results.");
+          }
+          const areaKm2 = Number(feature.properties?.area_km2);
+          if (!Number.isFinite(areaKm2) || areaKm2 <= 0) throw new Error("Administrative boundary is missing a valid area estimate.");
+          const expectedPixels = areaKm2 * 1_000_000 / 900;
+          const rowsByDate = new Map<string, Record<string, unknown> & { sample_count: number }>();
+
+          for (const file of statsFiles) {
+            const csv = await downloadAppEearsFile(token, taskId, file.file_id);
+            for (const rawRow of parseAppEearsCsv(csv)) {
+              const stats = normalizeAppEearsStatsRow(rawRow);
+              const dateText = stats.date || file.file_name.match(/_(\d{4})(\d{2})(\d{2})T/)?.slice(1).join("-");
+              const observationDate = dateText ? String(dateText).slice(0, 10) : "";
+              if (!/^\d{4}-\d{2}-\d{2}$/.test(observationDate) ||
+                  !Number.isFinite(Date.parse(observationDate + "T00:00:00Z")) ||
+                  !Number.isFinite(stats.mean) || (stats.mean as number) < -1 || (stats.mean as number) > 1 ||
+                  !Number.isFinite(stats.validPixels) || (stats.validPixels as number) < 10) continue;
+              const ageDays = (Date.now() - Date.parse(observationDate + "T00:00:00Z")) / 86_400_000;
+              if (ageDays < -1 || ageDays > 120) continue;
+              const coverage = Math.min(100, (stats.validPixels as number) / expectedPixels * 100);
+              if (coverage < 60) continue;
+              const productHint = String(stats.raw.product_and_version || stats.raw.product || stats.raw.product_id || "");
+              const product = productHint.includes("HLSL30_VI") || /HLSL30_VI/i.test(file.file_name)
+                ? "HLSL30_VI.002" : "HLSS30_VI.002";
+              const candidate = {
+                admin_unit_id: unit.admin_unit_id,
+                admin_unit_name: unit.admin_unit_name,
+                spatial_scope: unit.spatial_scope,
+                observation_date: observationDate,
+                period_start: observationDate,
+                period_end: observationDate,
+                index_name: "NDVI",
+                mean_value: stats.mean,
+                standard_deviation: stats.standardDeviation,
+                valid_pixel_percent: Number(coverage.toFixed(2)),
+                cloud_percent: null,
+                sample_count: Math.floor(stats.validPixels as number),
+                spatial_resolution_m: 30,
+                source: "NASA AppEEARS HLS Vegetation Indices",
+                source_product: product,
+                provider_metadata: {
+                  provider: "NASA LP DAAC AppEEARS",
+                  appEears_task_id: taskId,
+                  product,
+                  layer: "NDVI",
+                  nominal_source_resolution_m: 30,
+                  quality_method: "HLS-VI NDVI product masks cloud, cloud shadow and adjacent cloud/shadow pixels; only valid NDVI pixels counted",
+                  expected_polygon_pixels: Math.round(expectedPixels),
+                  minimum_polygon_coverage_percent: 60,
+                  cloud_percent: "Not separately inferred; HLS-VI masked invalid cloud/shadow pixels",
+                  administrative_boundary_source: "uganda-locale / Uganda Open Data, CC BY 4.0",
+                },
+              } as Record<string, unknown> & { sample_count: number };
+              const previous = rowsByDate.get(observationDate);
+              // L30 and S30 can both contribute the same date. Keep the source
+              // with more valid pixels rather than double-counting overlap.
+              if (!previous || candidate.sample_count > previous.sample_count) {
+                rowsByDate.set(observationDate, candidate);
+              }
+            }
+          }
+          const rows = [...rowsByDate.values()];
+          if (rows.length) {
+            const { error: upsertError } = await db.from("administrative_satellite_observations")
+              .upsert(rows, { onConflict: "admin_unit_id,spatial_scope,observation_date,index_name" });
+            if (upsertError) throw upsertError;
+            observationsStored += rows.length;
+          }
+          await db.from("administrative_satellite_appeears_tasks").update({
+            task_status: "done",
+            last_checked_at: new Date().toISOString(),
+            completed_at: new Date().toISOString(),
+            last_error: rows.length ? null : "Task completed, but no observation met the minimum 60% polygon coverage and validity checks.",
+            updated_at: new Date().toISOString(),
+          }).eq("admin_unit_id", unit.admin_unit_id).eq("spatial_scope", unit.spatial_scope);
+        } else if (["failed", "error", "cancelled", "expired"].includes(status)) {
+          await db.from("administrative_satellite_appeears_tasks").update({
+            task_status: "failed",
+            last_checked_at: new Date().toISOString(),
+            last_error: ("NASA AppEEARS task status: " + status).slice(0, 350),
+            updated_at: new Date().toISOString(),
+          }).eq("admin_unit_id", unit.admin_unit_id).eq("spatial_scope", unit.spatial_scope);
+        } else {
+          await db.from("administrative_satellite_appeears_tasks").update({
+            task_status: "running",
+            last_checked_at: new Date().toISOString(),
+            last_error: null,
+            updated_at: new Date().toISOString(),
+          }).eq("admin_unit_id", unit.admin_unit_id).eq("spatial_scope", unit.spatial_scope);
+        }
+        continue;
+      }
+
+      if (tasksSubmitted >= maxNewTasksPerRun) continue;
+      const lastSubmitted = existing?.submitted_at ? Date.parse(String(existing.submitted_at)) : 0;
+      if (lastSubmitted && Date.now() - lastSubmitted < 7 * 86_400_000) continue;
+      const feature = featureMaps[unit.spatial_scope]?.get(unit.admin_unit_id);
+      if (!feature || !validateAdminGeometry(feature, unit.admin_unit_id)) {
+        throw new Error("No valid matching Uganda administrative polygon was found.");
+      }
+      const taskName = "Omulimi HLS " + unit.spatial_scope + " " + unit.admin_unit_id + " " + end;
+      const payload = buildHlsAreaTask(taskName, feature as { type: "Feature"; geometry: unknown; properties?: Record<string, unknown> }, layers, start, end);
+      const submittedTaskId = await submitAppEearsTask(token, payload);
+      const { error: saveError } = await db.from("administrative_satellite_appeears_tasks").upsert({
+        admin_unit_id: unit.admin_unit_id,
+        spatial_scope: unit.spatial_scope,
+        admin_unit_name: unit.admin_unit_name,
+        task_id: submittedTaskId,
+        task_status: "submitted",
+        start_date: start,
+        end_date: end,
+        submitted_at: new Date().toISOString(),
+        last_checked_at: new Date().toISOString(),
+        completed_at: null,
+        last_error: null,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "admin_unit_id,spatial_scope" });
+      if (saveError) throw saveError;
+      tasksSubmitted++;
+    } catch (error) {
+      failed++;
+      const message = error instanceof Error ? error.message.slice(0, 300) : "NASA AppEEARS HLS collection failed.";
+      errors.push(unit.admin_unit_id + ": " + message);
+      await db.from("administrative_satellite_appeears_tasks").upsert({
+        admin_unit_id: unit.admin_unit_id,
+        spatial_scope: unit.spatial_scope,
+        admin_unit_name: unit.admin_unit_name,
+        task_status: "failed",
+        start_date: start,
+        end_date: end,
+        last_checked_at: new Date().toISOString(),
+        last_error: message,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "admin_unit_id,spatial_scope" });
+    }
+  }
+
+  return {
+    skipped: false,
+    provider: "NASA LP DAAC AppEEARS HLS-VI",
+    unitsConsidered: unitList.length,
+    tasksSubmitted,
+    tasksPolled,
+    observationsStored,
+    failed,
+    errors: errors.slice(0, 5),
+  };
+}
+
 async function expireStaleItems() {
   const { data, error } = await db.from("agri_intelligence_items")
     .update({ verification_status: "expired", is_published: false })
@@ -1198,6 +1435,7 @@ Deno.serve(async (request: Request) => {
     let dms = { checked: 0, inserted: 0, duplicates: 0, changed: 0, skippedExpired: 0 };
     let fews = { checked: 0, inserted: 0, duplicates: 0, changed: 0, failed: 0, skippedStale: 0 };
     let satellite: { skipped: boolean; reason?: string; unitsChecked: number; observationsStored: number; failed: number; errors?: string[] } = { skipped: true, reason: "not_run", unitsChecked: 0, observationsStored: 0, failed: 0 };
+    let appeears: Record<string, unknown> = { skipped: true, reason: "not_run" };
     let failed = 0;
     try { eonet = await collectEonet(); }
     catch (error) { failed++; console.error("NASA EONET collection failed:", error instanceof Error ? error.message : "Unknown error"); }
@@ -1209,21 +1447,24 @@ Deno.serve(async (request: Request) => {
     catch (error) { failed++; console.error("Approved RSS collection failed:", error instanceof Error ? error.message : "Unknown error"); }
     try { satellite = await collectSatelliteCropObservations(); }
     catch (error) { failed++; console.error("Satellite crop collection failed:", error instanceof Error ? error.message : "Unknown error"); }
+    try { appeears = await collectAppEearsHlsObservations(); }
+    catch (error) { failed++; console.error("NASA AppEEARS HLS collection failed:", error instanceof Error ? error.message : "Unknown error"); }
     let expired = 0;
     try { expired = await expireStaleItems(); }
     catch (error) { failed++; console.error("Intelligence expiry sweep failed:", error instanceof Error ? error.message : "Unknown error"); }
     return json({
-      ok: failed === 0 && rss.failed === 0,
+      ok: failed === 0 && rss.failed === 0 && Number(appeears.failed || 0) === 0,
       checked: eonet.checked + dms.checked + fews.checked + rss.checked,
       inserted: eonet.inserted + dms.inserted + fews.inserted + rss.inserted,
       duplicates: eonet.duplicates + dms.duplicates + fews.duplicates + rss.duplicates,
-      failed: failed + fews.failed + rss.failed,
+      failed: failed + fews.failed + rss.failed + Number(appeears.failed || 0),
       sources: {
         nasa_eonet: eonet,
         uganda_dms_cap: dms,
         fews_net_market_prices: fews,
         approved_rss: rss,
         satellite_crop_intelligence: satellite,
+        nasa_appeears_hls: appeears,
       },
       expired,
       changed: eonet.changed || 0,
