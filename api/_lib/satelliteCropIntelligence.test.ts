@@ -40,6 +40,33 @@ test('excludes observations with inadequate valid-pixel coverage', () => {
   assert.equal(result.status, 'insufficient_data');
 });
 
+test('rejects the real-world low-coverage pattern rather than treating it as a fresh trend', () => {
+  const result = assessSatelliteCropIntelligence([
+    row('2026-08-24', 0.23),
+    row('2026-09-08', 0.43),
+    row('2026-10-23', 0.40),
+    row('2026-11-29', 0.42, {
+      valid_pixel_percent: 1.3,
+      sample_count: 11950,
+    }),
+  ], 'subcounty', now);
+  assert.equal(result.status, 'insufficient_data');
+  assert.equal(result.observationsUsed, 3);
+  assert.equal(result.latestObservationAt, null);
+});
+
+test('requires a usable observation within 30 days even when four older records exist', () => {
+  const result = assessSatelliteCropIntelligence([
+    row('2026-09-01', 0.40),
+    row('2026-09-15', 0.42),
+    row('2026-10-01', 0.41),
+    row('2026-10-23', 0.39),
+  ], 'subcounty', now);
+  assert.equal(result.status, 'insufficient_data');
+  assert.equal(result.observationsUsed, 4);
+  assert.match(result.explanation, /more than 30 days old/);
+});
+
 test('rejects stale and wrong-scope observations', () => {
   const stale = assessSatelliteCropIntelligence([
     row('2026-08-01', 0.70), row('2026-08-10', 0.69),
