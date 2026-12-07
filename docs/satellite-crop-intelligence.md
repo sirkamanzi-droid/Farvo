@@ -42,7 +42,7 @@ The collector does not need a Copernicus OAuth client or a Planetary Computer su
 
 - Only scenes with a reported `eo:cloud_cover` value of 20% or lower are considered.
 - At most one scene per date is used, with at least 12 days between selected scenes.
-- Planetary Computer's hosted Data API GeoJSON statistics endpoint receives the administrative Feature inside its required `geojson` request property and returns NDVI mean, valid-pixel percentage, valid sample count and standard deviation.
+- Planetary Computer's hosted Data API GeoJSON statistics endpoint receives the administrative geometry as a root-level GeoJSON FeatureCollection and returns NDVI mean, valid-pixel percentage, valid sample count and standard deviation. The collector follows the live endpoint's request validation, not stale examples from older deployments.
 - The statistics request preserves the Sentinel-2 source nodata mask; NDVI value zero remains valid data.
 - Statistics are capped at a 1024-pixel maximum dimension. The native Sentinel-2 bands are 10m, but the administrative-area summary's effective sampling resolution varies with polygon size and is not represented as 10m in the database.
 - Scene-level cloud cover is not a per-pixel cloud mask. Provider metadata explicitly records that no per-pixel SCL cloud/shadow mask is applied.
