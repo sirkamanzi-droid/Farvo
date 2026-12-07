@@ -91,7 +91,7 @@ export function buildHlsAreaTask(
     params: {
       dates: [{ startDate, endDate }],
       layers,
-      output: { format: { type: "geotiff", filename_date: "calendar" }, projection: "geographic" },
+      output: { format: { type: "geotiff", filename_date: "calendar" }, projection: "native" },
       geo: {
         type: "FeatureCollection",
         features: [{
