@@ -34,7 +34,7 @@ export type AggregatedSatelliteStatistic = {
 
 /** Extract the Sentinel-2 MGRS tile code from a Planetary Computer item id. */
 export function extractSatelliteTileId(itemId: string): string {
-  const match = itemId.match(/_T(\\d{2}[A-Z]{3})_/i);
+  const match = itemId.match(/_T(\d{2}[A-Z]{3})_/i);
   return match ? match[1].toUpperCase() : itemId;
 }
 
@@ -91,7 +91,7 @@ export function aggregateSatelliteTileStatistics(
 ): AggregatedSatelliteStatistic | null {
   const byTile = new Map<string, SatelliteTileStatistic>();
   for (const tile of tiles) {
-    if (!tile.itemId || !tile.tileId || !/^\\d{4}-\\d{2}-\\d{2}$/.test(tile.date) ||
+    if (!tile.itemId || !tile.tileId || !/^\d{4}-\d{2}-\d{2}$/.test(tile.date) ||
         !Number.isFinite(tile.cloudPercent) || tile.cloudPercent < 0 || tile.cloudPercent > 20 ||
         !Number.isFinite(tile.mean) || tile.mean < -1 || tile.mean > 1 ||
         !Number.isFinite(tile.coveragePercent) || tile.coveragePercent <= 0 || tile.coveragePercent > 100 ||
