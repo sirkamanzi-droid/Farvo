@@ -69,7 +69,7 @@ export function assessSatelliteCropIntelligence(
   if (!expectedScope) return empty('unavailable', 'The farm location is not verified well enough to select an administrative-area satellite sample.');
   const usable = observations.filter(row => validObservation(row, now) && row.spatial_scope === expectedScope);
   if (usable.length < 4) return {
-    ...empty('insufficient_data', 'There are not yet enough recent, cloud-screened satellite observations to establish a reliable vegetation trend.'),
+    ...empty('insufficient_data', 'There are not yet enough recent, low-scene-cloud satellite observations to establish a reliable vegetation trend.'),
     observationsUsed: usable.length,
   };
 

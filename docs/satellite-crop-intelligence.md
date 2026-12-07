@@ -8,7 +8,7 @@ The first usable output is an administrative-area vegetation trend. It must neve
 
 ## Current implementation
 
-- farm_satellite_observations stores dated NDVI/EVI summaries, valid-pixel coverage, sample count, spatial scope, resolution, source and provider metadata.
+- administrative_satellite_observations stores shared, dated NDVI summaries keyed by verified district/sub-county ID, including raster coverage, scene cloud metadata, sample count, source and provider provenance.
 - The table is protected by RLS. Farmers can read only observations attached to their own farm. Only the server service_role can write observations.
 - api/_lib/farmContext.ts loads the selected farm's recent observations.
 - api/_lib/satelliteCropIntelligence.ts evaluates observations conservatively.
@@ -24,8 +24,8 @@ The app already consumes the Uganda Open Data / uganda-locale boundary API throu
 
 - Only verified administrative locations are eligible.
 - The requested spatial scope must match the observation scope.
-- Only NDVI or EVI values in the valid numeric range are accepted.
-- An observation needs at least 60% valid pixels and at least 10 samples.
+- Only NDVI values in the valid numeric range are accepted.
+- An observation needs at least 60% valid pixels and at least 10 valid samples. Scene cloud cover must be 20% or lower.
 - Observations older than 120 days are excluded; the newest must be within 30 days.
 - A trend needs at least four observations for the same index.
 - The baseline is the median of the three preceding observations.
@@ -34,17 +34,20 @@ The app already consumes the Uganda Open Data / uganda-locale boundary API throu
 
 ## Data-source and geometry gate
 
-The intended provider is Copernicus Data Space Ecosystem Sentinel Hub Statistical API using Sentinel-2 L2A. It requires a server-side OAuth client ID and secret. Credentials must never be stored in browser variables or committed to Git.
+The provider is **Microsoft Planetary Computer**, using its public STAC API and Sentinel-2 L2A collection (`sentinel-2-l2a`). STAC metadata search is public. The collector searches scenes intersecting the exact validated administrative polygon over a rolling 180-day period, then uses the Planetary Computer TiTiler polygon-statistics endpoint to calculate NDVI from Sentinel-2 B08 (NIR) and B04 (red).
 
-**Collection is not enabled yet.** The current farm identity model intentionally stores a selected administrative area and reference coordinates, not plot boundaries. The database does not currently contain authoritative sub-county/district polygon geometries. A centroid or arbitrary buffer is not a defensible substitute for an administrative polygon and must not be used to claim a sub-county average.
+The collector does not need a Copernicus OAuth client or a Planetary Computer subscription key. Planetary Computer documents that some direct Azure Blob assets require temporary SAS signing; this implementation uses the hosted Data API for raster statistics rather than storing asset URLs or long-lived credentials. If Microsoft changes access behaviour or throttles requests, collection records a provider error and safely skips the affected unit.
 
-Before enabling collection:
-1. Obtain an appropriately licensed/attributed Uganda administrative boundary dataset with stable IDs matching district_unit_id and subcounty_unit_id.
-2. Validate topology, CRS (EPSG:4326), administrative names/IDs, and geometry coverage.
-3. Use the exact administrative polygon as the Statistical API area of interest.
-4. Configure CDSE OAuth credentials as server-only secrets.
-5. Add bounded collection, cloud masking, provider error handling, deduplication, provenance, and scheduled refresh in the existing watchdog collector (not a new Vercel function).
-6. Validate sample coverage and dates before storing observations.
-7. Run real farmer tests before presenting any satellite insight.
+### Quality and interpretation safeguards
 
-Until those gates are complete, Kato must say satellite evidence is unavailable or insufficient. No sample or synthetic data should be inserted into production.
+- Only scenes with a reported `eo:cloud_cover` value of 20% or lower are considered.
+- At most one scene per date is used, with at least 12 days between selected scenes.
+- Planetary Computer's hosted Data API GeoJSON statistics endpoint receives the administrative Feature inside its required `geojson` request property and returns NDVI mean, valid-pixel percentage, valid sample count and standard deviation.
+- The statistics request preserves the Sentinel-2 source nodata mask; NDVI value zero remains valid data.
+- Statistics are capped at a 1024-pixel maximum dimension. The native Sentinel-2 bands are 10m, but the administrative-area summary's effective sampling resolution varies with polygon size and is not represented as 10m in the database.
+- Scene-level cloud cover is not a per-pixel cloud mask. Provider metadata explicitly records that no per-pixel SCL cloud/shadow mask is applied.
+- A result with inadequate valid pixels, missing statistics, invalid NDVI, or too few samples is not stored.
+- The source item ID, provider, expression, scene cloud percentage and boundary attribution are stored with each observation.
+- The provider's public APIs may change or throttle requests; failures are logged per administrative unit and do not create synthetic observations.
+
+**Production collection is not yet confirmed.** The collector code has been switched to Planetary Computer, but a successful live run and genuine observation rows still need verification. Until then, Kato must say satellite evidence is unavailable or insufficient. No sample or synthetic data should be inserted into production.

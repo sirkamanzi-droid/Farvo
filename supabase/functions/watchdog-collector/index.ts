@@ -777,28 +777,6 @@ type AdminBoundaryFeature = {
   properties?: { id?: string; name?: string };
   geometry?: { type?: string; coordinates?: unknown };
 };
-let satelliteToken = "";
-let satelliteTokenExpiresAt = 0;
-
-async function getSatelliteAccessToken() {
-  if (satelliteToken && Date.now() < satelliteTokenExpiresAt - 60_000) return satelliteToken;
-  const clientId = Deno.env.get("COPERNICUS_CLIENT_ID") || "";
-  const clientSecret = Deno.env.get("COPERNICUS_CLIENT_SECRET") || "";
-  if (!clientId || !clientSecret) throw new Error("Copernicus server credentials are not configured.");
-  const body = new URLSearchParams({ grant_type: "client_credentials", client_id: clientId, client_secret: clientSecret });
-  const response = await fetch("https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) throw new Error("Copernicus authentication returned HTTP " + response.status + ".");
-  const payload = await response.json() as { access_token?: string; expires_in?: number };
-  if (!payload.access_token) throw new Error("Copernicus did not return an access token.");
-  satelliteToken = payload.access_token;
-  satelliteTokenExpiresAt = Date.now() + Math.max(60, Number(payload.expires_in) || 300) * 1000;
-  return satelliteToken;
-}
 
 function validateAdminGeometry(feature: AdminBoundaryFeature, expectedId: string) {
   if (feature.properties?.id !== expectedId || !feature.geometry) return false;
@@ -821,24 +799,6 @@ function validateAdminGeometry(feature: AdminBoundaryFeature, expectedId: string
   return valid && positions >= 4 && positions <= 25_000;
 }
 
-const SATELLITE_EVALSCRIPT = `//VERSION=3
-function setup() {
-  return {
-    input: [{ bands: ["B04", "B08", "SCL", "dataMask"] }],
-    output: [
-      { id: "data", bands: 1, sampleType: "FLOAT32" },
-      { id: "dataMask", bands: 1 }
-    ]
-  };
-}
-function evaluatePixel(samples) {
-  const denominator = samples.B08 + samples.B04;
-  const clearLand = samples.SCL === 4 || samples.SCL === 5;
-  const valid = samples.dataMask === 1 && clearLand && denominator > 0;
-  const ndvi = valid ? (samples.B08 - samples.B04) / denominator : 0;
-  return { data: [ndvi], dataMask: [valid ? 1 : 0] };
-}`;
-
 async function loadAdminBoundaryFeatures(scope: "district" | "subcounty") {
   const url = new URL("https://data.mnwll.tech/api/geo/" + (scope === "district" ? "districts" : "subcounties"));
   const response = await fetch(url, { headers: { Accept: "application/geo+json, application/json" }, signal: AbortSignal.timeout(15_000) });
@@ -855,10 +815,6 @@ async function loadAdminBoundaryFeatures(scope: "district" | "subcounty") {
 }
 
 async function collectSatelliteCropObservations() {
-  const clientId = Deno.env.get("COPERNICUS_CLIENT_ID") || "";
-  const clientSecret = Deno.env.get("COPERNICUS_CLIENT_SECRET") || "";
-  if (!clientId || !clientSecret) return { skipped: true, reason: "copernicus_credentials_missing", unitsChecked: 0, observationsStored: 0, failed: 0 };
-
   const { data: farms, error: farmsError } = await db.from("farms")
     .select("district_unit_id,district_name,subcounty_unit_id,subcounty,location_verification_status")
     .eq("location_verification_status", "verified")
@@ -880,114 +836,177 @@ async function collectSatelliteCropObservations() {
 
   const unitList = [...units.values()];
   const { data: states, error: statesError } = await db.from("administrative_satellite_collection_state")
-    .select("admin_unit_id,spatial_scope,last_success_at")
+    .select("admin_unit_id,spatial_scope,last_checked_at")
     .in("admin_unit_id", unitList.map(unit => unit.admin_unit_id));
   if (statesError) throw statesError;
-  const lastSuccess = new Map((states || []).map(row => [row.spatial_scope + ":" + row.admin_unit_id, row.last_success_at]));
+  const lastChecked = new Map((states || []).map(row => [row.spatial_scope + ":" + row.admin_unit_id, row.last_checked_at]));
   const due = unitList.filter(unit => {
-    const checked = lastSuccess.get(unit.spatial_scope + ":" + unit.admin_unit_id);
-    return !checked || Date.now() - Date.parse(checked) >= 20 * 24 * 60 * 60 * 1000;
+    const checked = lastChecked.get(unit.spatial_scope + ":" + unit.admin_unit_id);
+    return !checked || Date.now() - Date.parse(checked) >= 7 * 24 * 60 * 60 * 1000;
   }).sort((a, b) => {
-    const aDate = Date.parse(lastSuccess.get(a.spatial_scope + ":" + a.admin_unit_id) || "1970-01-01");
-    const bDate = Date.parse(lastSuccess.get(b.spatial_scope + ":" + b.admin_unit_id) || "1970-01-01");
+    const aDate = Date.parse(lastChecked.get(a.spatial_scope + ":" + a.admin_unit_id) || "1970-01-01");
+    const bDate = Date.parse(lastChecked.get(b.spatial_scope + ":" + b.admin_unit_id) || "1970-01-01");
     return aDate - bDate;
   }).slice(0, 12);
-  if (!due.length) return { skipped: true, reason: "all_registered_units_recently_checked", unitsChecked: 0, observationsStored: 0, failed: 0 };
+  if (!due.length) return { skipped: true, reason: "all_registered_units_checked_within_7_days", unitsChecked: 0, observationsStored: 0, failed: 0 };
 
-  const token = await getSatelliteAccessToken();
   const featureMaps: Partial<Record<"district" | "subcounty", Map<string, AdminBoundaryFeature>>> = {};
   for (const scope of new Set(due.map(unit => unit.spatial_scope))) featureMaps[scope] = await loadAdminBoundaryFeatures(scope);
 
-  const from = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString();
+  const fromDate = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000);
+  const from = fromDate.toISOString();
   const to = new Date().toISOString();
   let observationsStored = 0, failed = 0, unitsChecked = 0;
   const errors: string[] = [];
+
   for (let offset = 0; offset < due.length; offset += 3) {
     const batch = due.slice(offset, offset + 3);
     const results = await Promise.all(batch.map(async unit => {
-      const stateKey = { admin_unit_id: unit.admin_unit_id, admin_unit_name: unit.admin_unit_name, spatial_scope: unit.spatial_scope, last_checked_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+      const checkedAt = new Date().toISOString();
+      const stateKey = {
+        admin_unit_id: unit.admin_unit_id,
+        admin_unit_name: unit.admin_unit_name,
+        spatial_scope: unit.spatial_scope,
+        last_checked_at: checkedAt,
+        updated_at: checkedAt,
+      };
       try {
         const feature = featureMaps[unit.spatial_scope]?.get(unit.admin_unit_id);
-        if (!feature || !validateAdminGeometry(feature, unit.admin_unit_id)) throw new Error("No valid matching administrative polygon was found.");
-        const requestBody = {
-          input: {
-            bounds: {
-              geometry: feature.geometry,
-              properties: { crs: "http://www.opengis.net/def/crs/EPSG/0/4326" },
-            },
-            data: [{ type: "sentinel-2-l2a", dataFilter: { maxCloudCoverage: 80, mosaickingOrder: "leastCC" } }],
-          },
-          aggregation: {
-            timeRange: { from, to },
-            aggregationInterval: { of: "P30D" },
-            evalscript: SATELLITE_EVALSCRIPT,
-            resx: 10,
-            resy: 10,
-          },
-        };
-        const response = await fetch("https://sh.dataspace.copernicus.eu/statistics/v1", {
+        if (!feature || !validateAdminGeometry(feature, unit.admin_unit_id)) {
+          throw new Error("No valid matching Uganda administrative polygon was found.");
+        }
+
+        const searchResponse = await fetch("https://planetarycomputer.microsoft.com/api/stac/v1/search", {
           method: "POST",
-          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify(requestBody),
-          signal: AbortSignal.timeout(25_000),
+          headers: { "Content-Type": "application/json", Accept: "application/geo+json, application/json" },
+          body: JSON.stringify({
+            collections: ["sentinel-2-l2a"],
+            intersects: feature.geometry,
+            datetime: from + "/" + to,
+            limit: 100,
+          }),
+          signal: AbortSignal.timeout(20_000),
         });
-        if (!response.ok) throw new Error("Copernicus Statistical API returned HTTP " + response.status + ".");
-        const payload = await response.json() as { data?: Array<Record<string, any>> };
-        if (!Array.isArray(payload.data)) throw new Error("Copernicus returned an unexpected statistics response.");
+        if (!searchResponse.ok) throw new Error("Planetary Computer STAC search returned HTTP " + searchResponse.status + ".");
+        const searchPayload = await searchResponse.json() as {
+          features?: Array<{ id?: string; properties?: { datetime?: string; "eo:cloud_cover"?: number } }>;
+        };
+        if (!Array.isArray(searchPayload.features)) throw new Error("Planetary Computer returned an unexpected STAC search response.");
+
+        const candidates = searchPayload.features.map(item => ({
+          id: typeof item.id === "string" ? item.id : "",
+          date: typeof item.properties?.datetime === "string" ? item.properties.datetime.slice(0, 10) : "",
+          cloud: Number(item.properties?.["eo:cloud_cover"]),
+        })).filter(item =>
+          item.id.length > 0 &&
+          /^\d{4}-\d{2}-\d{2}$/.test(item.date) &&
+          Number.isFinite(Date.parse(item.date + "T00:00:00Z")) &&
+          Number.isFinite(item.cloud) && item.cloud >= 0 && item.cloud <= 20
+        ).sort((a, b) => b.date.localeCompare(a.date));
+
+        // Keep one scene per date and space samples across time. This is a
+        // scene-level cloud screen, not a pixel-level cloud/shadow mask.
+        const scenes: typeof candidates = [];
+        for (const candidate of candidates) {
+          const candidateTime = Date.parse(candidate.date + "T00:00:00Z");
+          if (scenes.some(scene => Math.abs(candidateTime - Date.parse(scene.date + "T00:00:00Z")) < 12 * 86_400_000)) continue;
+          scenes.push(candidate);
+          if (scenes.length >= 8) break;
+        }
+
         const rows = [];
-        for (const interval of payload.data) {
-          const stats = interval.outputs?.data?.bands?.B0?.stats || {};
-          const sampleCount = Number(stats.sampleCount);
-          const noDataCount = Number(stats.noDataCount);
-          const geometryPixelCount = Number(interval.geometryPixelCount);
-          const validCount = sampleCount - noDataCount;
+        for (const scene of scenes) {
+          const statsUrl = new URL("https://planetarycomputer.microsoft.com/api/data/v1/item/statistics");
+          statsUrl.searchParams.set("collection", "sentinel-2-l2a");
+          statsUrl.searchParams.set("item", scene.id);
+          statsUrl.searchParams.append("assets", "B08");
+          statsUrl.searchParams.append("assets", "B04");
+          statsUrl.searchParams.set("expression", "(B08_b1-B04_b1)/(B08_b1+B04_b1)");
+          // Preserve the source raster's own nodata mask. Zero is a valid NDVI
+          // value and must never be overridden as nodata.
+          statsUrl.searchParams.set("max_size", "1024");
+
+          const statsResponse = await fetch(statsUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/geo+json, application/json" },
+            // Planetary Computer's hosted Data API wraps the GeoJSON Feature
+            // in a required geojson request property.
+            body: JSON.stringify({
+              geojson: { type: "Feature", geometry: feature.geometry, properties: {} },
+            }),
+            signal: AbortSignal.timeout(25_000),
+          });
+          if (!statsResponse.ok) throw new Error("Planetary Computer raster statistics returned HTTP " + statsResponse.status + ".");
+          const statsPayload = await statsResponse.json() as {
+            features?: Array<{ properties?: { statistics?: Record<string, Record<string, unknown>> } }>;
+            properties?: { statistics?: Record<string, Record<string, unknown>> };
+          };
+          const statistics = statsPayload.features?.[0]?.properties?.statistics || statsPayload.properties?.statistics || {};
+          const stats = Object.values(statistics).find(value => value && typeof value === "object" && Number.isFinite(Number(value.mean)));
+          if (!stats) continue;
+
           const mean = Number(stats.mean);
-          const stDev = Number(stats.stDev);
-          // Sentinel Hub's documented examples expose sampleCount/noDataCount. When
-          // geometryPixelCount is absent, bbox coverage is a conservative lower bound
-          // because pixels outside the polygon remain in the denominator.
-          const hasGeometryPixelCount = Number.isFinite(geometryPixelCount) && geometryPixelCount > 0;
-          const coverageDenominator = hasGeometryPixelCount ? geometryPixelCount : sampleCount;
-          const coverage = coverageDenominator > 0 ? validCount / coverageDenominator * 100 : NaN;
-          const periodStart = typeof interval.interval?.from === "string" ? interval.interval.from.slice(0, 10) : "";
-          const periodEnd = typeof interval.interval?.to === "string" ? interval.interval.to.slice(0, 10) : "";
-          if (!periodStart || !periodEnd || !Number.isFinite(mean) || mean < -1 || mean > 1 ||
-              !Number.isFinite(coverage) || coverage < 0 || coverage > 100 || !Number.isFinite(validCount) || validCount < 0) continue;
+          const validPercent = Number(stats.valid_percent);
+          const validPixels = Number(stats.valid_pixels);
+          const maskedPixels = Number(stats.masked_pixels);
+          const sampleCount = Number.isFinite(validPixels) ? validPixels :
+            (Number.isFinite(maskedPixels) && Number.isFinite(validPercent) && validPercent > 0
+              ? Math.round(maskedPixels * validPercent / (100 - validPercent)) : NaN);
+          const standardDeviation = Number(stats.std);
+          if (!Number.isFinite(mean) || mean < -1 || mean > 1 ||
+              !Number.isFinite(validPercent) || validPercent < 0 || validPercent > 100 ||
+              !Number.isFinite(sampleCount) || sampleCount < 0) continue;
+
           rows.push({
             admin_unit_id: unit.admin_unit_id,
             admin_unit_name: unit.admin_unit_name,
             spatial_scope: unit.spatial_scope,
-            observation_date: periodEnd,
-            period_start: periodStart,
-            period_end: periodEnd,
+            observation_date: scene.date,
+            period_start: scene.date,
+            period_end: scene.date,
             index_name: "NDVI",
             mean_value: mean,
-            standard_deviation: Number.isFinite(stDev) ? stDev : null,
-            valid_pixel_percent: Number(coverage.toFixed(2)),
-            cloud_percent: null,
-            sample_count: Math.floor(validCount),
-            spatial_resolution_m: 10,
-            source: "Copernicus Sentinel-2 L2A",
+            standard_deviation: Number.isFinite(standardDeviation) ? standardDeviation : null,
+            valid_pixel_percent: Number(Number(validPercent).toFixed(2)),
+            cloud_percent: scene.cloud,
+            sample_count: Math.floor(sampleCount),
+            // Statistics are downsampled to max_size=1024; 10m is only the
+            // native band pixel size, not the effective summary resolution.
+            spatial_resolution_m: null,
+            source: "Microsoft Planetary Computer Sentinel-2 L2A",
             source_product: "sentinel-2-l2a",
             provider_metadata: {
-              geometry_pixel_count: hasGeometryPixelCount ? geometryPixelCount : null,
-              coverage_basis: hasGeometryPixelCount ? "geometry_pixels" : "conservative_bounding_box_pixels",
-              no_data_count: noDataCount,
-              aggregation_interval: "P30D",
-              cloud_filter_percent: 80,
-              mask: "Sentinel-2 SCL clear land classes 4 and 5; no-data excluded",
+              provider: "Microsoft Planetary Computer",
+              provider_item_id: scene.id,
+              scene_cloud_percent: scene.cloud,
+              scene_cloud_filter_percent: 20,
+              aggregation_method: "Planetary Computer TiTiler polygon statistics",
+              statistics_max_size: 1024,
+              nominal_source_resolution_m: 10,
+              statistics_max_dimension_pixels: 1024,
+              effective_summary_resolution: "Variable by administrative polygon size; not 10m",
+              expression: "(B08-B04)/(B08+B04)",
+              valid_pixel_metric: "TiTiler valid_percent for the polygon; source nodata/mask handling",
+              cloud_masking: "Scene-level eo:cloud_cover <= 20%; no per-pixel SCL cloud/shadow mask applied",
+              temporal_sampling: "One scene per date, at least 12 days apart",
               boundary_source: "uganda-locale / Uganda Open Data, CC BY 4.0",
               boundary_source_url: "https://opendata.ssmusoke.dev/public/datasets/administrative-boundaries",
             },
           });
         }
+
         if (rows.length) {
           const { error: upsertError } = await db.from("administrative_satellite_observations")
             .upsert(rows, { onConflict: "admin_unit_id,spatial_scope,observation_date,index_name" });
           if (upsertError) throw upsertError;
         }
+        const stateUpdate = {
+          ...stateKey,
+          last_success_at: rows.length ? new Date().toISOString() : null,
+          last_error: rows.length ? null : "No recent Sentinel-2 scenes met the conservative scene-cloud and raster-quality checks.",
+        };
         const { error: stateError } = await db.from("administrative_satellite_collection_state")
-          .upsert({ ...stateKey, last_success_at: new Date().toISOString(), last_error: null }, { onConflict: "admin_unit_id,spatial_scope" });
+          .upsert(stateUpdate, { onConflict: "admin_unit_id,spatial_scope" });
         if (stateError) throw stateError;
         return { checked: 1, stored: rows.length, failed: 0 };
       } catch (error) {
@@ -1004,7 +1023,7 @@ async function collectSatelliteCropObservations() {
       if ("message" in result && result.message) errors.push(result.message);
     }
   }
-  return { skipped: false, unitsChecked, observationsStored, failed, errors: errors.slice(0, 5) };
+  return { skipped: false, provider: "microsoft_planetary_computer", unitsChecked, observationsStored, failed, errors: errors.slice(0, 5) };
 }
 
 async function expireStaleItems() {
