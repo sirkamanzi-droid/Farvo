@@ -168,7 +168,7 @@ function parseFeedEntries(xml: string) {
   return [...rssItems, ...atomEntries].slice(0, 40).map((entry) => {
     const title = nodeText(entry, ["title"]);
     const summary = nodeText(entry, ["description", "summary", "encoded", "content"])
-      .replace(/<[^>]+>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 500);
+      .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 500);
     const linkNode = entry.getElementsByTagNameNS("*", "link")[0] || entry.getElementsByTagName("link")[0];
     const rawLink = linkNode?.getAttribute("href") || linkNode?.textContent?.trim() || "";
     const dateText = nodeText(entry, ["pubDate", "published", "updated", "date"]);
@@ -1227,7 +1227,7 @@ async function collectAppEearsHlsObservations() {
           // AppEEARS HLS-VI area bundles return GeoTIFF rasters, not summary CSVs.
           // Clip valid NDVI pixel centres to the verified administrative polygon.
           const rasterFiles = files.filter(file =>
-            /\\.tif(?:f)?$/i.test(file.file_name) && /_NDVI_/i.test(file.file_name)
+            /\.tif(?:f)?$/i.test(file.file_name) && /_NDVI_/i.test(file.file_name)
           );
           if (!rasterFiles.length) {
             await db.from("administrative_satellite_appeears_tasks").update({
@@ -1252,10 +1252,10 @@ async function collectAppEearsHlsObservations() {
           }>();
 
           for (const file of rasterFiles.slice(0, 24)) {
-            const dateMatch = file.file_name.match(/_(\\d{4})(\\d{2})(\\d{2})T/i);
+            const dateMatch = file.file_name.match(/_(\d{4})(\d{2})(\d{2})T/i);
             if (!dateMatch) continue;
             const observationDate = dateMatch.slice(1).join("-");
-            if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(observationDate)) continue;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(observationDate)) continue;
             const ageDays = (Date.now() - Date.parse(observationDate + "T00:00:00Z")) / 86_400_000;
             if (ageDays < -1 || ageDays > 120) continue;
 
@@ -1268,7 +1268,7 @@ async function collectAppEearsHlsObservations() {
             current.count += summary.count;
             current.sum += summary.mean * summary.count;
             current.sumSquares += (summary.standardDeviation ** 2 + summary.mean ** 2) * summary.count;
-            const productMatch = file.file_name.match(/(HLS(?:L30|S30)_VI\\.\\d+)/i);
+            const productMatch = file.file_name.match(/(HLS(?:L30|S30)_VI\.\d+)/i);
             if (productMatch) current.products.add(productMatch[1].toUpperCase());
             current.files.push(file.file_name.slice(-100));
             rowsByDate.set(observationDate, current);
