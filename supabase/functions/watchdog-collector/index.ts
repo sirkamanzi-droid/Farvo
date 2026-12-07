@@ -938,8 +938,10 @@ async function collectSatelliteCropObservations() {
           });
           if (!statsResponse.ok) {
             const providerDetail = (await statsResponse.text())
-              .replace(/https?:\\/\\/[^\\s"'<>]+/g, "[provider-url]")
-              .replace(/\\s+/g, " ")
+              .replaceAll("https://", "[provider-url]")
+              .replaceAll("http://", "[provider-url]")
+              .split("\n").join(" ")
+              .split("\r").join(" ")
               .trim()
               .slice(0, 400);
             throw new Error(
