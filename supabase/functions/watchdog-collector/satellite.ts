@@ -105,7 +105,10 @@ export function estimateAdministrativePixelCount(
     }
     for (const child of value) visit(child);
   };
-  visit(geometry);
+  const coordinateRoot = typeof geometry === "object" && geometry !== null && "coordinates" in geometry
+    ? (geometry as { coordinates: unknown }).coordinates
+    : geometry;
+  visit(coordinateRoot);
   if (positions.length < 4) return null;
 
   const longitudes = positions.map(position => position[0]);
