@@ -110,12 +110,10 @@ export function buildHlsAreaTask(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || startDate > endDate) {
     throw new Error("AppEEARS date range is invalid.");
   }
-  const sourceGeometry = feature.geometry as { type?: string; coordinates?: unknown } | null;
-  // NASA's official area API tutorial requires one extra coordinate-list
-  // wrapper for Polygon geometries submitted through the task endpoint.
-  const apiGeometry = sourceGeometry?.type === "Polygon"
-    ? { ...sourceGeometry, coordinates: [sourceGeometry.coordinates] }
-    : sourceGeometry;
+  // AppEEARS area tasks accept standard GeoJSON Polygon coordinates.
+  // Do not add an extra wrapper: that turns each [longitude, latitude]
+  // position into a nested list and NASA rejects it as a non-numeric point.
+  const apiGeometry = feature.geometry;
   return {
     task_type: "area",
     task_name: taskName.slice(0, 80),
