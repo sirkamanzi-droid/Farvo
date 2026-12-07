@@ -54,9 +54,20 @@ export async function resolveHlsNdviLayers(token: string): Promise<Array<{ produ
     signal: AbortSignal.timeout(20_000),
   });
   const products = await checkedJson<AppEEARSProduct[]>(productsResponse, "NASA AppEEARS product catalogue");
-  const available = new Set(products.map(item => item.ProductAndVersion).filter((value): value is string => typeof value === "string"));
-  const candidates = ["HLSL30_VI.002", "HLSS30_VI.002"];
+  // AppEEARS publishes its own ProductAndVersion identifiers. They can
+  // differ from the LP DAAC DOI/version label (for example .020 vs .002),
+  // so resolve the currently listed HLS-VI product IDs dynamically.
+  const candidates = products
+    .map(item => item.ProductAndVersion)
+    .filter((value): value is string =>
+      typeof value === "string" && /^HLS(?:L30|S30)_VI\\./i.test(value)
+    )
+    .sort((a, b) => a.localeCompare(b));
   const layers: Array<{ product: string; layer: string }> = [];
+  const discoveredLayerNames: string[] = [];
+  if (!candidates.length) {
+    throw new Error("NASA AppEEARS catalogue currently lists no HLS L30/S30 vegetation-index products.");
+  }
   for (const product of candidates) {
     if (!available.has(product)) continue;
     const response = await fetch(API_ROOT + "product/" + encodeURIComponent(product), {
@@ -76,18 +87,14 @@ export async function resolveHlsNdviLayers(token: string): Promise<Array<{ produ
       : typeof layerContainer === "object" && layerContainer !== null
         ? Object.keys(layerContainer)
         : [];
+    discoveredLayerNames.push(product + ": " + (layerNames.join(", ") || "no layer keys"));
     const ndviLayer = layerNames.find(name => name.trim().toUpperCase() === "NDVI");
     if (ndviLayer) layers.push({ product, layer: ndviLayer });
   }
   if (!layers.length) {
-    const hlsProducts = products
-      .map(item => String(item.ProductAndVersion || ""))
-      .filter(value => /HLS.*VI/i.test(value));
     throw new Error(
-      "NASA AppEEARS HLS NDVI layer discovery failed. HLS products in catalogue: " +
-      (hlsProducts.join(", ") || "none") +
-      ". Expected product IDs: " + candidates.join(", ") +
-      ". Check the AppEEARS product catalogue response and product layer names."
+      "NASA AppEEARS HLS NDVI layer discovery failed. Product/layer catalogue: " +
+      discoveredLayerNames.join(" | ")
     );
   }
   return layers;
