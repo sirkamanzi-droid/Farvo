@@ -283,6 +283,12 @@ export async function summarizeHlsNdviGeoTiff(
     import("npm:proj4@2.12.1"),
   ]);
   const proj4 = proj4Module.default;
+  // Proj4js does not bundle the UTM EPSG registry. Define Uganda's
+  // WGS84 UTM zones explicitly so the GeoTIFF's declared CRS resolves.
+  for (const zone of [35, 36]) {
+    proj4.defs("EPSG:" + (32600 + zone), "+proj=utm +zone=" + zone + " +datum=WGS84 +units=m +no_defs +type=crs");
+    proj4.defs("EPSG:" + (32700 + zone), "+proj=utm +zone=" + zone + " +south +datum=WGS84 +units=m +no_defs +type=crs");
+  }
   const tiff = await fromArrayBuffer(bytes);
   const image = await tiff.getImage();
   const width = image.getWidth();
