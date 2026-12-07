@@ -942,7 +942,7 @@ async function collectSatelliteCropObservations() {
         // coverage passes, so a cloudy/partial newest scene cannot suppress a
         // nearby clear acquisition.
         const sceneGroups = selectSatelliteSceneGroups(candidates, 16, 0, 6);
-        const rows = [];
+        const rows: Array<Record<string, any> & { observation_date: string }> = [];
         const tileFailures: string[] = [];
         let unitDateGroupsEvaluated = 0, unitTileScenesChecked = 0, unitMaxCoverage = 0;
 
