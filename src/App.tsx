@@ -22,7 +22,7 @@ import WeatherGlyph from './components/WeatherGlyph';
 
 
 import NotificationCenter from './components/NotificationCenter';
-import { Loader2, AlertCircle, RefreshCw, Sprout, CloudSun, Leaf, Wrench, ChevronRight, MapPin, Droplets, Sun, CloudRain, BookOpen } from 'lucide-react';
+import { Loader2, AlertCircle, RefreshCw, Sprout, CloudSun, Leaf, Wrench, ChevronRight, MapPin, Droplets, Sun, CloudRain, BookOpen, Satellite } from 'lucide-react';
 const WeatherDashboard = React.lazy(() => import('./components/WeatherDashboard'));
 const KatoChat = React.lazy(() => import('./components/KatoChat'));
 const DiseaseDetection = React.lazy(() => import('./components/DiseaseDetection'));
@@ -109,12 +109,77 @@ async function generateKatoCareGuidance(input: { farmId: string; cropName: strin
 
 function BrandHeader({ userId }: { userId: string }) { return (<header className="sticky top-0 z-20 flex h-14 items-center bg-[#f2ecdf]/95 px-4 backdrop-blur-md sm:px-6"><div className="mx-auto flex w-full max-w-3xl items-center gap-2.5"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e4eadc]"><Sprout className="h-5 w-5 text-[#174432]"/></div><span className="text-xl font-bold tracking-tight text-[#1d2d27]" style={{fontFamily:'Fraunces, Georgia, serif'}}>Omulimi</span><div className="ml-auto flex items-center gap-3"><NotificationCenter userId={userId}/><span className="hidden rounded-full bg-[#e4eadc] px-3 py-1 text-[11px] font-semibold text-[#285b40] sm:inline-flex">Your farm companion</span></div></div></header>); }
 function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading, onOpenWeather, onOpenDisease, onOpenSoil, onOpenKnowledge, onOpenComingSoon, onOpenDistrict}: { farm: Farm; farmerName: string; weather: WeatherData | null; weatherLocationLabel: string | null; loading: boolean; onOpenWeather: () => void; onOpenDisease: () => void; onOpenSoil: () => void; onOpenKnowledge: () => void; onOpenComingSoon: (title: string, description: string) => void; onOpenDistrict: () => void; }) {
+  const [satelliteSnapshot, setSatelliteSnapshot] = useState<Record<string, any> | null>(null);
+  const [satelliteLoading, setSatelliteLoading] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    const unitId = farm.subcountyUnitId || farm.districtUnitId;
+    const scope = farm.subcountyUnitId ? 'subcounty' : 'district';
+    const loadLatestApprovedObservation = async () => {
+      setSatelliteSnapshot(null);
+      if (farm.locationVerificationStatus !== 'verified' || !unitId) {
+        setSatelliteLoading(false);
+        return;
+      }
+      setSatelliteLoading(true);
+      const { data, error } = await supabase
+        .from('administrative_satellite_observations')
+        .select('admin_unit_name,spatial_scope,observation_date,index_name,mean_value,valid_pixel_percent,cloud_percent,sample_count,source')
+        .eq('admin_unit_id', unitId)
+        .eq('spatial_scope', scope)
+        .gte('valid_pixel_percent', 60)
+        .gte('sample_count', 10)
+        .gte('cloud_percent', 0)
+        .lte('cloud_percent', 20)
+        .in('index_name', ['NDVI', 'EVI'])
+        .lte('observation_date', new Date().toISOString().slice(0, 10))
+        .order('observation_date', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (cancelled) return;
+      if (error) console.warn('Could not load the latest quality-approved satellite observation:', error.message);
+      setSatelliteSnapshot(error ? null : data);
+      setSatelliteLoading(false);
+    };
+    void loadLatestApprovedObservation();
+    return () => { cancelled = true; };
+  }, [farm.id, farm.locationVerificationStatus, farm.subcountyUnitId, farm.districtUnitId]);
+
+  const satelliteAgeDays = satelliteSnapshot?.observation_date
+    ? Math.max(0, Math.floor((Date.now() - Date.parse(String(satelliteSnapshot.observation_date) + 'T00:00:00Z')) / 86_400_000))
+    : null;
+  const satelliteIsHistorical = satelliteAgeDays !== null && satelliteAgeDays > 30;
   const hour = new Date().getHours(); const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   return (<div className="px-4 pb-8 pt-5 sm:px-6"><section className="mb-5"><h1 className="text-[30px] font-semibold leading-tight text-[#1d2d27]">{greeting}, {farmerName || 'farmer'}.</h1></section>
     <button onClick={onOpenDistrict} className="mb-4 flex w-full items-center justify-between rounded-2xl bg-[#faf7ef] px-4 py-3.5 text-left"><span className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e7eddf]"><MapPin className="h-5 w-5 text-[#285b40]"/></span><span className="min-w-0"><span className="block text-[11px] text-[#879188]">MANAGE YOUR FARM</span><span className="mt-0.5 block truncate text-sm font-semibold text-[#1d2d27]">{[farm.village, farm.parish, farm.subcounty, farm.district.name].filter(Boolean).join(' · ')} · {farm.crop}</span></span></span><ChevronRight className="h-4 w-4 shrink-0 text-[#879188]"/></button>
 
     
     <button onClick={onOpenWeather} className="mb-7 w-full rounded-[26px] bg-[#174432] p-5 text-left text-white shadow-sm"><div className="flex items-center justify-between"><span className="text-sm font-medium text-white/75">Today’s weather</span><ChevronRight className="h-5 w-5 text-white/65"/></div><div className="mt-4 flex items-center gap-4">{weather ? <WeatherGlyph code={weather.current.weatherCode} size="md"/> : <CloudSun className="h-11 w-11 text-[#e8d6a8]"/>}<div><p className="text-4xl font-semibold tracking-tight">{loading ? '—' : weather ? Math.round(weather.current.temperature) + '°' : '—'}</p><p className="mt-1 text-xs text-white/70">{loading ? 'Getting forecast…' : weather ? (weatherLocationLabel || farm.district.name) : 'Forecast unavailable'}</p></div><div className="ml-auto text-right"><Droplets className="ml-auto h-4 w-4 text-[#e8d6a8]"/><p className="mt-1 text-lg font-semibold">{weather ? weather.current.rainfall.toFixed(1) + ' mm' : '—'}</p><p className="text-[11px] text-white/65">Rainfall</p></div></div></button>
+    <section className="mb-6 rounded-[22px] border border-[#e6dcc8] bg-[#faf7ef] p-4">
+      <div className="flex items-center gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e7eddf]"><Satellite className="h-5 w-5 text-[#285b40]"/></span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold text-[#1d2d27]">Satellite crop intelligence</h2>
+          <p className="mt-0.5 text-xs text-[#6b766d]">Vegetation observations for your wider administrative area</p>
+        </div>
+        {satelliteSnapshot && <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${satelliteIsHistorical ? 'bg-[#f5ebd2] text-[#805b26]' : 'bg-[#e7eddf] text-[#285b40]'}`}>{satelliteIsHistorical ? 'Historical' : 'Latest observation'}</span>}
+      </div>
+      {satelliteLoading ? <p className="mt-3 text-xs text-[#6b766d]">Checking for the latest quality-approved observation…</p>
+        : satelliteSnapshot ? <div className="mt-3">
+          <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
+            <div><p className="text-[10px] uppercase tracking-wide text-[#879188]">Vegetation index</p><p className="mt-0.5 text-2xl font-semibold text-[#1d2d27]">{String(satelliteSnapshot.index_name)} <span className="text-base font-medium">{Number(satelliteSnapshot.mean_value).toFixed(2)}</span></p></div>
+            <div><p className="text-[10px] uppercase tracking-wide text-[#879188]">Observed</p><p className="mt-1 text-sm font-semibold text-[#1d2d27]">{new Date(String(satelliteSnapshot.observation_date) + 'T00:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</p></div>
+            <div><p className="text-[10px] uppercase tracking-wide text-[#879188]">Valid coverage</p><p className="mt-1 text-sm font-semibold text-[#1d2d27]">{Number(satelliteSnapshot.valid_pixel_percent).toFixed(1)}%</p></div>
+          </div>
+          <p className="mt-2 text-xs text-[#52645a]">{String(satelliteSnapshot.admin_unit_name)} · {satelliteAgeDays} days old · {Number(satelliteSnapshot.cloud_percent).toFixed(1)}% scene cloud cover</p>
+          {satelliteIsHistorical
+            ? <p className="mt-2 rounded-xl bg-[#f5ebd2]/70 p-3 text-xs leading-relaxed text-[#70562e]">This is the latest quality-approved historical observation, not a current reading. Omulimi is still waiting for a newer image that passes its quality checks.</p>
+            : <p className="mt-2 rounded-xl bg-[#e7eddf]/70 p-3 text-xs leading-relaxed text-[#365a43]">This is an area-level observation, not a measurement of your individual farm. One observation alone cannot establish a vegetation trend or diagnose a crop problem.</p>}
+        </div>
+        : farm.locationVerificationStatus !== 'verified'
+          ? <p className="mt-3 text-xs leading-relaxed text-[#6b766d]">Confirm your farm's saved location to check for satellite observations for the correct area.</p>
+          : <p className="mt-3 text-xs leading-relaxed text-[#6b766d]">No observation for this area has passed Omulimi's coverage and cloud-quality checks yet. Low-quality images are not shown as reliable intelligence.</p>}
+    </section>
     <section><div className="mb-3 flex items-end justify-between"><h2 className="text-xl font-semibold text-[#1d2d27]">Your farm tools</h2><span className="text-xs text-[#879188]">Made for your crops</span></div><div className="grid grid-cols-2 gap-3">
       <button onClick={onOpenDisease} className="flex min-h-[142px] flex-col justify-between rounded-[22px] bg-[#e7eddf] p-4 text-left"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/75"><Leaf className="h-5 w-5 text-[#285b40]"/></span><span><span className="block text-[15px] font-semibold text-[#1d2d27]">Crop health</span><span className="mt-1 block text-xs text-[#52645a]">Check a crop for disease</span></span></button>
       <button onClick={onOpenSoil} className="flex min-h-[142px] flex-col justify-between rounded-[22px] bg-[#f5ebd2] p-4 text-left"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/75"><Sprout className="h-5 w-5 text-[#8b6531]"/></span><span><span className="block text-[15px] font-semibold text-[#1d2d27]">Soil Intelligence</span><span className="mt-1 block text-xs text-[#6f624d]">Understand your soil and weather</span></span></button>
