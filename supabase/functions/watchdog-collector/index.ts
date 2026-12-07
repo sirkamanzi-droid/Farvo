@@ -1251,7 +1251,12 @@ async function collectAppEearsHlsObservations() {
             count: number; sum: number; sumSquares: number; products: Set<string>; files: string[];
           }>();
 
-          for (const file of rasterFiles.slice(0, 24)) {
+          const latestRasterFiles = [...rasterFiles].sort((left, right) =>
+            (right.file_name.match(/_(\\d{8})T/i)?.[1] || "").localeCompare(
+              left.file_name.match(/_(\\d{8})T/i)?.[1] || ""
+            )
+          ).slice(0, 4);
+          for (const file of latestRasterFiles) {
             const dateMatch = file.file_name.match(/_(\d{4})(\d{2})(\d{2})T/i);
             if (!dateMatch) continue;
             const observationDate = dateMatch.slice(1).join("-");
@@ -1259,8 +1264,10 @@ async function collectAppEearsHlsObservations() {
             const ageDays = (Date.now() - Date.parse(observationDate + "T00:00:00Z")) / 86_400_000;
             if (ageDays < -1 || ageDays > 120) continue;
 
-            const rasterBytes = await downloadAppEearsRaster(token, taskId, file.file_id);
-            const summary = await summarizeHlsNdviGeoTiff(rasterBytes, feature.geometry as { type: string; coordinates: unknown });
+            const rasterSource = typeof file.s3_url === "string" && file.s3_url.startsWith("https://")
+              ? file.s3_url
+              : await downloadAppEearsRaster(token, taskId, file.file_id);
+            const summary = await summarizeHlsNdviGeoTiff(rasterSource, feature.geometry as { type: string; coordinates: unknown });
             if (summary.count < 10) continue;
             const current = rowsByDate.get(observationDate) || {
               count: 0, sum: 0, sumSquares: 0, products: new Set<string>(), files: [],
