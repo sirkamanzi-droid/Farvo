@@ -938,8 +938,11 @@ async function collectSatelliteCropObservations() {
 
         // Keep all intersecting MGRS tiles for each selected acquisition date.
         // A single Sentinel-2 tile can cover only a fraction of a sub-county.
-        const sceneGroups = selectSatelliteSceneGroups(candidates);
-        const rows = [];
+        // Evaluate more recent dates first. Date spacing is applied only after
+        // coverage passes, so a cloudy/partial newest scene cannot suppress a
+        // nearby clear acquisition.
+        const sceneGroups = selectSatelliteSceneGroups(candidates, 16, 0, 6);
+        const rows: Array<Record<string, any> & { observation_date: string }> = [];
         const tileFailures: string[] = [];
         let unitDateGroupsEvaluated = 0, unitTileScenesChecked = 0, unitMaxCoverage = 0;
 
@@ -1032,6 +1035,13 @@ async function collectSatelliteCropObservations() {
           unitMaxCoverage = Math.max(unitMaxCoverage, aggregate.coveragePercent);
           if (aggregate.coveragePercent < 60) continue;
 
+          const groupDateMs = Date.parse(group.date + "T00:00:00Z");
+          const tooCloseToAcceptedDate = rows.some((row: { observation_date: string }) => {
+            const acceptedDateMs = Date.parse(row.observation_date + "T00:00:00Z");
+            return Math.abs(groupDateMs - acceptedDateMs) < 12 * 86_400_000;
+          });
+          if (tooCloseToAcceptedDate) continue;
+
           rows.push({
             admin_unit_id: unit.admin_unit_id,
             admin_unit_name: unit.admin_unit_name,
@@ -1077,6 +1087,7 @@ async function collectSatelliteCropObservations() {
               boundary_source_url: "https://opendata.ssmusoke.dev/public/datasets/administrative-boundaries",
             },
           });
+          if (rows.length >= 8) break;
         }
         if (rows.length) {
           const { error: upsertError } = await db.from("administrative_satellite_observations")
