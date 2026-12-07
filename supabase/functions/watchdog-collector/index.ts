@@ -1252,8 +1252,8 @@ async function collectAppEearsHlsObservations() {
           }>();
 
           const latestRasterFiles = [...rasterFiles].sort((left, right) =>
-            (right.file_name.match(/_(\\d{8})T/i)?.[1] || "").localeCompare(
-              left.file_name.match(/_(\\d{8})T/i)?.[1] || ""
+            (right.file_name.match(/_(\d{8})T/i)?.[1] || "").localeCompare(
+              left.file_name.match(/_(\d{8})T/i)?.[1] || ""
             )
           ).slice(0, 4);
           for (const file of latestRasterFiles) {
