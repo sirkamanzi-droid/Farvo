@@ -890,7 +890,10 @@ async function collectSatelliteCropObservations() {
             collections: ["sentinel-2-l2a"],
             intersects: feature.geometry,
             datetime: from + "/" + to,
-            limit: 100,
+            // The STAC API supports up to 1,000 results. A 100-item first
+            // page can omit adjacent MGRS tiles needed for full-area coverage.
+            limit: 1000,
+            sortby: [{ field: "properties.datetime", direction: "desc" }],
           }),
           signal: AbortSignal.timeout(20_000),
         });
