@@ -936,7 +936,20 @@ async function collectSatelliteCropObservations() {
             }),
             signal: AbortSignal.timeout(25_000),
           });
-          if (!statsResponse.ok) throw new Error("Planetary Computer raster statistics returned HTTP " + statsResponse.status + ".");
+          if (!statsResponse.ok) {
+            const providerDetail = (await statsResponse.text())
+              .replaceAll("https://", "[provider-url]")
+              .replaceAll("http://", "[provider-url]")
+              .split("\n").join(" ")
+              .split("\r").join(" ")
+              .trim()
+              .slice(0, 400);
+            throw new Error(
+              "Planetary Computer raster statistics returned HTTP " +
+              statsResponse.status +
+              (providerDetail ? ": " + providerDetail : "."),
+            );
+          }
           const statsPayload = await statsResponse.json() as {
             features?: Array<{ properties?: { statistics?: Record<string, Record<string, unknown>> } }>;
             properties?: { statistics?: Record<string, Record<string, unknown>> };
