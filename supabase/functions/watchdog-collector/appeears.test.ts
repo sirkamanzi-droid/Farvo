@@ -46,10 +46,15 @@ Deno.test("HLS area task rejects invalid date ranges", () => {
 
 Deno.test("AppEEARS layer-prefixed statistics columns are recognized", () => {
   const rows = parseAppEearsCsv(
-    "Date,HLSL30_VI.002_NDVI_mean,HLSL30_VI.002_NDVI_count,HLSL30_VI.002_NDVI_std\\n2026-11-20,0.58,1250,0.12\\n",
+    "Date,HLSL30_VI.002_NDVI_mean,HLSL30_VI.002_NDVI_count,HLSL30_VI.002_NDVI_std\n2026-11-20,0.58,1250,0.12\n",
   );
   const stats = normalizeAppEearsStatsRow(rows[0]);
   if (stats.mean !== 0.58 || stats.validPixels !== 1250 || stats.standardDeviation !== 0.12) {
     throw new Error("Layer-prefixed AppEEARS statistics columns were not recognized.");
   }
+});
+
+Deno.test("HLS NDVI integer scale factor is normalized to physical values", () => {
+  const stats = normalizeAppEearsStatsRow({ Date: "2026-11-20", NDVI_mean: "5800", NDVI_count: "1250" });
+  if (stats.mean !== 0.58) throw new Error("Expected raw HLS NDVI integer to be scaled by 0.0001.");
 });
