@@ -78,15 +78,15 @@ test("deduplicates overlapping records from the same MGRS tile", () => {
   const result = aggregateSatelliteTileStatistics([
     {
       itemId: "tile-a-cloudier", tileId: "35MRU", date: "2026-10-23", cloudPercent: 18,
-      mean: 0.20, standardDeviation: 0.1, sampleCount: 380000,
+      mean: 0.20, standardDeviation: 0.1, sampleCount: 380000, providerReportedValidPercent: null,
     },
     {
       itemId: "tile-a-clearer", tileId: "35MRU", date: "2026-10-23", cloudPercent: 10,
-      mean: 0.30, standardDeviation: 0.1, sampleCount: 380000,
+      mean: 0.30, standardDeviation: 0.1, sampleCount: 380000, providerReportedValidPercent: null,
     },
     {
       itemId: "tile-b", tileId: "35MRV", date: "2026-10-23", cloudPercent: 12,
-      mean: 0.40, standardDeviation: 0.1, sampleCount: 180000,
+      mean: 0.40, standardDeviation: 0.1, sampleCount: 180000, providerReportedValidPercent: null,
     },
   ], 800000);
   assert.ok(result);
