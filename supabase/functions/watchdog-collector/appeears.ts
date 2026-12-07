@@ -247,3 +247,125 @@ export function normalizeAppEearsStatsRow(row: AppEEARSLayerStatsRow) {
     raw: normalized,
   };
 }
+
+
+/** Download an AppEEARS GeoTIFF as binary data; never decode raster bytes as text. */
+export async function downloadAppEearsRaster(token: string, taskId: string, fileId: string): Promise<ArrayBuffer> {
+  const response = await fetch(
+    API_ROOT + "bundle/" + encodeURIComponent(taskId) + "/" + encodeURIComponent(fileId),
+    { headers: authHeader(token), signal: AbortSignal.timeout(60_000) },
+  );
+  if (!response.ok) throw new Error("NASA AppEEARS raster download returned HTTP " + response.status + ".");
+  const bytes = await response.arrayBuffer();
+  if (bytes.byteLength < 8 || bytes.byteLength > 80_000_000) {
+    throw new Error("NASA AppEEARS raster exceeded the permitted 80 MB processing limit.");
+  }
+  return bytes;
+}
+
+export type RasterNdviSummary = {
+  count: number;
+  mean: number;
+  standardDeviation: number;
+};
+
+/**
+ * Summarize HLS NDVI pixels whose centres fall inside the supplied verified
+ * administrative polygon. HLS-VI fill values represent cloud/invalid pixels.
+ * GeoTIFF CRS is read from its own GeoKeys; no tile-zone guessing is allowed.
+ */
+export async function summarizeHlsNdviGeoTiff(
+  bytes: ArrayBuffer,
+  geometry: { type: string; coordinates: unknown },
+): Promise<RasterNdviSummary> {
+  const [{ fromArrayBuffer }, proj4Module] = await Promise.all([
+    import("npm:geotiff@2.1.3"),
+    import("npm:proj4@2.12.1"),
+  ]);
+  const proj4 = proj4Module.default;
+  const tiff = await fromArrayBuffer(bytes);
+  const image = await tiff.getImage();
+  const width = image.getWidth();
+  const height = image.getHeight();
+  const origin = image.getOrigin();
+  const resolution = image.getResolution();
+  const keys = image.getGeoKeys() as Record<string, number | string>;
+  const epsg = Number(keys.ProjectedCSTypeGeoKey || keys.GeographicTypeGeoKey || 0);
+  if (!Number.isInteger(epsg) || epsg <= 0) throw new Error("HLS GeoTIFF does not declare a supported EPSG coordinate system.");
+  if (!origin || !resolution || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1]) ||
+      !Number.isFinite(resolution[0]) || !Number.isFinite(resolution[1]) || resolution[0] === 0 || resolution[1] === 0) {
+    throw new Error("HLS GeoTIFF is missing a valid geotransform.");
+  }
+
+  const sourceCrs = "EPSG:4326";
+  const targetCrs = "EPSG:" + epsg;
+  const polygons = geometry.type === "Polygon"
+    ? [geometry.coordinates]
+    : geometry.type === "MultiPolygon" && Array.isArray(geometry.coordinates)
+      ? geometry.coordinates as unknown[]
+      : [];
+  if (!polygons.length) throw new Error("Administrative geometry must be Polygon or MultiPolygon.");
+
+  const transformed = polygons.map((polygon) => {
+    if (!Array.isArray(polygon)) return [];
+    return (polygon as unknown[]).map((ring) => {
+      if (!Array.isArray(ring)) return [];
+      return (ring as unknown[]).map((position) => {
+        if (!Array.isArray(position) || position.length < 2) throw new Error("Administrative polygon contains an invalid coordinate.");
+        const point = proj4(sourceCrs, targetCrs, [Number(position[0]), Number(position[1])]);
+        return [point[0], point[1]] as [number, number];
+      });
+    });
+  }).filter(polygon => polygon.length > 0);
+  const allPoints = transformed.flat(2) as [number, number][];
+  if (!allPoints.length) throw new Error("Administrative polygon has no usable coordinates.");
+
+  const minMapX = Math.min(...allPoints.map(p => p[0]));
+  const maxMapX = Math.max(...allPoints.map(p => p[0]));
+  const minMapY = Math.min(...allPoints.map(p => p[1]));
+  const maxMapY = Math.max(...allPoints.map(p => p[1]));
+  const px = (x: number) => (x - origin[0]) / resolution[0];
+  const py = (y: number) => (y - origin[1]) / resolution[1];
+  const x0 = Math.max(0, Math.floor(Math.min(px(minMapX), px(maxMapX))));
+  const x1 = Math.min(width, Math.ceil(Math.max(px(minMapX), px(maxMapX))));
+  const y0 = Math.max(0, Math.floor(Math.min(py(minMapY), py(maxMapY))));
+  const y1 = Math.min(height, Math.ceil(Math.max(py(minMapY), py(maxMapY))));
+  if (x1 <= x0 || y1 <= y0) return { count: 0, mean: 0, standardDeviation: 0 };
+
+  const raster = await image.readRasters({ window: [x0, y0, x1, y1], interleave: true }) as unknown as ArrayLike<number>;
+  const windowWidth = x1 - x0;
+  const noData = typeof image.getGDALNoData === "function" ? Number(image.getGDALNoData()) : -9999;
+  const insideRing = (x: number, y: number, ring: [number, number][]) => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j];
+      const crosses = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-30) + xi);
+      if (crosses) inside = !inside;
+    }
+    return inside;
+  };
+  const insidePolygon = (x: number, y: number, polygon: [number, number][][]) => {
+    if (!polygon.length || !insideRing(x, y, polygon[0])) return false;
+    for (let i = 1; i < polygon.length; i++) if (insideRing(x, y, polygon[i])) return false;
+    return true;
+  };
+
+  let count = 0, sum = 0, sumSquares = 0;
+  for (let row = 0; row < y1 - y0; row++) {
+    const mapY = origin[1] + (y0 + row + 0.5) * resolution[1];
+    for (let col = 0; col < windowWidth; col++) {
+      const mapX = origin[0] + (x0 + col + 0.5) * resolution[0];
+      if (!transformed.some(poly => insidePolygon(mapX, mapY, poly as [number, number][][]))) continue;
+      const raw = Number(raster[row * windowWidth + col]);
+      if (!Number.isFinite(raw) || raw === noData || raw <= -9999 || raw > 10000) continue;
+      const value = Math.abs(raw) > 1 ? raw * 0.0001 : raw;
+      if (value < -1 || value > 1) continue;
+      count++;
+      sum += value;
+      sumSquares += value * value;
+    }
+  }
+  const mean = count ? sum / count : 0;
+  const variance = count ? Math.max(0, sumSquares / count - mean * mean) : 0;
+  return { count, mean, standardDeviation: Math.sqrt(variance) };
+}
