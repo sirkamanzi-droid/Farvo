@@ -42,7 +42,9 @@ The collector does not need a Copernicus OAuth client or a Planetary Computer su
 
 - Only scenes with a reported `eo:cloud_cover` value of 20% or lower are considered.
 - At most one scene per date is used, with at least 12 days between selected scenes.
-- TiTiler's polygon statistics provide the NDVI mean, valid-pixel percentage, valid sample count and standard deviation.
+- TiTiler's GeoJSON polygon-statistics endpoint receives the Feature directly and provides NDVI mean, valid-pixel percentage, valid sample count and standard deviation.
+- The statistics request preserves the Sentinel-2 source nodata mask; NDVI value zero remains valid data.
+- Statistics are capped at a 1024-pixel maximum dimension. The native Sentinel-2 bands are 10m, but the administrative-area summary's effective sampling resolution varies with polygon size and is not represented as 10m in the database.
 - Scene-level cloud cover is not a per-pixel cloud mask. Provider metadata explicitly records that no per-pixel SCL cloud/shadow mask is applied.
 - A result with inadequate valid pixels, missing statistics, invalid NDVI, or too few samples is not stored.
 - The source item ID, provider, expression, scene cloud percentage and boundary attribution are stored with each observation.
