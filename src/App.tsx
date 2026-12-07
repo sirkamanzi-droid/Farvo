@@ -132,6 +132,7 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
         .gte('cloud_percent', 0)
         .lte('cloud_percent', 20)
         .in('index_name', ['NDVI', 'EVI'])
+        .gte('observation_date', new Date(Date.now() - 120 * 86_400_000).toISOString().slice(0, 10))
         .lte('observation_date', new Date().toISOString().slice(0, 10))
         .order('observation_date', { ascending: false })
         .limit(1)
