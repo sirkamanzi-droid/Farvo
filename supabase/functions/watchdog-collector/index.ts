@@ -1448,7 +1448,12 @@ Deno.serve(async (request: Request) => {
     try { satellite = await collectSatelliteCropObservations(); }
     catch (error) { failed++; console.error("Satellite crop collection failed:", error instanceof Error ? error.message : "Unknown error"); }
     try { appeears = await collectAppEearsHlsObservations(); }
-    catch (error) { failed++; console.error("NASA AppEEARS HLS collection failed:", error instanceof Error ? error.message : "Unknown error"); }
+    catch (error) {
+      failed++;
+      const message = error instanceof Error ? error.message.slice(0, 500) : "Unknown NASA AppEEARS error";
+      appeears = { skipped: true, reason: "collector_error", failed: 1, errors: [message] };
+      console.error("NASA AppEEARS HLS collection failed:", message);
+    }
     let expired = 0;
     try { expired = await expireStaleItems(); }
     catch (error) { failed++; console.error("Intelligence expiry sweep failed:", error instanceof Error ? error.message : "Unknown error"); }
