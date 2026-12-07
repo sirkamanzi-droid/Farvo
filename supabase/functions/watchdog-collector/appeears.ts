@@ -63,13 +63,32 @@ export async function resolveHlsNdviLayers(token: string): Promise<Array<{ produ
       headers: { ...authHeader(token), Accept: "application/json" },
       signal: AbortSignal.timeout(20_000),
     });
-    const productLayers = await checkedJson<Record<string, unknown>>(response, "NASA AppEEARS layer catalogue for " + product);
-    if (Object.prototype.hasOwnProperty.call(productLayers, "NDVI")) {
-      layers.push({ product, layer: "NDVI" });
-    }
+    const productLayers = await checkedJson<Record<string, unknown> | Array<Record<string, unknown>>>(response, "NASA AppEEARS layer catalogue for " + product);
+    // AppEEARS normally returns an object keyed by layer name. Be tolerant
+    // of casing and documented client wrappers while preserving the exact
+    // layer key NASA returned for the task request.
+    const layerContainer = !Array.isArray(productLayers) && typeof productLayers === "object" &&
+      productLayers !== null && "layers" in productLayers
+      ? (productLayers as Record<string, unknown>).layers
+      : productLayers;
+    const layerNames = Array.isArray(layerContainer)
+      ? layerContainer.map(item => String(item.layer || item.Layer || item.name || item.Name || ""))
+      : typeof layerContainer === "object" && layerContainer !== null
+        ? Object.keys(layerContainer)
+        : [];
+    const ndviLayer = layerNames.find(name => name.trim().toUpperCase() === "NDVI");
+    if (ndviLayer) layers.push({ product, layer: ndviLayer });
   }
   if (!layers.length) {
-    throw new Error("NASA AppEEARS currently does not expose the expected NDVI layer for HLS L30/S30 VI products.");
+    const hlsProducts = products
+      .map(item => String(item.ProductAndVersion || ""))
+      .filter(value => /HLS.*VI/i.test(value));
+    throw new Error(
+      "NASA AppEEARS HLS NDVI layer discovery failed. HLS products in catalogue: " +
+      (hlsProducts.join(", ") || "none") +
+      ". Expected product IDs: " + candidates.join(", ") +
+      ". Check the AppEEARS product catalogue response and product layer names."
+    );
   }
   return layers;
 }
