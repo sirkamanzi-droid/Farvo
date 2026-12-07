@@ -929,10 +929,11 @@ async function collectSatelliteCropObservations() {
           const statsResponse = await fetch(statsUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json", Accept: "application/geo+json, application/json" },
-            // Planetary Computer's hosted Data API wraps the GeoJSON Feature
-            // in a required geojson request property.
+            // The live hosted endpoint validates a GeoJSON FeatureCollection
+            // at the request root (not a nested geojson property).
             body: JSON.stringify({
-              geojson: { type: "Feature", geometry: feature.geometry, properties: {} },
+              type: "FeatureCollection",
+              features: [{ type: "Feature", geometry: feature.geometry, properties: {} }],
             }),
             signal: AbortSignal.timeout(25_000),
           });
