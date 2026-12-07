@@ -30,9 +30,8 @@ Deno.test("HLS area task requests the exact verified layer and polygon", () => {
   if (task.task_type !== "area") throw new Error("Expected an area task.");
   if (task.params.layers[0].layer !== "NDVI") throw new Error("Expected NDVI layer.");
   if (task.params.dates[0].startDate !== "10-01-2026" || task.params.dates[0].endDate !== "11-30-2026") throw new Error("AppEEARS API dates must use MM-DD-YYYY.");
-  const expectedGeometry = { ...feature.geometry, coordinates: [feature.geometry.coordinates] };
-  if (JSON.stringify(task.params.geo.features[0].geometry) !== JSON.stringify(expectedGeometry)) {
-    throw new Error("Expected NASA's required area-polygon coordinate wrapper.");
+  if (JSON.stringify(task.params.geo.features[0].geometry) !== JSON.stringify(feature.geometry)) {
+    throw new Error("Expected standard GeoJSON Polygon coordinates without an extra nesting level.");
   }
 });
 
