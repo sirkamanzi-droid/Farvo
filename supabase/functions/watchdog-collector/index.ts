@@ -922,15 +922,15 @@ async function collectSatelliteCropObservations() {
           statsUrl.searchParams.append("assets", "B08");
           statsUrl.searchParams.append("assets", "B04");
           statsUrl.searchParams.set("expression", "(B08_b1-B04_b1)/(B08_b1+B04_b1)");
+          // Preserve the source raster's own nodata mask. Zero is a valid NDVI
+          // value and must never be overridden as nodata.
           statsUrl.searchParams.set("max_size", "1024");
-          statsUrl.searchParams.set("nodata", "0");
 
           const statsResponse = await fetch(statsUrl, {
             method: "POST",
-            headers: { "Content-Type": "application/json", Accept: "application/geo+json, application/json" },
-            body: JSON.stringify({
-              geojson: { type: "Feature", geometry: feature.geometry, properties: {} },
-            }),
+            headers: { "Content-Type": "application/geo+json", Accept: "application/geo+json, application/json" },
+            // TiTiler's GeoJSON statistics endpoint accepts the Feature itself.
+            body: JSON.stringify({ type: "Feature", geometry: feature.geometry, properties: {} }),
             signal: AbortSignal.timeout(25_000),
           });
           if (!statsResponse.ok) throw new Error("Planetary Computer raster statistics returned HTTP " + statsResponse.status + ".");
@@ -967,7 +967,9 @@ async function collectSatelliteCropObservations() {
             valid_pixel_percent: Number(Number(validPercent).toFixed(2)),
             cloud_percent: scene.cloud,
             sample_count: Math.floor(sampleCount),
-            spatial_resolution_m: 10,
+            // Statistics are downsampled to max_size=1024; 10m is only the
+            // native band pixel size, not the effective summary resolution.
+            spatial_resolution_m: null,
             source: "Microsoft Planetary Computer Sentinel-2 L2A",
             source_product: "sentinel-2-l2a",
             provider_metadata: {
@@ -978,6 +980,8 @@ async function collectSatelliteCropObservations() {
               aggregation_method: "Planetary Computer TiTiler polygon statistics",
               statistics_max_size: 1024,
               nominal_source_resolution_m: 10,
+              statistics_max_dimension_pixels: 1024,
+              effective_summary_resolution: "Variable by administrative polygon size; not 10m",
               expression: "(B08-B04)/(B08+B04)",
               valid_pixel_metric: "TiTiler valid_percent for the polygon; source nodata/mask handling",
               cloud_masking: "Scene-level eo:cloud_cover <= 20%; no per-pixel SCL cloud/shadow mask applied",
