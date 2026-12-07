@@ -26,6 +26,7 @@ jobs:
           deno-version: v2.x
       - name: Type-check watchdog Edge Function
         run: deno check --no-lock supabase/functions/watchdog-collector/index.ts
+      # Validate NASA's API-specific geometry, CSV parsing, and NDVI scaling.
       - name: AppEEARS HLS extraction tests
         run: deno test --no-lock supabase/functions/watchdog-collector/appeears.test.ts
       - name: Type-check
