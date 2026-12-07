@@ -186,20 +186,27 @@ export function normalizeAppEearsStatsRow(row: AppEEARSLayerStatsRow) {
   for (const [key, value] of Object.entries(row)) {
     normalized[key.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")] = value;
   }
-  const numeric = (keys: string[]) => {
-    for (const key of keys) {
-      const value = Number(normalized[key]);
-      if (normalized[key] !== undefined && normalized[key] !== "" && Number.isFinite(value)) return value;
+  const numeric = (keys: string[], suffixes: string[] = []) => {
+    const candidates = [...keys, ...Object.keys(normalized).filter(key =>
+      suffixes.some(suffix => key === suffix || key.endsWith("_" + suffix))
+    )];
+    for (const key of [...new Set(candidates)]) {
+      const raw = normalized[key];
+      if (raw === undefined || raw.trim() === "") continue;
+      const value = Number(raw);
+      if (Number.isFinite(value)) return value;
     }
     return null;
   };
+  const date = normalized.date || normalized.observation_date || normalized.calendar_date ||
+    normalized.acquisition_date || null;
   return {
-    date: normalized.date || normalized.observation_date || normalized.calendar_date || null,
-    mean: numeric(["mean", "mean_value", "average"]),
-    standardDeviation: numeric(["std", "stdev", "standard_deviation", "standard_deviation_value"]),
-    validPixels: numeric(["count", "pixel_count", "valid_pixels", "valid_pixel_count", "n"]),
-    minimum: numeric(["min", "minimum"]),
-    maximum: numeric(["max", "maximum"]),
+    date,
+    mean: numeric(["mean", "mean_value", "average"], ["mean", "average"]),
+    standardDeviation: numeric(["std", "stdev", "standard_deviation", "standard_deviation_value"], ["std", "stdev", "standard_deviation"]),
+    validPixels: numeric(["count", "pixel_count", "valid_pixels", "valid_pixel_count", "n"], ["count", "pixel_count", "valid_pixel_count"]),
+    minimum: numeric(["min", "minimum"], ["min", "minimum"]),
+    maximum: numeric(["max", "maximum"], ["max", "maximum"]),
     raw: normalized,
   };
 }
