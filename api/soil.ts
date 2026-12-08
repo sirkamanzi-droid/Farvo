@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { enforceApiRateLimit } from './_lib/rateLimit.js';
 
 export const config = { maxDuration: 20 };
 
@@ -94,6 +95,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (authError || !authData.user) {
       return res.status(401).json({ error: 'Your session is invalid. Please sign in again.' });
     }
+    if (!(await enforceApiRateLimit(req, res, { scope: 'soil-data', identity: authData.user.id, limit: 30, windowSeconds: 60 }))) return;
 
     const lat = Number(req.query.latitude);
     const lon = Number(req.query.longitude);
