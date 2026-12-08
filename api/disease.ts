@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { enforceApiRateLimit } from './_lib/rateLimit.js';
 
 async function requireFarmer(req: VercelRequest) {
   const authorization = req.headers.authorization || '';
@@ -25,6 +26,7 @@ export default async function handler(
 
   const user = await requireFarmer(req);
   if (!user) return res.status(401).json({ error: 'Please sign in to check a crop.' });
+  if (!(await enforceApiRateLimit(req, res, { scope: 'disease-check', identity: user.id, limit: 5, windowSeconds: 600 }))) return;
 
   const apiKey = process.env.PLANTNET_API_KEY;
 
