@@ -19,6 +19,7 @@ export async function enforceApiRateLimit(
   res: VercelResponse,
   options: RateLimitOptions,
 ): Promise<boolean> {
+  res.setHeader('Cache-Control', 'no-store');
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
   if (!supabaseUrl || !serviceKey) {
@@ -63,7 +64,8 @@ export async function enforceApiRateLimit(
       res.status(503).json({ error: 'This service is temporarily unavailable. Please try again shortly.' });
       return false;
     }
-    const resetAt = result.reset_at ? new Date(result.reset_at).getTime() : Date.now() + options.windowSeconds * 1000;
+    const parsedResetAt = result.reset_at ? Date.parse(result.reset_at) : Number.NaN;
+    const resetAt = Number.isFinite(parsedResetAt) ? parsedResetAt : Date.now() + options.windowSeconds * 1000;
     const retryAfter = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
     res.setHeader('RateLimit-Limit', String(options.limit));
     res.setHeader('RateLimit-Remaining', String(Math.max(0, Number(result.remaining) || 0)));
