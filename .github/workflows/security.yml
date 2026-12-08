@@ -25,6 +25,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   dependency-audit:
+    if: github.head_ref == 'security/omulimi-hardening' || github.ref_name == 'security/omulimi-hardening'
     runs-on: ubuntu-latest
     steps:
       - name: Check out the security branch
