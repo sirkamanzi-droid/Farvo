@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, security/omulimi-hardening]
 
 permissions:
   contents: write
@@ -30,7 +30,7 @@ jobs:
       - name: Check out the security branch
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ github.head_ref }}
+          ref: ${{ github.head_ref || github.ref_name }}
           persist-credentials: true
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -50,7 +50,7 @@ jobs:
             echo "No dependency lockfile changes were needed."
           else
             git commit -m "fix: refresh vulnerable npm dependencies"
-            git push origin "HEAD:${{ github.head_ref }}"
+            git push origin "HEAD:${{ github.head_ref || github.ref_name }}"
           fi
       - name: Install refreshed dependencies
         run: npm ci
