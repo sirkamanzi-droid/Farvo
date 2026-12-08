@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { buildGuidanceQualitySignals } from './_lib/farmFeedback.js';
 import { applyMonitoringResolutions, buildIntelligenceMonitoring } from './_lib/intelligenceMonitoring.js';
+import { enforceApiRateLimit } from './_lib/rateLimit.js';
 
 const fail = (res: VercelResponse, status: number, message: string) => res.status(status).json({ error: message });
 const noStore = (res: VercelResponse) => { res.setHeader('Cache-Control', 'no-store, max-age=0'); res.setHeader('Pragma', 'no-cache'); };
@@ -14,6 +15,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // Public endpoint exposes only the current farmer-facing announcement.
   if (req.method === 'GET' && req.query.view === 'public-config') {
+    if (!(await enforceApiRateLimit(req, res, { scope: 'public-announcement', limit: 120, windowSeconds: 60 }))) return;
     if (!url || !secret) return res.status(200).json({ announcement: '' });
     const db = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data, error } = await db.from('admin_settings').select('value').eq('key', 'command_centre').maybeSingle();
@@ -38,6 +40,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (authError || !authData.user) return fail(res, 401, 'Your session is invalid. Sign in again.');
   if (authData.user.id !== adminId) return fail(res, 403, 'This account is not authorised to use Command Centre.');
   const { data: claimsData, error: claimsError } = await auth.auth.getClaims(token);
+  if (!(await enforceApiRateLimit(req, res, { scope: 'command-centre', identity: authData.user.id, limit: 60, windowSeconds: 60 }))) return;
   if (claimsError || claimsData?.claims?.aal !== 'aal2') {
     return res.status(403).json({ error: 'Complete your authenticator verification to access Command Centre.', code: 'MFA_REQUIRED' });
   }
