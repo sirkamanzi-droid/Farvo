@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: read
 
 jobs:
@@ -27,16 +27,39 @@ jobs:
   dependency-audit:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
+      - name: Check out the security branch
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          persist-credentials: false
+          ref: ${{ github.head_ref }}
+          persist-credentials: true
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
           cache: npm
-      - name: Install locked dependencies
+      - name: Refresh the lockfile
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Apply non-breaking security updates
+        run: npm audit fix --package-lock-only || echo "Some advisories may need a targeted update."
+      - name: Commit refreshed dependency lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          if git diff --cached --quiet; then
+            echo "No dependency lockfile changes were needed."
+          else
+            git commit -m "fix: refresh vulnerable npm dependencies"
+            git push origin "HEAD:${{ github.head_ref }}"
+          fi
+      - name: Install refreshed dependencies
         run: npm ci
       - name: Audit production and development dependencies
         run: npm audit --audit-level=high
+      - name: Type-check
+        run: npm run lint
+      - name: Build application
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: placeholder-build-only
