@@ -127,7 +127,7 @@ app.post('/api/predict', async (req: Request, res: Response) => {
 
     const rawBody = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
     const cleanLabel = (value: unknown, max: number) => typeof value === 'string'
-      ? value.normalize('NFKC').replace(/[<>\\u0000-\\u001f]/g, '').replace(/\\s+/g, ' ').trim().slice(0, max)
+      ? value.normalize('NFKC').replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max)
       : '';
     const districtName = cleanLabel(rawBody.districtName, 80);
     const cropName = cleanLabel(rawBody.cropName, 60);
