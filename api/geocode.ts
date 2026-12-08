@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { enforceApiRateLimit } from './_lib/rateLimit.js';
 
 type Address = Record<string, unknown>;
 
@@ -7,15 +8,15 @@ type Address = Record<string, unknown>;
 // are persisted, so normal use does not repeatedly call the public geocoder.
 let lastLookupAt = 0;
 
-async function requireFarmer(req: VercelRequest): Promise<boolean> {
+async function requireFarmer(req: VercelRequest): Promise<string | null> {
   const authorization = req.headers.authorization || '';
   const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
   const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
   const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
-  if (!token || !url || !key) return false;
+  if (!token || !url || !key) return null;
   const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await supabase.auth.getUser(token);
-  return !error && Boolean(data.user);
+  return !error && data.user ? data.user.id : null;
 }
 
 function label(value: unknown): string | null {
@@ -30,9 +31,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
   try {
-    if (!(await requireFarmer(req))) {
-      return res.status(401).json({ error: 'Please sign in to look up this farm location.' });
-    }
+    const userId = await requireFarmer(req);
+    if (!userId) return res.status(401).json({ error: 'Please sign in to look up this farm location.' });
+    if (!(await enforceApiRateLimit(req, res, { scope: 'farm-geocode', identity: userId, limit: 12, windowSeconds: 60 }))) return;
     const lat = Number(req.query.latitude);
     const lon = Number(req.query.longitude);
     if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
