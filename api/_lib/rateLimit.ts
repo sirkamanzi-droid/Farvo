@@ -30,7 +30,9 @@ export async function enforceApiRateLimit(
 
   const forwarded = req.headers['x-forwarded-for'];
   const forwardedIp = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-  const identity = options.identity?.trim() || (typeof forwardedIp === 'string' ? forwardedIp.split(',')[0].trim() : '');
+  const realIp = req.headers['x-real-ip'];
+  const realIpValue = Array.isArray(realIp) ? realIp[0] : realIp;
+  const identity = options.identity?.trim() || (typeof forwardedIp === 'string' ? forwardedIp.split(',')[0].trim() : '') || (typeof realIpValue === 'string' ? realIpValue.trim() : '') || 'unknown-client';
   if (!identity || !options.scope || !Number.isInteger(options.limit) || options.limit < 1 ||
       !Number.isInteger(options.windowSeconds) || options.windowSeconds < 1) {
     res.status(503).json({ error: 'This service is temporarily unavailable. Please try again shortly.' });
