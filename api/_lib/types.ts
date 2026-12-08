@@ -4,7 +4,7 @@ import type { ParsedUrlQuery } from 'node:querystring';
 export interface VercelRequest extends IncomingMessage {
   method?: string;
   query: ParsedUrlQuery;
-  body?: unknown;
+  body?: any;
 }
 
 export interface VercelResponse extends ServerResponse {
