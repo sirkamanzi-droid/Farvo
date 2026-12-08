@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from './_lib/types.js';
 import { createClient } from '@supabase/supabase-js';
 import { buildGuidanceQualitySignals } from './_lib/farmFeedback.js';
 import { applyMonitoringResolutions, buildIntelligenceMonitoring } from './_lib/intelligenceMonitoring.js';
