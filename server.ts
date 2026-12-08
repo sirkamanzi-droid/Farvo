@@ -4,7 +4,7 @@ import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
 import { createClient } from '@supabase/supabase-js';
 import { enforceApiRateLimit } from './api/_lib/rateLimit.js';
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from './api/_lib/types.js';
 import chatHandler from './api/chat';
 import commandHandler from './api/command';
 import diseaseHandler from './api/disease';
