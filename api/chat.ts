@@ -1,6 +1,7 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from './_lib/types.js';
 import { timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import { enforceApiRateLimit } from './_lib/rateLimit.js';
 import { loadFarmContext } from './_lib/farmContext.js';
 import { buildFarmMemoryTimeline } from './_lib/farmMemory.js';
 import { buildAgriculturalAssessment, type IntelligenceWeather } from './_lib/agriculturalIntelligence.js';
@@ -263,6 +264,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       authenticatedUserId = authData.user.id;
     }
     const authData = { user: { id: authenticatedUserId } };
+    if (!(await enforceApiRateLimit(req, res, { scope: 'kato-chat', identity: authenticatedUserId, limit: 10, windowSeconds: 60 }))) return;
 
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const rawMessages = body.messages;

@@ -25,21 +25,45 @@ export default function AuthScreen() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setLoading(true);
     setError('');
     setMessage('');
+
+    const normalizedEmail = email.normalize('NFKC').trim().toLowerCase();
+    const normalizedFullName = fullName.normalize('NFKC').replace(/[<>\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+    const normalizedCooperativeCode = cooperativeCode.normalize('NFKC').replace(/[<>\u0000-\u001f\u007f]/g, '').trim().toUpperCase();
+    const normalizedPhone = phoneNumber.normalize('NFKC').replace(/[\s().-]/g, '');
+
+    if (mode === 'register') {
+      if (normalizedFullName.length < 2 || normalizedFullName.length > 80) {
+        setError('Enter a name between 2 and 80 characters.');
+        return;
+      }
+      if (normalizedCooperativeCode.length < 3 || normalizedCooperativeCode.length > 40) {
+        setError('Enter a valid cooperative code.');
+        return;
+      }
+      if (password.length < 12 || password.length > 128) {
+        setError('Use a password between 12 and 128 characters.');
+        return;
+      }
+      if (normalizedPhone && !/^\+[1-9][0-9]{7,14}$/.test(normalizedPhone)) {
+        setError('Enter your phone number in international format, for example +2567XXXXXXXX.');
+        return;
+      }
+    }
+    setLoading(true);
 
     try {
       if (mode === 'register') {
         const { data, error: signUpError } = await supabase.auth.signUp({
-          email: email.trim(),
+          email: normalizedEmail,
           password,
           options: {
             emailRedirectTo: window.location.origin,
         data: {
-              full_name: fullName.trim(),
-              cooperative_code: cooperativeCode.trim().toUpperCase(),
-              phone_number: phoneNumber.trim(),
+              full_name: normalizedFullName,
+              cooperative_code: normalizedCooperativeCode,
+              phone_number: normalizedPhone,
               preferred_language: preferredLanguage,
               preferred_channel: preferredChannel,
               preferred_contact_time: preferredContactTime,
@@ -70,7 +94,7 @@ export default function AuthScreen() {
       } else {
         const { error: signInError } =
           await supabase.auth.signInWithPassword({
-            email: email.trim(),
+            email: normalizedEmail,
             password,
           });
 
@@ -149,6 +173,7 @@ export default function AuthScreen() {
                 <input
                   id="fullName"
                   required
+                  maxLength={80}
                   autoComplete="name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -164,6 +189,7 @@ export default function AuthScreen() {
                 <input
                   id="cooperativeCode"
                   required
+                  maxLength={40}
                   autoComplete="off"
                   value={cooperativeCode}
                   onChange={(e) => setCooperativeCode(e.target.value)}
@@ -187,6 +213,7 @@ export default function AuthScreen() {
                 <input
                   id="phoneNumber"
                   type="tel"
+                  maxLength={16}
                   autoComplete="tel"
                   required={preferredChannel === 'whatsapp'}
                   pattern="^\\+[1-9][0-9]{7,14}$"
@@ -311,6 +338,7 @@ export default function AuthScreen() {
             <input
               id="email"
               type="email"
+              maxLength={254}
               required
               autoComplete="email"
               value={email}
@@ -329,12 +357,13 @@ export default function AuthScreen() {
                 id="password"
                 type={showPassword ? 'text' : 'password'}
                 required
-                minLength={6}
+                minLength={mode === 'register' ? 12 : 6}
+                maxLength={128}
                 autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full rounded-xl border border-leaf-200 bg-white px-4 py-3 pr-12 outline-none focus:ring-2 focus:ring-leaf-500"
-                placeholder={mode === 'register' ? 'At least 6 characters' : 'Your password'}
+                placeholder={mode === 'register' ? 'At least 12 characters' : 'Your password'}
               />
               <button
                 type="button"

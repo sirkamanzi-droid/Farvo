@@ -1,6 +1,7 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from './_lib/types.js';
 import { createClient } from '@supabase/supabase-js';
 import { loadFarmContext } from './_lib/farmContext.js';
+import { enforceApiRateLimit } from './_lib/rateLimit.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') {
@@ -32,6 +33,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (authError || !authData.user) {
       return res.status(401).json({ error: 'Your session is invalid. Please sign in again.' });
     }
+    if (!(await enforceApiRateLimit(req, res, { scope: 'farm-context', identity: authData.user.id, limit: 60, windowSeconds: 60 }))) return;
 
     const requestedSoilHistoryLimit = req.query.soilHistoryLimit;
     const soilHistoryLimit = requestedSoilHistoryLimit === '30' ? 30 : 5;

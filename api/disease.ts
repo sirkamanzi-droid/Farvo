@@ -1,5 +1,6 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from './_lib/types.js';
 import { createClient } from '@supabase/supabase-js';
+import { enforceApiRateLimit } from './_lib/rateLimit.js';
 
 async function requireFarmer(req: VercelRequest) {
   const authorization = req.headers.authorization || '';
@@ -25,6 +26,7 @@ export default async function handler(
 
   const user = await requireFarmer(req);
   if (!user) return res.status(401).json({ error: 'Please sign in to check a crop.' });
+  if (!(await enforceApiRateLimit(req, res, { scope: 'disease-check', identity: user.id, limit: 5, windowSeconds: 600 }))) return;
 
   const apiKey = process.env.PLANTNET_API_KEY;
 
@@ -119,20 +121,6 @@ export default async function handler(
     }
 
     const data = await upstream.json();
-
-    console.log(
-      'Pl@ntNet disease result fields:',
-      JSON.stringify({
-        results: Array.isArray(data.results)
-          ? data.results.map((item: any) => ({
-              name: item.name ?? null,
-              description: item.description ?? null,
-              score: typeof item.score === 'number' ? item.score : null,
-            }))
-          : [],
-        version: data.version ?? null,
-      }).slice(0, 6000)
-    );
 
     return res.status(200).json({
       results: Array.isArray(data.results)

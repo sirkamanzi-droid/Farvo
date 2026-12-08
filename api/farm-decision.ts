@@ -1,6 +1,7 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from './_lib/types.js';
 import { createHash, randomInt } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import { enforceApiRateLimit } from './_lib/rateLimit.js';
 import { loadFarmContext } from './_lib/farmContext.js';
 import { buildCarePlanFollowUps } from './_lib/farmFeedback.js';
 import { buildAgriculturalAssessment, type IntelligenceWeather } from './_lib/agriculturalIntelligence.js';
@@ -665,6 +666,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (authError || !authData.user) {
       return res.status(401).json({ error: 'Your session is invalid. Please sign in again.' });
     }
+    if (!(await enforceApiRateLimit(req, res, { scope: 'farm-decision', identity: authData.user.id, limit: 30, windowSeconds: 60 }))) return;
 
     const context = await loadFarmContext(supabase, authData.user.id, farmId);
     if (!context) return res.status(404).json({ error: 'That farm is not available in your account.' });

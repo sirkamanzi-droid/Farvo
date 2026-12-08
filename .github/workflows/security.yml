@@ -1,0 +1,81 @@
+name: Omulimi security checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, security/omulimi-hardening]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out full Git history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan Git history for exposed secrets
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  dependency-audit:
+    if: github.head_ref == 'security/omulimi-hardening' || github.ref_name == 'security/omulimi-hardening'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the security branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Audit production and development dependencies
+        run: npm audit --audit-level=low
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check watchdog Edge Function
+        run: deno check --no-lock supabase/functions/watchdog-collector/index.ts
+      - name: AppEEARS HLS extraction tests
+        run: deno test --no-lock supabase/functions/watchdog-collector/appeears.test.ts
+      - name: Type-check
+        run: npm run lint
+      - name: Disease validation tests
+        run: npm run test:disease
+      - name: GPS plot geometry tests
+        run: npm run test:plot
+      - name: Farm agricultural intelligence tests
+        run: npm run test:agri
+      - name: Crop weather intelligence tests
+        run: npm run test:crop-weather
+      - name: Agricultural data integrity tests
+        run: npm run test:integrity
+      - name: Farm Memory timeline tests
+        run: npm run test:farm-memory
+      - name: External monitoring tests
+        run: npm run test:external-monitoring
+      - name: Farm intelligence matching tests
+        run: npm run test:watchdog-matching
+      - name: WhatsApp webhook security tests
+        run: npm run test:whatsapp
+      - name: Satellite crop intelligence tests
+        run: npm run test:satellite
+      - name: Satellite collector tile aggregation tests
+        run: npm run test:satellite-collector
+      - name: Build application
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: placeholder-build-only

@@ -1,5 +1,6 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from './_lib/types.js';
 import { createClient } from '@supabase/supabase-js';
+import { enforceApiRateLimit } from './_lib/rateLimit.js';
 
 const TOKEN_URL = 'https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token';
 const PROCESS_URL = 'https://sh.dataspace.copernicus.eu/process/v1';
@@ -142,6 +143,7 @@ async function handleNdviRequest(req: VercelRequest, res: VercelResponse) {
   if (authError || !auth.user) {
     return res.status(401).json({ error: 'Your session is invalid. Please sign in again.' });
   }
+  if (!(await enforceApiRateLimit(req, res, { scope: 'plot-satellite-analysis', identity: auth.user.id, limit: 3, windowSeconds: 3600 }))) return;
 
   const plotId = typeof req.body?.plotId === 'string' ? req.body.plotId.trim() : '';
   if (!/^[0-9a-f-]{36}$/i.test(plotId)) {
@@ -335,6 +337,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.setHeader('Allow', 'GET');
     return res.status(405).json({ error: 'Method not allowed.' });
   }
+  if (!(await enforceApiRateLimit(req, res, { scope: 'satellite-map-tile', limit: 120, windowSeconds: 60 }))) return;
 
   const clientId = process.env.COPERNICUS_CLIENT_ID;
   const clientSecret = process.env.COPERNICUS_CLIENT_SECRET;

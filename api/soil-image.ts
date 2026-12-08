@@ -1,5 +1,6 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from './_lib/types.js';
 import { createClient } from '@supabase/supabase-js';
+import { enforceApiRateLimit } from './_lib/rateLimit.js';
 
 // Leave enough time for the vision request to finish on Vercel.
 export const config = { maxDuration: 30, api: { bodyParser: { sizeLimit: '5mb' } } };
@@ -27,6 +28,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (authError || !authData.user) {
       return res.status(401).json({ error: 'Your session is invalid. Please sign in again.' });
     }
+    if (!(await enforceApiRateLimit(req, res, { scope: 'soil-image', identity: authData.user.id, limit: 6, windowSeconds: 600 }))) return;
 
     const image = req.body && typeof req.body.image === 'string' ? req.body.image : '';
     if (!/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 4_800_000) {
