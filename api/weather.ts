@@ -1,19 +1,20 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { enforceApiRateLimit } from './_lib/rateLimit.js';
 
-async function requireFarmer(req: VercelRequest): Promise<boolean> {
+async function requireFarmer(req: VercelRequest): Promise<string | null> {
   const authorization = req.headers.authorization || '';
   const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
   const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
   const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
 
-  if (!token || !supabaseUrl || !supabaseKey) return false;
+  if (!token || !supabaseUrl || !supabaseKey) return null;
 
   const supabase = createClient(supabaseUrl, supabaseKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data, error } = await supabase.auth.getUser(token);
-  return !error && Boolean(data.user);
+  return !error && data.user ? data.user.id : null;
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -23,9 +24,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    if (!(await requireFarmer(req))) {
-      return res.status(401).json({ error: 'Please sign in to view your farm weather.' });
-    }
+    const userId = await requireFarmer(req);
+    if (!userId) return res.status(401).json({ error: 'Please sign in to view your farm weather.' });
+    if (!(await enforceApiRateLimit(req, res, { scope: 'farm-weather', identity: userId, limit: 60, windowSeconds: 60 }))) return;
 
     const { latitude, longitude } = req.query;
     if (typeof latitude !== 'string' || typeof longitude !== 'string' ||
