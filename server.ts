@@ -2,6 +2,8 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
+import { createClient } from '@supabase/supabase-js';
+import { enforceApiRateLimit } from './api/_lib/rateLimit.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import chatHandler from './api/chat';
 import commandHandler from './api/command';
@@ -21,6 +23,19 @@ dotenv.config();
 
 const app = express();
 const PORT = 3000;
+app.disable('x-powered-by');
+app.use((_req: Request, res: Response, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=(), payment=(), usb=()');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
+  }
+  next();
+});
 
 app.use(express.json({ limit: '6mb', verify: (req, _res, buffer) => { (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer); } }));
 
@@ -88,13 +103,51 @@ const ai = new GoogleGenAI({
 // AI Predictor endpoint for Gemini-powered agricultural recommendations
 app.post('/api/predict', async (req: Request, res: Response) => {
   try {
-    const { districtName, cropName, weatherData } = req.body;
-    if (!districtName || !cropName || !weatherData) {
-       res.status(400).json({ error: 'Missing required parameters: districtName, cropName, and weatherData are required.' });
-       return;
+    const authorization = req.headers.authorization || '';
+    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+    const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+    const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+    if (!token || !supabaseUrl || !publishableKey) {
+      res.status(401).json({ error: 'Sign in to use this service.' });
+      return;
     }
+    const authClient = createClient(supabaseUrl, publishableKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: authData, error: authError } = await authClient.auth.getUser(token);
+    if (authError || !authData.user) {
+      res.status(401).json({ error: 'Your session is invalid. Sign in again.' });
+      return;
+    }
+    if (!(await enforceApiRateLimit(
+      req as unknown as VercelRequest,
+      res as unknown as VercelResponse,
+      { scope: 'legacy-weather-predictor', identity: authData.user.id, limit: 10, windowSeconds: 60 },
+    ))) return;
 
-    const { current, daily } = weatherData;
+    const rawBody = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const cleanLabel = (value: unknown, max: number) => typeof value === 'string'
+      ? value.normalize('NFKC').replace(/[<>\\u0000-\\u001f]/g, '').replace(/\\s+/g, ' ').trim().slice(0, max)
+      : '';
+    const districtName = cleanLabel(rawBody.districtName, 80);
+    const cropName = cleanLabel(rawBody.cropName, 60);
+    const weatherData = rawBody.weatherData && typeof rawBody.weatherData === 'object' && !Array.isArray(rawBody.weatherData)
+      ? rawBody.weatherData as Record<string, unknown> : null;
+    const currentRaw = weatherData?.current && typeof weatherData.current === 'object' && !Array.isArray(weatherData.current)
+      ? weatherData.current as Record<string, unknown> : null;
+    const dailyRaw = Array.isArray(weatherData?.daily) ? weatherData.daily.slice(0, 7) : [];
+    const numericFields = (value: Record<string, unknown>) => Object.fromEntries(
+      Object.entries(value).filter(([key, item]) =>
+        /^[a-zA-Z0-9_]{1,50}$/.test(key) && typeof item === 'number' && Number.isFinite(item)
+      ).slice(0, 30)
+    );
+    const current = currentRaw ? numericFields(currentRaw) : {};
+    const daily = dailyRaw.filter(item => item && typeof item === 'object' && !Array.isArray(item))
+      .map(item => numericFields(item as Record<string, unknown>));
+    if (!districtName || !cropName || !Object.keys(current).length || !daily.length) {
+      res.status(400).json({ error: 'Valid district, crop, and forecast data are required.' });
+      return;
+    }
 
     const systemInstruction = `You are a professional agricultural meteorologist and agronomist in Uganda.
     Your job is to analyze real-time and 7-day meteorological forecasts for a specific district and crop, and provide a highly localized agricultural weather prediction, crop health guide, risk alerts, and tactical farming tips.
@@ -205,8 +258,8 @@ Based on these exact conditions, return a JSON response summarizing the agricult
 
     res.json(JSON.parse(text));
   } catch (error: any) {
-    console.error('Error in /api/predict:', error);
-    res.status(500).json({ error: error.message || 'AI Prediction failed' });
+    console.error('Error in /api/predict:', error instanceof Error ? error.name : 'UnknownError');
+    res.status(500).json({ error: 'AI prediction is temporarily unavailable. Please try again.' });
   }
 });
 
