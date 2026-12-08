@@ -30,7 +30,7 @@ export default function AuthScreen() {
 
     const normalizedEmail = email.normalize('NFKC').trim().toLowerCase();
     const normalizedFullName = fullName.normalize('NFKC').replace(/[<>\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
-    const normalizedCooperativeCode = cooperativeCode.normalize('NFKC').replace(/[<>\\u0000-\\u001f\\u007f]/g, '').trim().toUpperCase();
+    const normalizedCooperativeCode = cooperativeCode.normalize('NFKC').replace(/[<>\u0000-\u001f\u007f]/g, '').trim().toUpperCase();
     const normalizedPhone = phoneNumber.normalize('NFKC').replace(/[\s().-]/g, '');
 
     if (mode === 'register') {
