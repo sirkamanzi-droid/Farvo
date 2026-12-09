@@ -224,6 +224,7 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
     setSubcountyChoice(value);
     setUnlistedName('');
     setParishOrArea('');
+    setVillageName('');
     onChange(null);
   };
 
