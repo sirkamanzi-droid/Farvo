@@ -33,6 +33,35 @@ const ScreenLoader = ({ label = 'Loading Omulimi…' }: { label?: string }) => (
 );
 
 
+
+const villageCoordinateCache = new Map<string, { latitude: number; longitude: number; expiresAt: number }>();
+async function resolveVillageCoordinates(village: string, subcounty: string, district: string): Promise<{ latitude: number; longitude: number } | null> {
+  const clean = (value: string) => value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const key = [village, subcounty, district].map(clean).join('|');
+  const cached = villageCoordinateCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return { latitude: cached.latitude, longitude: cached.longitude };
+  const params = new URLSearchParams({ name: village, count: '100', language: 'en', format: 'json', countryCode: 'UG' });
+  const response = await fetch('https://geocoding-api.open-meteo.com/v1/search?' + params.toString(), { headers: { Accept: 'application/json' } });
+  if (!response.ok) return null;
+  const payload = await response.json();
+  const candidates = Array.isArray(payload?.results) ? payload.results : [];
+  const villageKey = clean(village);
+  const districtKey = clean(district);
+  const subcountyKey = clean(subcounty);
+  const match = candidates.find((item: any) => {
+    if (item.country_code !== 'UG' || !Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)) return false;
+    if (clean(String(item.name || '')) !== villageKey) return false;
+    const admin = [item.admin1, item.admin2, item.admin3, item.admin4].filter(Boolean).map((value: string) => clean(String(value)));
+    const hasDistrict = admin.some((value: string) => value === districtKey || value.includes(districtKey) || districtKey.includes(value));
+    const hasSubcounty = admin.some((value: string) => value === subcountyKey || value.includes(subcountyKey) || subcountyKey.includes(value));
+    return hasDistrict && hasSubcounty;
+  });
+  if (!match) return null;
+  const coordinates = { latitude: Number(match.latitude), longitude: Number(match.longitude) };
+  villageCoordinateCache.set(key, { ...coordinates, expiresAt: Date.now() + 6 * 60 * 60 * 1000 });
+  return coordinates;
+}
+
 type ActiveFarmPlot = {
   id: string;
   farmId: string;
@@ -350,18 +379,25 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       const contextResponse=await fetch(`/api/farm-context?farmId=${encodeURIComponent(farm.id)}`,{headers,cache:'no-store'});
       if(contextResponse.status===401) throw new Error('Your session has expired. Please sign in again.');
       if(!contextResponse.ok) throw new Error('Could not load this farm’s saved location.');
-      const context=await contextResponse.json() as {farm?:{latitude?:number;longitude?:number;location_source?:string}};
+      const context=await contextResponse.json() as {farm?:{latitude?:number;longitude?:number;location_source?:string;village?:string|null;subcounty?:string|null;district_name?:string|null}};
       const savedFarm=context.farm;
-      const latitude=savedFarm?.location_source==='administrative_area'&&Number.isFinite(savedFarm.latitude)?Number(savedFarm.latitude):farm.district.latitude;
-      const longitude=savedFarm?.location_source==='administrative_area'&&Number.isFinite(savedFarm.longitude)?Number(savedFarm.longitude):farm.district.longitude;
-      if(!Number.isFinite(latitude)||!Number.isFinite(longitude)) throw new Error('This farm’s district does not have valid weather coordinates yet.');
+      let latitude=savedFarm?.location_source==='administrative_area'&&Number.isFinite(savedFarm.latitude)?Number(savedFarm.latitude):farm.district.latitude;
+      let longitude=savedFarm?.location_source==='administrative_area'&&Number.isFinite(savedFarm.longitude)?Number(savedFarm.longitude):farm.district.longitude;
+      let forecastLocation=savedFarm?.subcounty?'Sub-county forecast':'District-centre forecast';
+      if(savedFarm?.village?.trim() && savedFarm?.subcounty?.trim()) {
+        try {
+          const villageCoordinates=await resolveVillageCoordinates(savedFarm.village.trim(),savedFarm.subcounty.trim(),savedFarm.district_name || farm.district.name);
+          if(villageCoordinates) { latitude=villageCoordinates.latitude; longitude=villageCoordinates.longitude; forecastLocation='Village-area forecast'; }
+        } catch(geocodeError) { console.warn('Village geocoding unavailable; using saved administrative coordinates.',geocodeError); }
+      }
+      if(!Number.isFinite(latitude)||!Number.isFinite(longitude)) throw new Error('This farm does not have valid weather coordinates yet.');
       const response=await fetch(`/api/weather?latitude=${latitude}&longitude=${longitude}`,{headers});
       if(response.status===401) throw new Error('Your session has expired. Please sign in again.');
       if(!response.ok) throw new Error('Failed to retrieve weather forecast.');
       const result=await response.json() as WeatherData;
       if(requestId!==weatherRequestId.current) return;
       setWeatherData(result); setWeatherDistrictId(farm.district.id);
-      setWeatherLocationLabel(savedFarm?.location_source==='administrative_area'?'Farm district forecast':'District-centre forecast');
+      setWeatherLocationLabel(forecastLocation);
     } catch(err:unknown) {
       if(requestId!==weatherRequestId.current) return;
       console.error('Weather fetch error:',err);
