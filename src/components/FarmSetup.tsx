@@ -179,7 +179,7 @@ export default function FarmSetup({
         farmSizeAcres: Number(farmSizeAcres),
         biggestChallenge,
         locationLabel: selectedLocation.locationLabel,
-        village: null,
+        village: selectedLocation.villageName,
         parish: selectedLocation.parishName,
         subcounty: selectedLocation.subcountyName,
         boundary: null,
@@ -284,6 +284,7 @@ export default function FarmSetup({
             initialDistrictName={initialLocation?.district.name}
             initialSubcountyName={initialLocation?.subcounty}
             initialParish={initialLocation?.parish}
+            initialVillage={initialLocation?.village}
             onChange={setSelectedLocation}
           />
         </>}
