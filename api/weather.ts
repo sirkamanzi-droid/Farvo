@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from './_lib/types.js';
 import { createClient } from '@supabase/supabase-js';
 import { enforceApiRateLimit } from './_lib/rateLimit.js';
+import { buildOpenMeteoForecastParams, hourlyNumber, latestHourlyIndex } from './_lib/openMeteoWeather.js';
 
 async function requireFarmer(req: VercelRequest): Promise<string | null> {
   const authorization = req.headers.authorization || '';
@@ -41,13 +42,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: 'Please provide valid farm coordinates.' });
     }
 
-    const params = new URLSearchParams({
-      latitude: String(lat),
-      longitude: String(lon),
-      current: 'temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,weather_code,wind_speed_10m,wind_direction_10m,soil_temperature_6cm,soil_moisture_3_9cm,evapotranspiration',
-      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,et0_fao_evapotranspiration',
-      timezone: 'Africa/Kampala',
-    });
+    const params = buildOpenMeteoForecastParams(lat, lon);
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 9000);
@@ -69,6 +64,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const data = await response.json();
     const current = data?.current;
     const daily = data?.daily;
+    const hourly = data?.hourly;
+    const hourlyIndex = latestHourlyIndex(hourly?.time, current?.time);
     if (!current || !daily || !Array.isArray(daily.time) ||
       !Array.isArray(daily.temperature_2m_max) ||
       !Array.isArray(daily.temperature_2m_min) ||
@@ -95,9 +92,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         windSpeed: current.wind_speed_10m,
         windDirection: current.wind_direction_10m,
         weatherCode: current.weather_code,
-        soilTemperature: current.soil_temperature_6cm,
-        soilMoisture: current.soil_moisture_3_9cm,
-        evapotranspiration: current.evapotranspiration,
+        soilTemperature: hourlyNumber(hourly, 'soil_temperature_6cm', hourlyIndex),
+        soilMoisture: hourlyNumber(hourly, 'soil_moisture_3_to_9cm', hourlyIndex),
+        evapotranspiration: hourlyNumber(hourly, 'evapotranspiration', hourlyIndex) ?? 0,
         time: current.time,
       },
       daily: daily.time.map((dateString: string, index: number) => ({
