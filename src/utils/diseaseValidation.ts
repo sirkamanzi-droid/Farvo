@@ -4,9 +4,7 @@ export type SupportedDiseaseCrop =
   | 'coffee'
   | 'banana'
   | 'tomato'
-  | 'potato'
-  | 'cassava'
-  | 'rice';
+  | 'potato';
 
 const CROP_ALIASES: Record<SupportedDiseaseCrop, string[]> = {
   maize: ['maize', 'corn'],
@@ -15,11 +13,10 @@ const CROP_ALIASES: Record<SupportedDiseaseCrop, string[]> = {
   banana: ['banana', 'plantain'],
   tomato: ['tomato'],
   potato: ['potato', 'irish potato'],
-  cassava: ['cassava', 'manioc', 'yuca'],
-  rice: ['rice'],
 };
 
-const OTHER_HOST_ALIASES = ['eggplant', 'aubergine'];
+// These are reject-only host labels, never supported V1 crop selections.
+const OTHER_HOST_ALIASES = ['eggplant', 'aubergine', 'cassava', 'manioc', 'yuca', 'rice'];
 
 function includesWholePhrase(text: string, phrase: string): boolean {
   const escaped = phrase.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
@@ -66,8 +63,6 @@ const CROP_SPECIES: Record<SupportedDiseaseCrop, string[]> = {
   banana: ['musa × paradisiaca', 'musa x paradisiaca', 'musa acuminata', 'musa balbisiana'],
   tomato: ['solanum lycopersicum'],
   potato: ['solanum tuberosum'],
-  cassava: ['manihot esculenta'],
-  rice: ['oryza sativa'],
 };
 
 /** Accept only a leading species match for the crop selected by the farmer. */
@@ -78,7 +73,9 @@ export function matchesSelectedCropPlant(
   if (typeof scientificName !== 'string') return false;
   const candidate = scientificName.toLowerCase().replace(/\s+/g, ' ').trim();
   if (!candidate) return false;
-  return CROP_SPECIES[selectedCrop].some(
+  const supportedSpecies = CROP_SPECIES[selectedCrop];
+  if (!supportedSpecies) return false;
+  return supportedSpecies.some(
     (species) => candidate === species || candidate.startsWith(`${species} `),
   );
 }
