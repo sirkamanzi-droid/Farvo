@@ -36,7 +36,7 @@ const ScreenLoader = ({ label = 'Loading Omulimi…' }: { label?: string }) => (
 
 const villageCoordinateCache = new Map<string, { latitude: number; longitude: number; expiresAt: number }>();
 async function resolveVillageCoordinates(village: string, subcounty: string, district: string): Promise<{ latitude: number; longitude: number } | null> {
-  const clean = (value: string) => value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const clean = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const key = [village, subcounty, district].map(clean).join('|');
   const cached = villageCoordinateCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return { latitude: cached.latitude, longitude: cached.longitude };
