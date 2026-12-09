@@ -387,7 +387,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       if(savedFarm?.village?.trim() && savedFarm?.subcounty?.trim()) {
         try {
           const villageCoordinates=await resolveVillageCoordinates(savedFarm.village.trim(),savedFarm.subcounty.trim(),savedFarm.district_name || farm.district.name);
-          if(villageCoordinates) { latitude=villageCoordinates.latitude; longitude=villageCoordinates.longitude; forecastLocation='Village-area forecast'; }
+          if(villageCoordinates) { latitude=villageCoordinates.latitude; longitude=villageCoordinates.longitude; forecastLocation=`${savedFarm.village.trim()} area forecast`; }
         } catch(geocodeError) { console.warn('Village geocoding unavailable; using saved administrative coordinates.',geocodeError); }
       }
       if(!Number.isFinite(latitude)||!Number.isFinite(longitude)) throw new Error('This farm does not have valid weather coordinates yet.');
