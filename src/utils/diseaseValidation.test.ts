@@ -57,11 +57,13 @@ test('matches the leading scientific-name candidate for each supported provider 
   }
 });
 
-test('rejects a different crop and rejects unsupported crops without a mapping', () => {
+test('rejects unsupported legacy crop identifiers and provider hosts', () => {
   assert.equal(matchesSelectedCropPlant('tomato', 'Solanum tuberosum L.'), false);
   assert.equal(matchesSelectedCropPlant('maize', 'Oryza sativa L.'), false);
-  assert.equal(matchesSelectedCropPlant('cassava', 'Manihot esculenta Crantz'), true);
-  assert.equal(matchesSelectedCropPlant('rice', 'Oryza sativa L.'), true);
+  assert.equal(matchesSelectedCropPlant('cassava' as never, 'Manihot esculenta Crantz'), false);
+  assert.equal(matchesSelectedCropPlant('rice' as never, 'Oryza sativa L.'), false);
+  assert.equal(findMismatchedDiseaseHost('maize', 'Cassava mosaic disease'), 'cassava');
+  assert.equal(findMismatchedDiseaseHost('maize', 'Rice blast disease'), 'rice');
 });
 
 test('does not accept empty, missing or partial scientific names', () => {
