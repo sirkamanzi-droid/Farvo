@@ -404,7 +404,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       setWeatherError(err instanceof Error?err.message:'Unable to connect to weather services. Please try again.');
     } finally { if(requestId===weatherRequestId.current) setLoadingWeather(false); }
   };
-  useEffect(()=>{if(activeFarm) void fetchWeather(activeFarm);},[activeFarm?.id,activeFarm?.latitude,activeFarm?.longitude,activeFarm?.locationSource,activeFarm?.district.latitude,activeFarm?.district.longitude]);
+  useEffect(()=>{if(activeFarm) void fetchWeather(activeFarm);},[activeFarm?.id,activeFarm?.latitude,activeFarm?.longitude,activeFarm?.locationSource,activeFarm?.village,activeFarm?.subcounty,activeFarm?.district.latitude,activeFarm?.district.longitude]);
 
   const handleAddFarm=()=>{setFarmSaveNotice('');setShowFarmManager(false);setFarmSetupMode('add');};
   const handleSaveFarmSetup=async(result:FarmSetupResult)=>{
