@@ -3,6 +3,51 @@ import { createClient } from '@supabase/supabase-js';
 import { enforceApiRateLimit } from './_lib/rateLimit.js';
 import { buildOpenMeteoForecastParams, hourlyNumber, latestHourlyIndex } from './_lib/openMeteoWeather.js';
 
+
+const villageCoordinateCache = new Map<string, { latitude: number; longitude: number; expiresAt: number }>();
+const normalisePlace = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+async function resolveVillageCoordinates(village: string, subcounty: string, district: string): Promise<{ latitude: number; longitude: number } | null> {
+  const key = [village, subcounty, district].map(normalisePlace).join('|');
+  const cached = villageCoordinateCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return { latitude: cached.latitude, longitude: cached.longitude };
+
+  const params = new URLSearchParams({ name: village, count: '100', language: 'en', format: 'json', countryCode: 'UG' });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${params.toString()}`, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    const candidates = Array.isArray(payload?.results) ? payload.results : [];
+    const villageKey = normalisePlace(village);
+    const districtKey = normalisePlace(district);
+    const subcountyKey = normalisePlace(subcounty);
+    const match = candidates.find((item: any) => {
+      if (item.country_code !== 'UG' || !Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)) return false;
+      if (normalisePlace(String(item.name || '')) !== villageKey) return false;
+      const admin = [item.admin1, item.admin2, item.admin3, item.admin4]
+        .filter((value: unknown): value is string => typeof value === 'string' && value.trim().length > 0)
+        .map((value: string) => normalisePlace(value));
+      const hasDistrict = admin.some((value: string) => value === districtKey || value.includes(districtKey) || districtKey.includes(value));
+      const hasSubcounty = admin.some((value: string) => value === subcountyKey || value.includes(subcountyKey) || subcountyKey.includes(value));
+      return hasDistrict && hasSubcounty;
+    });
+    if (!match) return null;
+    const coordinates = { latitude: Number(match.latitude), longitude: Number(match.longitude) };
+    villageCoordinateCache.set(key, { ...coordinates, expiresAt: Date.now() + 6 * 60 * 60 * 1000 });
+    return coordinates;
+  } catch (error) {
+    console.warn('Village geocoding unavailable; using saved administrative coordinates.', error instanceof Error ? error.message : 'Unknown error');
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function requireFarmer(req: VercelRequest): Promise<string | null> {
   const authorization = req.headers.authorization || '';
   const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
@@ -42,7 +87,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: 'Please provide valid farm coordinates.' });
     }
 
-    const params = buildOpenMeteoForecastParams(lat, lon);
+    let forecastLatitude = lat;
+    let forecastLongitude = lon;
+    let forecastLocation = 'Farm-area forecast';
+    const village = typeof req.query.village === 'string' ? req.query.village.trim().slice(0, 100) : '';
+    const subcounty = typeof req.query.subcounty === 'string' ? req.query.subcounty.trim().slice(0, 100) : '';
+    const district = typeof req.query.district === 'string' ? req.query.district.trim().slice(0, 100) : '';
+    if (village && subcounty && district) {
+      const villageCoordinates = await resolveVillageCoordinates(village, subcounty, district);
+      if (villageCoordinates) {
+        forecastLatitude = villageCoordinates.latitude;
+        forecastLongitude = villageCoordinates.longitude;
+        forecastLocation = `${village} area forecast`;
+      } else {
+        forecastLocation = 'Sub-county forecast';
+      }
+    }
+
+    const params = buildOpenMeteoForecastParams(forecastLatitude, forecastLongitude);
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 9000);
@@ -84,6 +146,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({
       elevation: data.elevation,
       timezone: data.timezone,
+      locationLabel: forecastLocation,
       current: {
         temperature: current.temperature_2m,
         apparentTemperature: current.apparent_temperature,
