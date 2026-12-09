@@ -9,7 +9,6 @@ import { District, WeatherData, Farm } from './types';
 import { fetchFarms, importLegacyFarms, loadLegacyFarms, insertFarm, updateFarm, deleteFarm, createFarm, saveFarmAssets, syncPrimaryFarmCrop, syncFarmCrops, syncFarmLivestock, saveFarmQuestionnaire, saveFarmCropDetails, type FarmQuestionnaireInput, type FarmCropDetailsInput, type FarmLivestockInput } from './data/farms';
 import FarmSetup, { type FarmSetupResult } from './components/FarmSetup';
 import FarmManager from './components/FarmManager';
-import FarmerPinSetup from './components/FarmerPinSetup';
 import SkyHero from './components/SkyHero';
 
 
@@ -213,9 +212,6 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   const [showKnowledgeCentre, setShowKnowledgeCentre] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const [farmerName, setFarmerName] = useState('');
-  const [pinCheckComplete, setPinCheckComplete] = useState(false);
-  const [requiresPinSetup, setRequiresPinSetup] = useState(false);
-  const [pinCheckError, setPinCheckError] = useState(false);
   const [identityStatus, setIdentityStatus] = useState<'loading' | 'review' | 'confirmed' | 'error'>('loading');
   const [identityCheckError, setIdentityCheckError] = useState('');
 
@@ -253,22 +249,6 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   }, []);
 
 
-  useEffect(() => {
-    let cancelled = false;
-    const checkFarmerPin = async () => {
-      const { data, error } = await supabase.rpc('has_my_farmer_pin');
-      if (cancelled) return;
-      if (error) {
-        console.error('Could not check farmer PIN setup:', error);
-        setPinCheckError(true);
-      } else {
-        setRequiresPinSetup(data === false);
-      }
-      setPinCheckComplete(true);
-    };
-    void checkFarmerPin();
-    return () => { cancelled = true; };
-  }, [userId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -330,9 +310,8 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   }, [userId]);
 
   const activeFarm=farms.find(f=>f.id===activeFarmId)||farms[0];
+  const hasSavedFarmLocation = activeFarm?.locationSource === 'phone_gps' || activeFarm?.locationSource === 'administrative_area';
   const selectedActivePlot=activePlot?.farmId===activeFarm?.id ? activePlot : null;
-  const selectedPlotHasVerifiedLocation=selectedActivePlot?.boundary_status==='mapped' ||
-    (selectedActivePlot?.centroid_source==='phone_gps' && selectedActivePlot.centroid_accuracy_m!==null && selectedActivePlot.centroid_accuracy_m<=100);
   useEffect(()=>{
     if(!activeFarmId){setActivePlot(null);return;}
     let cancelled=false;
@@ -571,9 +550,9 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       {announcement && <div role="status" className="mx-auto mt-3 w-full max-w-3xl px-4 sm:px-6"><div className="rounded-xl border border-[#ead7a8] bg-[#fff3d5] px-4 py-3 text-sm text-soil-900">{announcement}</div></div>}
       <main className="flex-1 w-full max-w-3xl mx-auto">
         {farmSyncError&&<div className="mx-4 sm:mx-6 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{farmSyncError}</div>}
-        {activeTab==='home' && <HomeDashboard farm={activeFarm} farmerName={farmerName} weather={weatherData} weatherLocationLabel={weatherLocationLabel} loading={loadingWeather} onOpenWeather={()=>setActiveTab('weather')} onOpenDisease={()=>setActiveTab('disease')} onOpenSoil={()=>activeFarm.locationSource==='phone_gps'||activeFarm.locationSource==='administrative_area'?setShowSoilCalculator(true):setComingSoon({title:'Set farm location first',description:'Select the farm’s district, subcounty and village before using Soil Intelligence.'})} onOpenKnowledge={()=>setShowKnowledgeCentre(true)} onOpenComingSoon={(title,description)=>setComingSoon({title,description})} onOpenDistrict={()=>{setFarmSaveNotice('');setShowFarmManager(true);}}/>}
+        {activeTab==='home' && <HomeDashboard farm={activeFarm} farmerName={farmerName} weather={weatherData} weatherLocationLabel={weatherLocationLabel} loading={loadingWeather} onOpenWeather={()=>setActiveTab('weather')} onOpenDisease={()=>setActiveTab('disease')} onOpenSoil={()=>hasSavedFarmLocation?setShowSoilCalculator(true):setComingSoon({title:'Set farm location first',description:'Select the farm’s district and sub-county before using Soil Intelligence.'})} onOpenKnowledge={()=>setShowKnowledgeCentre(true)} onOpenComingSoon={(title,description)=>setComingSoon({title,description})} onOpenDistrict={()=>{setFarmSaveNotice('');setShowFarmManager(true);}}/>}
         {activeTab==='weather' && <React.Suspense fallback={<ScreenLoader label="Loading weather…"/>}><div className="flex flex-col gap-4">
-          <SkyHero farms={farms} activeFarm={activeFarm} onSelectFarm={handleSelectFarm} onAddFarm={handleAddFarm} onOpenDistrictPicker={handleCaptureFarmLocation} onSelectCrop={c=>handleUpdateActiveFarm(activeFarm.district,c)} onDeleteFarm={handleDeleteActiveFarm} weatherCode={weatherData?.current.weatherCode??1} temperature={weatherData?.current.temperature??0} wasGeoDetected={activeFarm.locationSource==='phone_gps'}/>
+          <SkyHero farms={farms} activeFarm={activeFarm} onSelectFarm={handleSelectFarm} onAddFarm={handleAddFarm} onOpenDistrictPicker={handleCaptureFarmLocation} onSelectCrop={c=>handleUpdateActiveFarm(activeFarm.district,c)} onDeleteFarm={handleDeleteActiveFarm} weatherCode={weatherData?.current.weatherCode??1} temperature={weatherData?.current.temperature??0}/>
           <div className="px-0 sm:px-0 flex flex-col gap-0 pb-4">
             
             {loadingWeather&&<div className="rounded-2xl bg-[#f8f4eb] border border-[#e6dcc8] p-8 text-center"><Loader2 className="h-7 w-7 text-leaf-600 animate-spin mx-auto"/><p className="text-xs text-soil-600 mt-2">Loading your local forecast…</p></div>}
@@ -589,13 +568,11 @@ function AuthenticatedApp({ userId }: { userId: string }) {
         }const katoGuidance=await generateKatoCareGuidance({farmId,cropName,districtName:scanFarm.district.name,issueName:diagnosis.simpleDiseaseName||diagnosis.diseaseName||'Possible crop issue',confidence:diagnosis.confidence,observations:diagnosis.whatObserved||'No scan observations available',weatherContext:scanWeatherDistrictName?scanWeather:null,weatherDistrictName:scanWeatherDistrictName});if(katoGuidance){const {error:guidanceError}=await supabase.from('crop_care_plans').update({care_plan:{summary:`Monitor ${cropName}: ${diagnosis.simpleDiseaseName||diagnosis.diseaseName||'possible crop issue'}`,source:'disease_scan',provider_match_score:diagnosis.confidence,observations:diagnosis.whatObserved,kato_guidance:katoGuidance,kato_generated_at:new Date().toISOString()}}).eq('id',plan.id).eq('user_id',userId);if(guidanceError)console.warn('Could not save Kato guidance to crop-care plan:',guidanceError);}return plan.id;}} userId={userId} districtName={activeFarm.district.name} weatherData={weatherDistrictId===activeFarm.district.id?weatherData:null} weatherDistrictName={weatherDistrictId===activeFarm.district.id?activeFarm.district.name:null}/> </React.Suspense></div>}
         {activeTab==='kato' && <React.Suspense fallback={<ScreenLoader label="Opening Kato…"/>}><KatoChat userId={userId} farmId={activeFarm.id} plotId={selectedActivePlot?.id ?? null} district={activeFarm.district} cropName={selectedActivePlot?.cropName ?? activeFarm.crop} weatherData={weatherDistrictId===activeFarm.district.id?weatherData:null} weatherDistrictName={weatherDistrictId===activeFarm.district.id?activeFarm.district.name:null} initialQuestion={pendingKatoQuestion} onInitialQuestionHandled={()=>setPendingKatoQuestion(null)} farmerName={farmerName}/></React.Suspense>}
         {activeTab==='account'&&<div className="px-4 sm:px-6 py-5"><React.Suspense fallback={<ScreenLoader label="Loading account…"/>}><AccountScreen/></React.Suspense><div className="mt-5 grid grid-cols-2 gap-2">
-          <button onClick={()=>selectedPlotHasVerifiedLocation?setShowSoilCalculator(true):setComingSoon({title:'Map this plot first',description:'Capture this plot’s GPS point accurately or walk its boundary before using plot-specific Soil Intelligence.'})} className="rounded-xl border border-[#e6dcc8] bg-[#f8f4eb] p-3 text-left"><Wrench className="h-4 w-4 text-leaf-700 mb-2"/><span className="text-xs font-bold text-soil-900">Farm tools</span></button>
+          <button onClick={()=>hasSavedFarmLocation?setShowSoilCalculator(true):setComingSoon({title:'Set farm location first',description:'Select the farm’s district and sub-county before using Soil Intelligence.'})} className="rounded-xl border border-[#e6dcc8] bg-[#f8f4eb] p-3 text-left"><Wrench className="h-4 w-4 text-leaf-700 mb-2"/><span className="text-xs font-bold text-soil-900">Farm tools</span></button>
           <button onClick={()=>setComingSoon({title:'Livestock advisor',description:'Livestock care guidance is being prepared for a future Omulimi update.'})} className="rounded-xl border border-[#e6dcc8] bg-[#f8f4eb] p-3 text-left"><Sprout className="h-4 w-4 text-leaf-700 mb-2"/><span className="text-xs font-bold text-soil-900">Livestock advisor</span></button>
         </div></div>}
       </main>
       {showKnowledgeCentre&&<React.Suspense fallback={<ScreenLoader label="Opening farming knowledge…"/>}><KnowledgeCentre onBack={()=>setShowKnowledgeCentre(false)} onAskKato={(question)=>{setPendingKatoQuestion(question);setShowKnowledgeCentre(false);setActiveTab('kato');}}/></React.Suspense>}
-      {pinCheckComplete && requiresPinSetup && <FarmerPinSetup onComplete={()=>setRequiresPinSetup(false)}/>}
-      {pinCheckError && !requiresPinSetup && <div role="status" className="fixed bottom-24 left-4 right-4 z-30 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">We could not check your farmer PIN. Your account is still available; open Account and try again later.</div>}
       {showFarmManager&&<FarmManager farms={farms} activeFarmId={activeFarm.id} savedNotice={farmSaveNotice} onAdd={handleAddFarm} onEdit={(farm)=>void handleCaptureFarmLocation(farm)} onSelectFarm={handleSelectFarm} onClose={()=>setShowFarmManager(false)}/>}
       {farmSetupMode==='add'&&<FarmSetup title="Add another farm" initialLabel={`Farm ${farms.length + 1}`} onCancel={()=>setFarmSetupMode(null)} onSave={handleSaveFarmSetup}/>}
       {farmSetupMode==='recapture'&&<FarmSetup title="Edit farm details" initialLabel={activeFarm.label} initialFarmerRole={activeFarm.farmerRole ?? 'unknown'} initialCrops={farmSetupInitialCrops} initialLivestock={farmSetupInitialLivestock} initialFarmQuestionnaire={farmSetupInitialQuestionnaire} initialCropDetails={farmSetupInitialCropDetails} initialFarmSizeAcres={farmSetupInitialFarmSizeAcres} initialBiggestChallenge={farmSetupInitialBiggestChallenge} initialLocation={{
