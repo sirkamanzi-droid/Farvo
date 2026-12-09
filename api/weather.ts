@@ -87,12 +87,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: 'Please provide valid farm coordinates.' });
     }
 
-    let forecastLatitude = lat;
-    let forecastLongitude = lon;
-    let forecastLocation = subcounty ? 'Sub-county forecast' : 'District-centre forecast';
     const village = typeof req.query.village === 'string' ? req.query.village.trim().slice(0, 100) : '';
     const subcounty = typeof req.query.subcounty === 'string' ? req.query.subcounty.trim().slice(0, 100) : '';
     const district = typeof req.query.district === 'string' ? req.query.district.trim().slice(0, 100) : '';
+    let forecastLatitude = lat;
+    let forecastLongitude = lon;
+    let forecastLocation = subcounty ? 'Sub-county forecast' : 'District-centre forecast';
     if (village && subcounty && district) {
       const villageCoordinates = await resolveVillageCoordinates(village, subcounty, district);
       if (villageCoordinates) {
