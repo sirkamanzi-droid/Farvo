@@ -50,14 +50,6 @@ const CROP_PROFILES: Record<string, CropProfile> = {
     pests: ['Bean Fly', 'Aphids', 'Thrips'],
     growthTips: ['Do not apply nitrogen — beans fix their own', 'Harvest when 80% of pods are dry', 'Rotate with maize or sorghum next season']
   },
-  'Cassava': {
-    optimalTempMin: 18, optimalTempMax: 35, heatStressTemp: 40, coldStressTemp: 15,
-    optimalRainfallWeekly: 15, droughtThresholdMoisture: 0.15, waterlogThresholdMoisture: 0.45,
-    humidityDiseaseThreshold: 82,
-    diseases: ['Cassava Mosaic Disease (CMD)', 'Cassava Brown Streak Disease (CBSD)', 'Bacterial Blight'],
-    pests: ['Cassava Mealybug', 'Whitefly', 'Green Mite'],
-    growthTips: ['Plant stakes at 45° angle for better rooting', 'Weed only first 3 months — canopy suppresses later weeds', 'Harvest at 9-12 months for best starch content']
-  },
   'Sweet Potatoes': {
     optimalTempMin: 20, optimalTempMax: 30, heatStressTemp: 35, coldStressTemp: 15,
     optimalRainfallWeekly: 18, droughtThresholdMoisture: 0.18, waterlogThresholdMoisture: 0.42,
