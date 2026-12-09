@@ -357,11 +357,9 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       const longitude=savedFarm?.location_source==='administrative_area'&&Number.isFinite(savedFarm.longitude)?Number(savedFarm.longitude):farm.district.longitude;
       if(!Number.isFinite(latitude)||!Number.isFinite(longitude)) throw new Error('This farm does not have valid weather coordinates yet.');
       const weatherParams=new URLSearchParams({latitude:String(latitude),longitude:String(longitude)});
-      if(savedFarm?.village?.trim()&&savedFarm?.subcounty?.trim()) {
-        weatherParams.set('village',savedFarm.village.trim());
-        weatherParams.set('subcounty',savedFarm.subcounty.trim());
-        weatherParams.set('district',savedFarm.district_name||farm.district.name);
-      }
+      if(savedFarm?.subcounty?.trim()) weatherParams.set('subcounty',savedFarm.subcounty.trim());
+      if(savedFarm?.district_name||farm.district.name) weatherParams.set('district',savedFarm?.district_name||farm.district.name);
+      if(savedFarm?.village?.trim()) weatherParams.set('village',savedFarm.village.trim());
       const response=await fetch(`/api/weather?${weatherParams.toString()}`,{headers});
       if(response.status===401) throw new Error('Your session has expired. Please sign in again.');
       if(!response.ok) throw new Error('Failed to retrieve weather forecast.');
