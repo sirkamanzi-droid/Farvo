@@ -19,7 +19,8 @@
     "test:watchdog-matching": "tsx --test api/_lib/watchdogMatching.test.ts",
     "test:whatsapp": "tsx --test api/_lib/whatsapp.test.ts",
     "test:satellite": "tsx --test api/_lib/satelliteCropIntelligence.test.ts",
-    "test:satellite-collector": "tsx --test supabase/functions/watchdog-collector/satellite.test.ts"
+    "test:satellite-collector": "tsx --test supabase/functions/watchdog-collector/satellite.test.ts",
+    "test:weather": "tsx --test api/_lib/openMeteoWeather.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
