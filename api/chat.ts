@@ -347,8 +347,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const soilRows = selectedFarmContext?.soilAssessments || [];
     const farmIntelligenceRows = selectedFarmContext?.intelligenceItems || [];
 
+    const supportedV1CropNames = new Set(['beans', 'maize', 'coffee', 'banana', 'banana matooke', 'matooke', 'tomato', 'irish potato', 'potato']);
+    const isSupportedV1Crop = (value: unknown) => supportedV1CropNames.has(
+      String(value ?? '').toLowerCase().trim().replace(/[^a-z0-9]+/g, ' '),
+    );
+    const supportedFarmCropRows = farmCropRows.filter(row => isSupportedV1Crop(row.crop_name));
     const farmCropContext = farmCropRows.length
-      ? farmCropRows.map(row => ({
+      ? supportedFarmCropRows.map(row => ({
           crop: cleanLabel(row.crop_name, 'Unlabelled crop'),
           variety: row.variety ? cleanLabel(row.variety, 'not recorded') : null,
           plantingDate: row.planting_date || null,
@@ -361,7 +366,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           notes: cleanObservation(row.notes),
           recordSource: 'farmer-registered farm crop record',
         }))
-      : farmContext?.crop
+      : isSupportedV1Crop(farmContext?.crop)
         ? [{ crop: cleanLabel(farmContext.crop, 'Unspecified crop'), recordSource: 'legacy farm crop field; details not recorded' }]
         : [];
 
@@ -536,7 +541,7 @@ AGRICULTURAL SAFETY AND QUALITY
 - Use only weather measurements actually supplied. Do not infer humidity, soil temperature, soil moisture, wind gusts or other variables from general conditions. If a forecast date or value is missing, say it is unavailable; do not interpolate or fill the gap. If fewer than seven forecast days are supplied, describe only the available period rather than claiming a complete seven-day outlook.
 - Treat mapped soil nutrients and pH as estimates with their stated uncertainty. They can inform a conditional recommendation, but do not convert one mapped value into a confirmed deficiency or calculate a precise fertiliser/lime rate from it. A farmer may be offered a reasonable option to discuss with an extension officer; avoid implying it is mandatory.
 - Avoid causal leaps: do not claim acidic soil or low phosphorus automatically makes a crop more susceptible to a named disease, and do not claim wind stress means the crop needs extra nitrogen without supporting crop-stage and field evidence.
-- Omulimi's supported crop set is maize, beans, coffee, banana/plantain, tomato, potato, cassava and rice. If asked for detailed advice about another crop (for example tobacco), explain that it is outside the currently supported crop set and avoid pretending Omulimi has verified crop-specific guidance for it.
+- Omulimi V1 supports exactly six crops for crop-specific tools and matching: beans, maize, coffee, banana, tomato and Irish potato. For any other crop, explain that it is outside the six supported crops and do not present it as supported or use its records to match crop-specific advice.
 
 LANGUAGE
 - Use English unless the farmer explicitly requests another language or clearly continues in one.

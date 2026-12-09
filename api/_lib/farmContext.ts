@@ -79,9 +79,14 @@ export async function loadFarmContext(
   const normalise = (value: unknown) => typeof value === 'string'
     ? value.trim().toLocaleLowerCase().replace(/[^a-z0-9]+/g, ' ')
     : '';
-  const cropKey = (value: unknown) => normalise(value)
-    .replace(/banana matooke/g, 'banana')
-    .replace(/irish potato/g, 'potato');
+  const supportedCropKeys = new Set(['beans', 'maize', 'coffee', 'banana', 'tomato', 'potato']);
+  const cropKey = (value: unknown) => {
+    const key = normalise(value)
+      .replace(/banana matooke/g, 'banana')
+      .replace(/matooke/g, 'banana')
+      .replace(/irish potatoes?/g, 'potato');
+    return supportedCropKeys.has(key) ? key : '';
+  };
   const livestockKey = (value: unknown) => {
     const key = normalise(value);
     if (key === 'chicken' || key === 'chickens') return 'poultry';
@@ -102,9 +107,10 @@ export async function loadFarmContext(
       const area = normalise(item.metadata?.local_area);
       if (!area || !localNames.includes(area)) return false;
     }
-    const taggedCrops = Array.isArray(item.affected_crops) ? item.affected_crops.map(cropKey).filter(Boolean) : [];
+    const rawTaggedCrops = Array.isArray(item.affected_crops) ? item.affected_crops : [];
+    const taggedCrops = rawTaggedCrops.map(cropKey).filter(Boolean);
     const taggedLivestock = Array.isArray(item.affected_livestock) ? item.affected_livestock.map(livestockKey).filter(Boolean) : [];
-    if (taggedCrops.length || taggedLivestock.length) {
+    if (rawTaggedCrops.length || taggedLivestock.length) {
       const cropMatch = taggedCrops.some(tag => farmCropNames.some(name => name === tag || name.includes(tag) || tag.includes(name)));
       const livestockMatch = taggedLivestock.some(tag => farmLivestockNames.some(name => name === tag || name.includes(tag) || tag.includes(name)));
       if (!cropMatch && !livestockMatch) return false;
