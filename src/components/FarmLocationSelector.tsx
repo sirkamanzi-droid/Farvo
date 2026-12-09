@@ -15,6 +15,7 @@ export type FarmAdministrativeLocation = {
   subcountyId: string | null;
   subcountyName: string;
   parishName: string | null;
+  villageName: string | null;
   latitude: number;
   longitude: number;
   locationLabel: string;
@@ -82,16 +83,18 @@ type Props = {
   initialDistrictName?: string | null;
   initialSubcountyName?: string | null;
   initialParish?: string | null;
+  initialVillage?: string | null;
   onChange: (location: FarmAdministrativeLocation | null) => void;
 };
 
-export default function FarmLocationSelector({ initialDistrictId, initialSubcountyId, initialDistrictName, initialSubcountyName, initialParish, onChange }: Props) {
+export default function FarmLocationSelector({ initialDistrictId, initialSubcountyId, initialDistrictName, initialSubcountyName, initialParish, initialVillage, onChange }: Props) {
   const [districts, setDistricts] = useState<DistrictRecord[]>([]);
   const [subcounties, setSubcounties] = useState<AdminUnit[]>([]);
   const [districtId, setDistrictId] = useState(initialDistrictId || '');
   const [subcountyChoice, setSubcountyChoice] = useState(initialSubcountyId || '');
   const [unlistedName, setUnlistedName] = useState('');
   const [parishOrArea, setParishOrArea] = useState(initialParish || '');
+  const [villageName, setVillageName] = useState(initialVillage || '');
   const [districtCentre, setDistrictCentre] = useState<{ latitude: number; longitude: number } | null>(null);
   const [subcountyCentres, setSubcountyCentres] = useState<Map<string, { latitude: number; longitude: number }>>(new Map());
   const [loadingDistricts, setLoadingDistricts] = useState(true);
@@ -200,18 +203,20 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
       subcountyId: selectedSubcounty?.id || null,
       subcountyName: name,
       parishName: parishOrArea.trim() || null,
+      villageName: villageName.trim() || null,
       latitude: centre.latitude,
       longitude: centre.longitude,
-      locationLabel: [parishOrArea.trim(), name, selectedDistrict.name, 'Uganda'].filter(Boolean).join(', '),
+      locationLabel: [villageName.trim(), parishOrArea.trim(), name, selectedDistrict.name, 'Uganda'].filter(Boolean).join(', '),
       verificationStatus: verified ? 'verified' : 'location_unverified',
     });
-  }, [selectedDistrict, selectedSubcounty, subcountyChoice, districtCentre, subcountyCentres, unlisted, unlistedName, parishOrArea, onChange]);
+  }, [selectedDistrict, selectedSubcounty, subcountyChoice, districtCentre, subcountyCentres, unlisted, unlistedName, parishOrArea, villageName, onChange]);
 
   const chooseDistrict = (value: string) => {
     setDistrictId(value);
     setSubcountyChoice('');
     setUnlistedName('');
     setParishOrArea('');
+    setVillageName('');
     onChange(null);
   };
 
@@ -254,6 +259,9 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
       <input value={parishOrArea} onChange={event => setParishOrArea(event.target.value)} placeholder="Optional area name" className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm"/>
       <p className="mt-2 text-xs leading-5 text-[#8a6a35]">Sub-county marked “to be confirmed”. Weather will use the district centre.</p>
     </>}
+    <label className="mt-4 block text-xs font-semibold text-[#52645a]">Village or trading centre (optional)</label>
+    <input value={villageName} onChange={event => setVillageName(event.target.value)} placeholder="Enter the village where the farm is located" className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm"/>
+    <p className="mt-1 text-[11px] leading-5 text-[#66746b]">If a reliable village coordinate is available, Omulimi will use it for the forecast. Otherwise it will use the sub-county location.</p>
     {loadingCentres && selectedSubcounty && <p className="mt-2 flex items-center gap-2 text-xs text-[#66746b]"><Loader2 className="h-3.5 w-3.5 animate-spin"/>Loading sub-county location…</p>}
     {error && <p role="alert" className="mt-3 text-xs text-rose-700">{error}</p>}
     <p className="mt-3 text-[10px] text-[#879188]">Administrative reference: Uganda Open Data / UBOS and uganda-locale, CC BY 4.0.</p>
