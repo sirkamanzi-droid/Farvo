@@ -101,6 +101,9 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
     setActiveId(null);
     setMessages([]);
     setError('');
+    setSending(false);
+    setStreamingText('');
+    setInput('');
     (async () => {
       try {
         await loadConversations();
@@ -247,6 +250,7 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
     event?.preventDefault();
     const question = (preset ?? input).trim();
     if (!question || sending) return;
+    const requestFarmId = farmId;
     setError('');
     setInput('');
     setSending(true);
@@ -268,7 +272,7 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
           .single();
         if (createError) throw createError;
         conversationId = created.id;
-        setActiveId(conversationId);
+        if (activeFarmIdRef.current === requestFarmId) setActiveId(conversationId);
       }
 
       const { data: savedQuestion, error: saveUserError } = await supabase.from('kato_messages').insert({
@@ -335,7 +339,7 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
             if (typeof event.text === 'string' && event.text) {
               answer += event.text;
               streamedAnswer = answer;
-              setStreamingText(answer);
+              if (activeFarmIdRef.current === requestFarmId) setStreamingText(answer);
             }
             if (event.done) completed = true;
           }
@@ -347,7 +351,7 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
           if (typeof event.text === 'string' && event.text) {
             answer += event.text;
             streamedAnswer = answer;
-            setStreamingText(answer);
+            if (activeFarmIdRef.current === requestFarmId) setStreamingText(answer);
           }
           if (event.done) completed = true;
         }
@@ -391,22 +395,26 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
         });
       }
 
-      setMessages(prev => [...prev, savedAnswer as ChatMessage]);
+      if (activeFarmIdRef.current === requestFarmId) setMessages(prev => [...prev, savedAnswer as ChatMessage]);
       await Promise.all([
         supabase.from('kato_conversations').update({ updated_at: new Date().toISOString() }).eq('id', conversationId),
         loadConversations(),
       ]);
     } catch (err) {
-      const timedOut = err instanceof Error && (err.name === 'AbortError' || err.name.toLowerCase().includes('timeout'));
-      setStreamingText('');
-      setError(timedOut
-        ? 'Kato is taking too long to respond. Your question is saved—please try again in a moment.'
-        : err instanceof Error ? err.message : 'Kato could not reply. Please try again.');
-      // Restore the question in the composer so the farmer can retry or edit it.
-      setInput(question);
+      if (activeFarmIdRef.current === requestFarmId) {
+        const timedOut = err instanceof Error && (err.name === 'AbortError' || err.name.toLowerCase().includes('timeout'));
+        setStreamingText('');
+        setError(timedOut
+          ? 'Kato is taking too long to respond. Your question is saved—please try again in a moment.'
+          : err instanceof Error ? err.message : 'Kato could not reply. Please try again.');
+        // Restore the question in the composer so the farmer can retry or edit it.
+        setInput(question);
+      }
     } finally {
-      setStreamingText('');
-      setSending(false);
+      if (activeFarmIdRef.current === requestFarmId) {
+        setStreamingText('');
+        setSending(false);
+      }
     }
   };
 
