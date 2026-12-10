@@ -119,7 +119,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (!response.ok) {
-      console.error('Open-Meteo request failed:', response.status);
+      console.warn('Open-Meteo detailed forecast request failed; retrying with core forecast fields:', response.status);
+      const fallbackParams = new URLSearchParams({
+        latitude: String(forecastLatitude),
+        longitude: String(forecastLongitude),
+        current: 'temperature_2m,apparent_temperature,precipitation,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m',
+        daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max',
+        timezone: 'Africa/Kampala',
+        forecast_days: '7',
+      });
+      const fallbackController = new AbortController();
+      const fallbackTimeout = setTimeout(() => fallbackController.abort(), 9000);
+      try {
+        response = await fetch(`https://api.open-meteo.com/v1/forecast?${fallbackParams.toString()}`, {
+          signal: fallbackController.signal,
+          headers: { Accept: 'application/json' },
+        });
+      } finally {
+        clearTimeout(fallbackTimeout);
+      }
+    }
+
+    if (!response.ok) {
+      console.error('Open-Meteo core forecast request failed:', response.status);
       return res.status(502).json({ error: 'Weather provider is temporarily unavailable. Please try again.' });
     }
 
