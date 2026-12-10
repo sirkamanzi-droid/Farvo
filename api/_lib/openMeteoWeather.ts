@@ -70,7 +70,7 @@ export async function fetchForecastWithFallback(
   primaryUrl: string,
   fallbackUrl: string,
   fetcher: typeof fetch = fetch,
-  timeoutMs = 9000,
+  timeoutMs = 3500,
 ): Promise<Response> {
   const request = async (url: string): Promise<Response> => {
     const controller = new AbortController();
