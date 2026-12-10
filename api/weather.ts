@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from './_lib/types.js';
 import { createClient } from '@supabase/supabase-js';
 import { enforceApiRateLimit } from './_lib/rateLimit.js';
-import { buildOpenMeteoForecastParams, fetchForecastWithFallback, hourlyNumber, latestHourlyIndex } from './_lib/openMeteoWeather.js';
+import { buildOpenMeteoForecastParams, fetchForecastWithFallback, hourlyNumber, latestHourlyIndex, VILLAGE_GEOCODING_TIMEOUT_MS } from './_lib/openMeteoWeather.js';
 
 
 const villageCoordinateCache = new Map<string, { latitude: number; longitude: number; expiresAt: number }>();
@@ -14,7 +14,7 @@ async function resolveVillageCoordinates(village: string, subcounty: string, dis
 
   const params = new URLSearchParams({ name: village, count: '100', language: 'en', format: 'json', countryCode: 'UG' });
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 1000);
+  const timeout = setTimeout(() => controller.abort(), VILLAGE_GEOCODING_TIMEOUT_MS);
   try {
     const response = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${params.toString()}`, {
       signal: controller.signal,
