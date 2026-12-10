@@ -14,7 +14,7 @@ async function resolveVillageCoordinates(village: string, subcounty: string, dis
 
   const params = new URLSearchParams({ name: village, count: '100', language: 'en', format: 'json', countryCode: 'UG' });
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5000);
+  const timeout = setTimeout(() => controller.abort(), 1000);
   try {
     const response = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${params.toString()}`, {
       signal: controller.signal,
