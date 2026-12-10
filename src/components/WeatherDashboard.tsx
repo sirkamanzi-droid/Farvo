@@ -7,6 +7,7 @@ import WeatherGlyph from './WeatherGlyph';
 interface WeatherDashboardProps {
   weatherData: WeatherData;
   district: District;
+  locationLabel?: string | null;
   cropName?: string;
   onAskKato?: () => void;
 }
@@ -30,7 +31,7 @@ function formatUpdated(time: string) {
   return Number.isNaN(date.getTime()) ? 'Latest forecast' : 'Updated ' + date.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
 }
 
-export default function WeatherDashboard({ weatherData, district, cropName='Maize', onAskKato }: WeatherDashboardProps) {
+export default function WeatherDashboard({ weatherData, district, locationLabel, cropName='Maize', onAskKato }: WeatherDashboardProps) {
   const { current, daily } = weatherData;
   const today = daily[0];
   const nextFive = daily.slice(0,5);
@@ -49,7 +50,7 @@ export default function WeatherDashboard({ weatherData, district, cropName='Maiz
   return (
     <div className="px-4 sm:px-6 pb-8 flex flex-col gap-6" id="weather-dashboard-container">
       <section className="rounded-3xl bg-[#174432] p-5 text-white">
-        <div className="flex items-center gap-2 text-sm text-white/75"><MapPin className="h-4 w-4"/>{district.name} District</div>
+        <div className="flex items-center gap-2 text-sm text-white/75"><MapPin className="h-4 w-4"/>{locationLabel || `${district.name} District`}</div>
         <div className="mt-5 flex items-center gap-4">
           <WeatherGlyph code={current.weatherCode} size="lg"/>
           <div><p className="text-4xl font-semibold">{Math.round(current.temperature)}°C</p><p className="mt-1 text-sm text-white/80">{details.label}</p></div>
