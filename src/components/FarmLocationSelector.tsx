@@ -54,6 +54,8 @@ type Props = {
   initialSubcountyId?: string | null;
   initialDistrictName?: string | null;
   initialSubcountyName?: string | null;
+  initialParish?: string | null;
+  initialVillage?: string | null;
   onChange: (location: FarmAdministrativeLocation | null) => void;
 };
 
