@@ -1,3 +1,6 @@
+export const OPEN_METEO_REQUEST_TIMEOUT_MS = 3500;
+export const VILLAGE_GEOCODING_TIMEOUT_MS = 1000;
+
 export const OPEN_METEO_CURRENT_VARIABLES = [
   'temperature_2m',
   'relative_humidity_2m',
@@ -70,7 +73,7 @@ export async function fetchForecastWithFallback(
   primaryUrl: string,
   fallbackUrl: string,
   fetcher: typeof fetch = fetch,
-  timeoutMs = 3500,
+  timeoutMs = OPEN_METEO_REQUEST_TIMEOUT_MS,
 ): Promise<Response> {
   const request = async (url: string): Promise<Response> => {
     const controller = new AbortController();
