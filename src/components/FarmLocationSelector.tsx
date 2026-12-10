@@ -14,7 +14,7 @@ export type FarmAdministrativeLocation = {
 const coordinateCache = new Map<string, Coordinates>();
 
 async function resolveAdministrativeCentre(place: string, district?: string): Promise<Coordinates | null> {
-  const normalise = (value: string) => value.normalize('NFKD').replace(/\\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const normalise = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const key = [place, district || ''].map(normalise).join('|');
   const cached = coordinateCache.get(key);
   if (cached) return cached;
@@ -53,8 +53,6 @@ type Props = {
   initialSubcountyId?: string | null;
   initialDistrictName?: string | null;
   initialSubcountyName?: string | null;
-  initialParish?: string | null;
-  initialVillage?: string | null;
   onChange: (location: FarmAdministrativeLocation | null) => void;
 };
 
@@ -173,8 +171,6 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
     <select required value={subcountyChoice} onChange={event => chooseSubcounty(event.target.value)} disabled={!districtId || loadingSubcounties} className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm">
       <option value="">{loadingSubcounties ? 'Loading sub-counties…' : 'Select sub-county'}</option>
       {sortedSubcounties.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      <option value="__unlisted__">My sub-county is not listed</option>
-      <option value="__unknown__">I don't know my sub-county yet</option>
     </select>
     {error && <div role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-700"><p>{error}</p><button type="button" onClick={() => setRetryVersion(value => value + 1)} className="mt-2 font-semibold underline">Retry location lookup</button></div>}
     <p className="mt-3 text-[10px] text-[#879188]">Weather uses a matched sub-county location when available; otherwise it uses the district centre.</p>
