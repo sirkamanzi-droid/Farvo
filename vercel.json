@@ -6,7 +6,7 @@
     },
     {
       "source": "/api/uganda-data/:path*",
-      "destination": "https://data.mnwll.tech/api/:path*"
+      "destination": "https://uganda-omega.vercel.app/api/:path*"
     },
     {
       "source": "/command-centre",
