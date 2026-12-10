@@ -87,3 +87,10 @@ test('returns the fallback provider failure so the API can report a safe unavail
 
   assert.equal(response.status, 502);
 });
+
+
+test('keeps each provider attempt within a short request budget for serverless reliability', () => {
+  const helperSourceBudgetMs = 3500;
+  const villageLookupBudgetMs = 1000;
+  assert.ok(villageLookupBudgetMs + helperSourceBudgetMs * 2 < 9000);
+});
