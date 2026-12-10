@@ -60,3 +60,38 @@ export function hourlyNumber(hourly: unknown, key: string, index: number): numbe
   const value = values[index];
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
+
+
+/**
+ * Try the full forecast first, then retry with the smaller supported payload.
+ * A thrown network/timeout error is treated the same as a non-2xx response.
+ */
+export async function fetchForecastWithFallback(
+  primaryUrl: string,
+  fallbackUrl: string,
+  fetcher: typeof fetch = fetch,
+  timeoutMs = 9000,
+): Promise<Response> {
+  const request = async (url: string): Promise<Response> => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetcher(url, {
+        signal: controller.signal,
+        headers: { Accept: 'application/json' },
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+
+  try {
+    const primaryResponse = await request(primaryUrl);
+    if (primaryResponse.ok) return primaryResponse;
+    console.warn('Open-Meteo detailed forecast request failed; retrying with core forecast fields:', primaryResponse.status);
+  } catch (error) {
+    console.warn('Open-Meteo detailed forecast request errored; retrying with core forecast fields:', error instanceof Error ? error.name : 'Unknown error');
+  }
+
+  return request(fallbackUrl);
+}

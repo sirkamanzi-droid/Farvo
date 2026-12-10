@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --outfile=server.cjs",
+    "build": "npm run test:weather && vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --outfile=server.cjs",
     "start": "node server.cjs",
     "clean": "rm -rf dist server.cjs server.js",
     "lint": "tsc --noEmit",

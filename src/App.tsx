@@ -353,8 +353,10 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       if(!contextResponse.ok) throw new Error('Could not load this farm’s saved location.');
       const context=await contextResponse.json() as {farm?:{latitude?:number;longitude?:number;location_source?:string;village?:string|null;subcounty?:string|null;district_name?:string|null}};
       const savedFarm=context.farm;
-      const latitude=savedFarm?.location_source==='administrative_area'&&Number.isFinite(savedFarm.latitude)?Number(savedFarm.latitude):farm.district.latitude;
-      const longitude=savedFarm?.location_source==='administrative_area'&&Number.isFinite(savedFarm.longitude)?Number(savedFarm.longitude):farm.district.longitude;
+      const hasSavedFarmCoordinates = savedFarm?.location_source !== 'legacy_district' &&
+        Number.isFinite(savedFarm?.latitude) && Number.isFinite(savedFarm?.longitude);
+      const latitude = hasSavedFarmCoordinates ? Number(savedFarm.latitude) : farm.district.latitude;
+      const longitude = hasSavedFarmCoordinates ? Number(savedFarm.longitude) : farm.district.longitude;
       if(!Number.isFinite(latitude)||!Number.isFinite(longitude)) throw new Error('This farm does not have valid weather coordinates yet.');
       const weatherParams=new URLSearchParams({latitude:String(latitude),longitude:String(longitude)});
       if(savedFarm?.subcounty?.trim()) weatherParams.set('subcounty',savedFarm.subcounty.trim());
