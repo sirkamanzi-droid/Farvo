@@ -5,6 +5,8 @@ import {
   fetchForecastWithFallback,
   hourlyNumber,
   latestHourlyIndex,
+  OPEN_METEO_REQUEST_TIMEOUT_MS,
+  VILLAGE_GEOCODING_TIMEOUT_MS,
 } from './openMeteoWeather.ts';
 
 test('forecast request only sends supported instant variables as current conditions', () => {
@@ -93,4 +95,11 @@ test('keeps each provider attempt within a short request budget for serverless r
   const helperSourceBudgetMs = 3500;
   const villageLookupBudgetMs = 1000;
   assert.ok(villageLookupBudgetMs + helperSourceBudgetMs * 2 < 9000);
+});
+
+
+test('keeps village lookup plus both forecast attempts within a conservative serverless budget', () => {
+  assert.equal(VILLAGE_GEOCODING_TIMEOUT_MS, 1000);
+  assert.equal(OPEN_METEO_REQUEST_TIMEOUT_MS, 3500);
+  assert.ok(VILLAGE_GEOCODING_TIMEOUT_MS + OPEN_METEO_REQUEST_TIMEOUT_MS * 2 < 9000);
 });
