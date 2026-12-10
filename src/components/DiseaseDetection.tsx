@@ -392,6 +392,7 @@ export default function DiseaseDetection({
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const farmContextRequestId = useRef(0);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
 
@@ -411,8 +412,11 @@ export default function DiseaseDetection({
   };
 
   const loadFarmContext = async () => {
+    const requestId = ++farmContextRequestId.current;
     setFarmContextLoading(true);
     setFarmContextError(null);
+    setFarmCrops([]);
+    setSavedDiagnoses([]);
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
@@ -430,6 +434,7 @@ export default function DiseaseDetection({
         crops?: Array<{ id: string; crop_name: string; plot_id: string | null }>;
         cropCarePlans?: SavedDiagnosis[];
       };
+      if (requestId !== farmContextRequestId.current) return;
       const plotCrops = (context.crops || []).filter(crop => !plotId || crop.plot_id === plotId);
       const registeredNames = plotCrops.map(crop => crop.crop_name);
       const farmCropNames = registeredNames.length ? registeredNames : (!plotId && context.farm?.crop ? [context.farm.crop] : []);
@@ -441,12 +446,13 @@ export default function DiseaseDetection({
         setFarmContextError('No supported crops are registered for this farm yet. Update the farm’s crop details before starting a scan.');
       }
     } catch (error) {
+      if (requestId !== farmContextRequestId.current) return;
       console.warn('Could not load shared farm context for crop checks:', error);
       setFarmContextError(error instanceof Error ? error.message : 'Farm information is temporarily unavailable.');
       setFarmCrops([]);
       setSavedDiagnoses([]);
     } finally {
-      setFarmContextLoading(false);
+      if (requestId === farmContextRequestId.current) setFarmContextLoading(false);
     }
   };
 
