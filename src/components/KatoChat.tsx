@@ -64,6 +64,9 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
   const [onboardingLoading, setOnboardingLoading] = useState(true);
   const bottomRef = useRef<HTMLDivElement>(null);
   const lastInitialQuestion = useRef<string | null>(null);
+  const activeFarmIdRef = useRef(farmId);
+  activeFarmIdRef.current = farmId;
+  const onboardingRequestId = useRef(0);
 
   const loadConversations = useCallback(async () => {
     const { data, error: queryError } = await supabase
@@ -75,7 +78,7 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
       .limit(60);
     if (queryError) throw queryError;
     const rows = (data || []) as Conversation[];
-    setConversations(rows);
+    if (activeFarmIdRef.current === farmId) setConversations(rows);
     return rows;
   }, [userId, farmId]);
 
@@ -88,34 +91,41 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
       .order('created_at', { ascending: true })
       .limit(250);
     if (queryError) throw queryError;
-    setMessages((data || []) as ChatMessage[]);
-  }, [userId]);
+    if (activeFarmIdRef.current === farmId) setMessages((data || []) as ChatMessage[]);
+  }, [userId, farmId]);
 
   useEffect(() => {
     let cancelled = false;
+    setLoadingHistory(true);
+    setConversations([]);
+    setActiveId(null);
+    setMessages([]);
+    setError('');
     (async () => {
-      setLoadingHistory(true);
       try {
-        const rows = await loadConversations();
-        if (cancelled) return;
+        await loadConversations();
+        if (cancelled || activeFarmIdRef.current !== farmId) return;
         // Always open on a fresh chat. Older conversations remain in the menu.
         setActiveId(null);
         setMessages([]);
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load saved chats.');
+        if (!cancelled && activeFarmIdRef.current === farmId) setError(err instanceof Error ? err.message : 'Could not load saved chats.');
       } finally {
-        if (!cancelled) setLoadingHistory(false);
+        if (!cancelled && activeFarmIdRef.current === farmId) setLoadingHistory(false);
       }
     })();
     return () => { cancelled = true; };
-  }, [loadConversations, loadMessages, initialQuestion]);
+  }, [loadConversations, initialQuestion, farmId]);
 
   const loadOnboardingQuestion = useCallback(async () => {
+    const requestId = ++onboardingRequestId.current;
     setOnboardingLoading(true);
+    setOnboardingQuestion(null);
     try {
       const { data: profile, error: profileError } = await supabase.from('profiles')
         .select('created_at').eq('id', userId).single();
       if (profileError) throw profileError;
+      if (requestId !== onboardingRequestId.current || activeFarmIdRef.current !== farmId) return;
       const createdAt = new Date(profile.created_at).getTime();
       if (!Number.isFinite(createdAt) || Date.now() - createdAt > 7 * 24 * 60 * 60 * 1000) {
         setOnboardingQuestion(null);
@@ -125,6 +135,7 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
         .select('payload').eq('user_id', userId).eq('farm_id', farmId)
         .eq('event_type', 'questionnaire_answer').order('occurred_at', { ascending: true });
       if (eventError) throw eventError;
+      if (requestId !== onboardingRequestId.current || activeFarmIdRef.current !== farmId) return;
       const answered = new Set((events || []).map(item => {
         const payload = item.payload as Record<string, unknown> | null;
         return typeof payload?.question_code === 'string' ? payload.question_code : '';
@@ -137,14 +148,19 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
       ];
       setOnboardingQuestion(questions.find(question => !answered.has(question.code)) || null);
     } catch (cause) {
+      if (requestId !== onboardingRequestId.current || activeFarmIdRef.current !== farmId) return;
       console.warn('Could not load Kato onboarding question:', cause);
       setOnboardingQuestion(null);
     } finally {
-      setOnboardingLoading(false);
+      if (requestId === onboardingRequestId.current && activeFarmIdRef.current === farmId) setOnboardingLoading(false);
     }
   }, [farmId, userId]);
 
-  useEffect(() => { void loadOnboardingQuestion(); }, [loadOnboardingQuestion]);
+  useEffect(() => {
+    setOnboardingAnswer('');
+    setOnboardingQuestion(null);
+    void loadOnboardingQuestion();
+  }, [loadOnboardingQuestion, farmId]);
 
   const skipOnboardingQuestion = async () => {
     if (!onboardingQuestion) return;
