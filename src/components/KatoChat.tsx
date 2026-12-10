@@ -118,7 +118,7 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
       }
     })();
     return () => { cancelled = true; };
-  }, [loadConversations, initialQuestion, farmId]);
+  }, [loadConversations, farmId]);
 
   const loadOnboardingQuestion = useCallback(async () => {
     const requestId = ++onboardingRequestId.current;
