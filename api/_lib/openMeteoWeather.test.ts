@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildOpenMeteoForecastParams,
+  fetchForecastWithFallback,
   hourlyNumber,
   latestHourlyIndex,
 } from './openMeteoWeather.ts';
@@ -40,4 +41,49 @@ test('missing optional soil/hourly values do not throw or become fabricated meas
   assert.equal(hourlyNumber({}, 'soil_temperature_6cm', 0), null);
   assert.equal(hourlyNumber({ evapotranspiration: [null] }, 'evapotranspiration', 0), null);
   assert.equal(hourlyNumber({}, 'evapotranspiration', -1), null);
+});
+
+
+test('retries the core forecast when the detailed request returns a non-OK response', async () => {
+  const calls: string[] = [];
+  const response = await fetchForecastWithFallback(
+    'https://weather.test/detailed',
+    'https://weather.test/core',
+    async (url) => {
+      calls.push(String(url));
+      return new Response('{}', { status: calls.length === 1 ? 503 : 200 });
+    },
+    100,
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls, ['https://weather.test/detailed', 'https://weather.test/core']);
+});
+
+test('retries the core forecast when the detailed request throws a network error', async () => {
+  const calls: string[] = [];
+  const response = await fetchForecastWithFallback(
+    'https://weather.test/detailed',
+    'https://weather.test/core',
+    async (url) => {
+      calls.push(String(url));
+      if (calls.length === 1) throw new TypeError('network unavailable');
+      return new Response('{}', { status: 200 });
+    },
+    100,
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls, ['https://weather.test/detailed', 'https://weather.test/core']);
+});
+
+test('returns the fallback provider failure so the API can report a safe unavailable response', async () => {
+  const response = await fetchForecastWithFallback(
+    'https://weather.test/detailed',
+    'https://weather.test/core',
+    async () => new Response('{}', { status: 502 }),
+    100,
+  );
+
+  assert.equal(response.status, 502);
 });
