@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MapPin } from 'lucide-react';
+import { DISTRICTS } from '../data/districts';
 
 type AdminUnit = { id: string; name: string };
 type DistrictRecord = { id: string; name: string; region_id: string; confidence?: string };
@@ -111,13 +112,16 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
       if (cancelled) return;
       const rows = Array.isArray(units?.items) ? units.items.filter((item: AdminUnit) => item.id && item.name) : [];
       setSubcounties(rows.sort((x: AdminUnit, y: AdminUnit) => x.name.localeCompare(y.name)));
-      setDistrictCentre(centre);
+      const knownDistrict = selectedDistrict ? DISTRICTS.find(item => item.name.toLowerCase() === selectedDistrict.name.toLowerCase()) : null;
+      const resolvedCentre = centre || (knownDistrict && Number.isFinite(knownDistrict.latitude) && Number.isFinite(knownDistrict.longitude)
+        ? { latitude: knownDistrict.latitude, longitude: knownDistrict.longitude } : null);
+      setDistrictCentre(resolvedCentre);
       if (restore && initialSubcountyId && rows.some((item: AdminUnit) => item.id === initialSubcountyId)) setSubcountyChoice(initialSubcountyId);
       else if (restore && initialSubcountyName) {
         const match = rows.find((item: AdminUnit) => item.name.toLowerCase() === initialSubcountyName.toLowerCase());
         if (match) setSubcountyChoice(match.id);
       }
-      if (!centre) setError('We could not locate this district automatically. Retry the lookup before saving the farm.');
+      if (!resolvedCentre) setError('We could not locate this district automatically. Retry the lookup before saving the farm.');
     }).catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Could not load this district.'); })
       .finally(() => { if (!cancelled) setLoadingSubcounties(false); });
     return () => { cancelled = true; };
