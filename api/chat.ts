@@ -57,6 +57,21 @@ async function streamGroqModel(
   let answer = '';
   let emitted = false;
 
+  // Groq enforces an 8,000-token-per-minute request budget on this tier.
+  // Keep both the core behaviour and the verified farm context while
+  // bounding the prompt and conversation before every provider attempt.
+  const compactSystemInstruction = systemInstruction.length > 14000
+    ? `${systemInstruction.slice(0, 7000)}\n\n[Additional long instructions and context compacted to fit the provider budget.]\n\n${systemInstruction.slice(-7000)}`
+    : systemInstruction;
+  const compactMessages: typeof messages = [];
+  let remainingMessageChars = 4500;
+  for (const message of messages.slice(-6).reverse()) {
+    if (remainingMessageChars <= 0) break;
+    const content = message.content.slice(-remainingMessageChars);
+    compactMessages.unshift({ role: message.role, content });
+    remainingMessageChars -= content.length;
+  }
+
   try {
     const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -67,14 +82,14 @@ async function streamGroqModel(
       body: JSON.stringify({
         model,
         messages: [
-          { role: 'system', content: systemInstruction },
-          ...messages,
+          { role: 'system', content: compactSystemInstruction },
+          ...compactMessages,
         ],
         stream: true,
         temperature: 0.2,
         reasoning_effort: 'low',
         include_reasoning: false,
-        max_completion_tokens: 1400,
+        max_completion_tokens: 700,
       }),
       signal: controller.signal,
     });
