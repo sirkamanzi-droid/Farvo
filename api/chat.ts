@@ -268,7 +268,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const rawMessages = body.messages;
-    if (!Array.isArray(rawMessages) || rawMessages.length === 0 || rawMessages.length > 12) {
+    if (!Array.isArray(rawMessages) || rawMessages.length === 0 || rawMessages.length > 8) {
       return res.status(400).json({ error: 'Please send a valid question to Kato.' });
     }
 
@@ -317,7 +317,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const farmEventRows = selectedFarmContext?.farmEvents || [];
     const linkedMessageIds = [...new Set(farmEventRows
       .filter((event: any) => event.source_record_type === 'kato_messages' && typeof event.source_record_id === 'string')
-      .slice(0, 24)
+      .slice(0, 10)
       .map((event: any) => event.source_record_id as string))];
     const linkedMessageMap = new Map<string, { role: string; content: string }>();
     if (linkedMessageIds.length) {
@@ -401,9 +401,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       previousFarmingServiceFeedback: cleanObservation(farmContext.previous_farming_service_feedback),
     } : null;
 
-    const farmIntelligenceContext = farmIntelligenceRows.slice(0, 12).map(item => ({
+    const farmIntelligenceContext = farmIntelligenceRows.slice(0, 6).map(item => ({
       title: cleanLabel(item.title, 'Untitled intelligence item'),
-      summary: cleanObservation(item.summary) || null,
+      summary: (cleanObservation(item.summary) || '').slice(0, 500) || null,
       category: item.category,
       source: cleanLabel(item.source_name, 'Source not recorded'),
       sourceUrl: item.canonical_url,
@@ -414,9 +414,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       confidence: item.confidence === null ? null : Number(item.confidence),
     }));
 
-    const farmEventContext = buildFarmMemoryTimeline(farmEventsWithMessages, 60);
+    const farmEventContext = buildFarmMemoryTimeline(farmEventsWithMessages, 10);
 
-    const soilContext = (soilRows || []).map(row => ({
+    const soilContext = (soilRows || []).slice(0, 5).map(row => ({
       crop: row.crop,
       assessmentType: row.mode === 'tested' ? 'measured soil test' : 'guided field observations (not a lab test)',
       measuredPH: row.measured_ph === null ? null : Number(row.measured_ph),
@@ -426,7 +426,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ? row.findings.slice(0, 8).map(cleanObservation).filter((item): item is string => Boolean(item))
         : [],
       recordedAt: row.created_at,
-      savedSoilReport: typeof row.ai_report === 'string' ? row.ai_report.slice(0, 2400) : null,
+      savedSoilReport: typeof row.ai_report === 'string' ? row.ai_report.slice(0, 900) : null,
       isdaSoil: row.weather_snapshot && typeof row.weather_snapshot === 'object' &&
         !Array.isArray(row.weather_snapshot)
         ? (row.weather_snapshot as Record<string, any>).isdaSoil ?? null
