@@ -302,11 +302,11 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
           body: JSON.stringify({
             messages: onboardingPrompt
               ? [
-                  ...history.slice(-12, -1).map(({ role, content }) => ({ role, content })),
+                  ...history.slice(-8, -1).map(({ role, content }) => ({ role, content })),
                   { role: 'assistant', content: onboardingPrompt },
                   { role: 'user', content: question },
                 ]
-              : history.slice(-12).map(({ role, content }) => ({ role, content })),
+              : history.slice(-8).map(({ role, content }) => ({ role, content })),
             farmId,
             plotId,
             districtName: district.name,
