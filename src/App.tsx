@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
+import { recordFarmEvent } from './lib/farmEvents';
 import AuthScreen from './components/AuthScreen';
 import FarmerIdentityReview from './components/FarmerIdentityReview';
 import AccountScreen from './components/AccountScreen';
@@ -411,6 +412,26 @@ function AuthenticatedApp({ userId }: { userId: string }) {
         await saveFarmAssets(userId,savedFarm.id,result.crops,result.livestock,null);
         await saveFarmQuestionnaire(userId,savedFarm.id,result.farmQuestionnaire);
         await saveFarmCropDetails(userId,savedFarm.id,null,result.cropDetails);
+        // Capture the farmer's starting crop/livestock baseline in the append-only memory timeline.
+        const memoryWrites = [
+          recordFarmEvent({
+            userId, farmId: savedFarm.id, eventType: 'crop_update', source: 'farmer',
+            payload: {
+              action: 'farm_registration',
+              crop_names: result.crops.slice(0, 12),
+              change_summary: 'Initial registered crop records for this farm.',
+            },
+          }),
+          ...(result.livestock.length ? [recordFarmEvent({
+            userId, farmId: savedFarm.id, eventType: 'livestock_update', source: 'farmer',
+            payload: {
+              action: 'farm_registration',
+              livestock_species: result.livestock.slice(0, 12).map(item => item.species),
+              change_summary: 'Initial registered livestock records for this farm.',
+            },
+          })] : []),
+        ];
+        await Promise.all(memoryWrites);
       } catch(error) {
         await deleteFarm(userId,savedFarm.id).catch(()=>undefined);
         throw error;
@@ -446,6 +467,26 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       await syncFarmLivestock(userId,savedFarm.id,result.livestock);
       await saveFarmQuestionnaire(userId,savedFarm.id,result.farmQuestionnaire);
       await saveFarmCropDetails(userId,savedFarm.id,null,result.cropDetails);
+      // Keep a dated snapshot whenever the farmer edits the farm's registered assets.
+      const memoryWrites = [
+        recordFarmEvent({
+          userId, farmId: savedFarm.id, eventType: 'crop_update', source: 'farmer',
+          payload: {
+            action: 'farm_records_updated',
+            crop_names: result.crops.slice(0, 12),
+            change_summary: 'Farmer updated the registered crop records.',
+          },
+        }),
+        ...(result.livestock.length ? [recordFarmEvent({
+          userId, farmId: savedFarm.id, eventType: 'livestock_update', source: 'farmer',
+          payload: {
+            action: 'farm_records_updated',
+            livestock_species: result.livestock.slice(0, 12).map(item => item.species),
+            change_summary: 'Farmer updated the registered livestock records.',
+          },
+        })] : []),
+      ];
+      await Promise.all(memoryWrites);
       setFarms(current=>current.map(item=>item.id===savedFarm.id?savedFarm:item));
     } else {
       throw new Error('This farm setup action is not supported.');
