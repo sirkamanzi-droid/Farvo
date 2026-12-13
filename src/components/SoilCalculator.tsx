@@ -217,25 +217,29 @@ export default function SoilCalculator({ userId, farmId, plotId, initialCrop, in
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
       if (sessionError || !token) throw new Error('Please sign in again to create a soil report.');
-      const weatherResponse = await fetch(`/api/weather?latitude=${latitude}&longitude=${longitude}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!weatherResponse.ok) {
-        const body = await weatherResponse.json().catch(() => ({}));
+      const requestHeaders = { Authorization: `Bearer ${token}` };
+      // Weather and mapped soil data are independent lookups; fetch them together
+      // so a slow iSDAsoil response does not delay the weather result.
+      const [weatherResult, soilResult] = await Promise.all([
+        fetch(`/api/weather?latitude=${latitude}&longitude=${longitude}`, { headers: requestHeaders }),
+        fetch(`/api/soil?latitude=${latitude}&longitude=${longitude}`, { headers: requestHeaders })
+          .then(async response => ({
+            response,
+            payload: await response.json().catch(() => ({})),
+          }))
+          .catch(error => ({ response: null, payload: { error: error instanceof Error ? error.message : 'iSDAsoil lookup failed.' } })),
+      ]);
+      if (!weatherResult.ok) {
+        const body = await weatherResult.json().catch(() => ({}));
         throw new Error(body.error || 'Weather and soil conditions are unavailable right now.');
       }
-      const weatherData = await weatherResponse.json() as WeatherSnapshot;
+      const weatherData = await weatherResult.json() as WeatherSnapshot;
       let soilProfile: IsdaSoilProfile | null = null;
-      const soilResponse = await fetch(`/api/soil?latitude=${latitude}&longitude=${longitude}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (soilResponse.ok) {
-        const soilPayload = await soilResponse.json() as IsdaSoilProfile;
-        soilProfile = soilPayload;
+      if (soilResult.response?.ok) {
+        soilProfile = soilResult.payload as IsdaSoilProfile;
       } else {
-        const soilPayload = await soilResponse.json().catch(() => ({}));
-        console.warn('iSDAsoil lookup unavailable:', soilPayload.error || soilResponse.status);
-        setError(soilPayload.error || 'iSDAsoil data is not connected yet. This report will use weather and field observations only.');
+        console.warn('iSDAsoil lookup unavailable:', soilResult.payload?.error || soilResult.response?.status || 'network error');
+        setError(soilResult.payload?.error || 'iSDAsoil data is not connected yet. This report will use weather and field observations only.');
       }
       const combinedWeather: WeatherSnapshot = { ...weatherData, isdaSoil: soilProfile };
       setWeather(combinedWeather);
