@@ -220,14 +220,28 @@ export default function SoilCalculator({ userId, farmId, plotId, initialCrop, in
       const requestHeaders = { Authorization: `Bearer ${token}` };
       // Weather and mapped soil data are independent lookups; fetch them together
       // so a slow iSDAsoil response does not delay the weather result.
+      const soilController = new AbortController();
+      const soilTimeout = window.setTimeout(() => soilController.abort(), 8000);
+      const soilLookup = fetch(`/api/soil?latitude=${latitude}&longitude=${longitude}`, {
+        headers: requestHeaders,
+        signal: soilController.signal,
+      })
+        .then(async response => ({
+          response,
+          payload: await response.json().catch(() => ({})),
+        }))
+        .catch(error => ({
+          response: null,
+          payload: {
+            error: error instanceof Error && error.name === 'AbortError'
+              ? 'Mapped soil lookup timed out. This report will continue without mapped soil estimates.'
+              : error instanceof Error ? error.message : 'iSDAsoil lookup failed.',
+          },
+        }))
+        .finally(() => window.clearTimeout(soilTimeout));
       const [weatherResult, soilResult] = await Promise.all([
         fetch(`/api/weather?latitude=${latitude}&longitude=${longitude}`, { headers: requestHeaders }),
-        fetch(`/api/soil?latitude=${latitude}&longitude=${longitude}`, { headers: requestHeaders })
-          .then(async response => ({
-            response,
-            payload: await response.json().catch(() => ({})),
-          }))
-          .catch(error => ({ response: null, payload: { error: error instanceof Error ? error.message : 'iSDAsoil lookup failed.' } })),
+        soilLookup,
       ]);
       if (!weatherResult.ok) {
         const body = await weatherResult.json().catch(() => ({}));
