@@ -83,7 +83,8 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
       })
       .then((data: DistrictRecord[]) => {
         if (cancelled) return;
-        const rows = Array.isArray(data) ? data.filter(item => item.confidence === 'verified' && item.id?.startsWith('district:')) : [];
+        const rows = Array.isArray(data) ? data.filter(item => item.id?.startsWith('district:') && item.name && item.confidence !== 'unverified') : [];
+        if (!rows.length) throw new Error('The district service returned no usable districts. Please retry.');
         setDistricts(rows.sort((a, b) => a.name.localeCompare(b.name)));
         if (initialDistrictId && rows.some(item => item.id === initialDistrictId)) setDistrictId(initialDistrictId);
         else if (initialDistrictName) {
@@ -104,27 +105,36 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
     setLoadingSubcounties(true); setError('');
     const restore = districtId === initialDistrictId || selectedDistrict?.name.toLowerCase() === initialDistrictName?.toLowerCase();
     setSubcountyChoice(restore ? initialSubcountyId || '' : '');
-    Promise.all([
-      fetch(`/api/uganda-data/units?level=subcounty&districtId=${encodeURIComponent(districtId)}&pageSize=500`).then(response => {
+    fetch(`/api/uganda-data/units?level=subcounty&districtId=${encodeURIComponent(districtId)}&pageSize=500`)
+      .then(response => {
         if (!response.ok) throw new Error('Could not load sub-counties for this district. Check your connection and retry.');
         return response.json();
-      }),
-      selectedDistrict ? resolveAdministrativeCentre(selectedDistrict.name) : Promise.resolve(null),
-    ]).then(([units, centre]) => {
-      if (cancelled) return;
-      const rows = Array.isArray(units?.items) ? units.items.filter((item: AdminUnit) => item.id && item.name) : [];
-      setSubcounties(rows.sort((x: AdminUnit, y: AdminUnit) => x.name.localeCompare(y.name)));
-      const knownDistrict = selectedDistrict ? DISTRICTS.find(item => item.name.toLowerCase() === selectedDistrict.name.toLowerCase()) : null;
-      const resolvedCentre = centre || (knownDistrict && Number.isFinite(knownDistrict.latitude) && Number.isFinite(knownDistrict.longitude)
-        ? { latitude: knownDistrict.latitude, longitude: knownDistrict.longitude } : null);
-      setDistrictCentre(resolvedCentre);
-      if (restore && initialSubcountyId && rows.some((item: AdminUnit) => item.id === initialSubcountyId)) setSubcountyChoice(initialSubcountyId);
-      else if (restore && initialSubcountyName) {
-        const match = rows.find((item: AdminUnit) => item.name.toLowerCase() === initialSubcountyName.toLowerCase());
-        if (match) setSubcountyChoice(match.id);
-      }
-      if (!resolvedCentre) setError('We could not locate this district automatically. Retry the lookup before saving the farm.');
-    }).catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Could not load this district.'); })
+      })
+      .then(units => {
+        if (cancelled) return;
+        const rows = Array.isArray(units?.items) ? units.items.filter((item: AdminUnit) => item.id && item.name) : [];
+        if (!rows.length) throw new Error('No sub-counties were returned for this district. Please retry.');
+        setSubcounties(rows.sort((x: AdminUnit, y: AdminUnit) => x.name.localeCompare(y.name)));
+        const knownDistrict = selectedDistrict ? DISTRICTS.find(item => item.name.toLowerCase() === selectedDistrict.name.toLowerCase()) : null;
+        const knownCentre = knownDistrict && Number.isFinite(knownDistrict.latitude) && Number.isFinite(knownDistrict.longitude)
+          ? { latitude: knownDistrict.latitude, longitude: knownDistrict.longitude } : null;
+        setDistrictCentre(knownCentre);
+        if (restore && initialSubcountyId && rows.some((item: AdminUnit) => item.id === initialSubcountyId)) setSubcountyChoice(initialSubcountyId);
+        else if (restore && initialSubcountyName) {
+          const match = rows.find((item: AdminUnit) => item.name.toLowerCase() === initialSubcountyName.toLowerCase());
+          if (match) setSubcountyChoice(match.id);
+        }
+        // Resolve an uncommon district centre in the background; never hold up the
+        // sub-county dropdown while the external geocoder responds.
+        if (!knownCentre && selectedDistrict) {
+          void resolveAdministrativeCentre(selectedDistrict.name).then(centre => {
+            if (!cancelled) {
+              setDistrictCentre(centre);
+              if (!centre) setError('We could not locate this district automatically. Retry the lookup before saving the farm.');
+            }
+          });
+        }
+      }).catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Could not load this district.'); })
       .finally(() => { if (!cancelled) setLoadingSubcounties(false); });
     return () => { cancelled = true; };
   }, [districtId, initialSubcountyId, initialSubcountyName, initialDistrictId, initialDistrictName, onChange, selectedDistrict?.name, retryVersion]);
