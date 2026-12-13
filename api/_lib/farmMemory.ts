@@ -17,7 +17,7 @@ const detailKeys = [
   'question_code', 'action', 'kind', 'care_plan_id', 'diagnosis_status', 'priority_title', 'evidence_type',
   'confidence_score', 'message_length', 'skipped', 'answer', 'observations', 'area_share_percent', 'animal_count', 'species',
   'status', 'reason', 'district_name', 'variety', 'planting_date', 'growth_stage', 'input_source', 'fertiliser_manure_applied',
-  'crop_names', 'livestock_species', 'change_summary',
+  'crop_names', 'livestock_species', 'crop_details_summary', 'livestock_summary', 'change_summary',
 ] as const;
 
 function cleanText(value: unknown, limit = 700): string | null {
@@ -40,7 +40,7 @@ export function buildFarmMemoryTimeline(events: FarmMemoryEvent[], limit = 40) {
     for (const key of detailKeys) {
       const value = payload[key];
       if (typeof value === 'string') {
-        const cleaned = cleanText(value, key === 'answer' || key === 'observations' || key === 'advice' || key === 'recommendation' || key === 'reply' || key === 'change_summary' ? 1200 : 240);
+        const cleaned = cleanText(value, key === 'answer' || key === 'observations' || key === 'advice' || key === 'recommendation' || key === 'reply' || key === 'change_summary' || key === 'crop_details_summary' || key === 'livestock_summary' ? 1800 : 240);
         if (cleaned) details[key] = cleaned;
       } else if (Array.isArray(value) && value.every(item => typeof item === 'string')) {
         const cleaned = cleanText(value.slice(0, 12).join(', '), 400);
