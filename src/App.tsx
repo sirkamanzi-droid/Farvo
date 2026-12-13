@@ -348,27 +348,21 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       const {data:{session},error:sessionError}=await supabase.auth.getSession();
       if(sessionError||!session) throw new Error('Please sign in again to view weather.');
       const headers={Authorization:`Bearer ${session.access_token}`};
-      const contextResponse=await fetch(`/api/farm-context?farmId=${encodeURIComponent(farm.id)}`,{headers,cache:'no-store'});
-      if(contextResponse.status===401) throw new Error('Your session has expired. Please sign in again.');
-      if(!contextResponse.ok) throw new Error('Could not load this farm’s saved location.');
-      const context=await contextResponse.json() as {farm?:{latitude?:number;longitude?:number;location_source?:string;village?:string|null;subcounty?:string|null;district_name?:string|null}};
-      const savedFarm=context.farm;
-      const hasSavedFarmCoordinates = savedFarm?.location_source !== 'legacy_district' &&
-        Number.isFinite(savedFarm?.latitude) && Number.isFinite(savedFarm?.longitude);
-      const latitude = hasSavedFarmCoordinates ? Number(savedFarm.latitude) : farm.district.latitude;
-      const longitude = hasSavedFarmCoordinates ? Number(savedFarm.longitude) : farm.district.longitude;
+      const hasSavedFarmCoordinates = farm.locationSource !== 'legacy_district' &&
+        Number.isFinite(farm.latitude) && Number.isFinite(farm.longitude);
+      const latitude = hasSavedFarmCoordinates ? Number(farm.latitude) : farm.district.latitude;
+      const longitude = hasSavedFarmCoordinates ? Number(farm.longitude) : farm.district.longitude;
       if(!Number.isFinite(latitude)||!Number.isFinite(longitude)) throw new Error('This farm does not have valid weather coordinates yet.');
       const weatherParams=new URLSearchParams({latitude:String(latitude),longitude:String(longitude)});
-      if(savedFarm?.subcounty?.trim()) weatherParams.set('subcounty',savedFarm.subcounty.trim());
-      if(savedFarm?.district_name||farm.district.name) weatherParams.set('district',savedFarm?.district_name||farm.district.name);
-      if(savedFarm?.village?.trim()) weatherParams.set('village',savedFarm.village.trim());
-      const response=await fetch(`/api/weather?${weatherParams.toString()}`,{headers});
+      if(farm.subcounty?.trim()) weatherParams.set('subcounty',farm.subcounty.trim());
+      weatherParams.set('district',farm.district.name);
+      const response=await fetch(`/api/weather?${weatherParams.toString()}`,{headers,cache:'no-store'});
       if(response.status===401) throw new Error('Your session has expired. Please sign in again.');
       if(!response.ok) throw new Error('Failed to retrieve weather forecast.');
       const result=await response.json() as WeatherData & {locationLabel?:string};
       if(requestId!==weatherRequestId.current) return;
       setWeatherData(result); setWeatherFarmId(farm.id);
-      setWeatherLocationLabel(result.locationLabel || (savedFarm?.subcounty ? 'Sub-county forecast' : 'District-centre forecast'));
+      setWeatherLocationLabel(result.locationLabel || (farm.subcounty ? 'Sub-county forecast' : 'District-centre forecast'));
     } catch(err:unknown) {
       if(requestId!==weatherRequestId.current) return;
       console.error('Weather fetch error:',err);
