@@ -428,7 +428,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
             payload: {
               action: 'farm_registration',
               livestock_species: result.livestock.slice(0, 12).map(item => item.species),
-              livestock_summary: result.livestock.slice(0, 8).map(item => [item.species, item.animalCount === null ? null : `count ${item.animalCount}`, item.productionPurpose ? `purpose ${item.productionPurpose}` : null, item.cattleStatus ? `status ${item.cattleStatus}` : null, item.ageGroup ? `age ${item.ageGroup}` : null, item.vaccinatedThisYear === null ? null : `vaccinated this year: ${item.vaccinatedThisYear ? 'yes' : 'no'}`, item.vaccinationDetails ? `vaccination details: ${item.vaccinationDetails}` : null].filter(Boolean).join('; ')).join(' | '),
+              livestock_summary: result.livestock.slice(0, 8).map(item => [item.species, item.animalCount === null ? null : `count ${item.animalCount}`, item.cattleStatus ? `status ${item.cattleStatus}` : null, item.ageGroup ? `age ${item.ageGroup}` : null, item.vaccinatedThisYear === null ? null : `vaccinated this year: ${item.vaccinatedThisYear ? 'yes' : 'no'}`, item.vaccinationDetails ? `vaccination details: ${item.vaccinationDetails}` : null].filter(Boolean).join('; ')).join(' | '),
               change_summary: 'Initial registered livestock records for this farm.',
             },
           })] : []),
@@ -485,7 +485,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
           payload: {
             action: 'farm_records_updated',
             livestock_species: result.livestock.slice(0, 12).map(item => item.species),
-            livestock_summary: result.livestock.slice(0, 8).map(item => [item.species, item.animalCount === null ? null : `count ${item.animalCount}`, item.productionPurpose ? `purpose ${item.productionPurpose}` : null, item.cattleStatus ? `status ${item.cattleStatus}` : null, item.ageGroup ? `age ${item.ageGroup}` : null, item.vaccinatedThisYear === null ? null : `vaccinated this year: ${item.vaccinatedThisYear ? 'yes' : 'no'}`, item.vaccinationDetails ? `vaccination details: ${item.vaccinationDetails}` : null].filter(Boolean).join('; ')).join(' | '),
+            livestock_summary: result.livestock.slice(0, 8).map(item => [item.species, item.animalCount === null ? null : `count ${item.animalCount}`, item.cattleStatus ? `status ${item.cattleStatus}` : null, item.ageGroup ? `age ${item.ageGroup}` : null, item.vaccinatedThisYear === null ? null : `vaccinated this year: ${item.vaccinatedThisYear ? 'yes' : 'no'}`, item.vaccinationDetails ? `vaccination details: ${item.vaccinationDetails}` : null].filter(Boolean).join('; ')).join(' | '),
             change_summary: 'Farmer updated the registered livestock records.',
           },
         })] : []),
