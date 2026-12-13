@@ -111,8 +111,8 @@ async function generateKatoCareGuidance(input: { farmId: string; cropName: strin
 function BrandHeader({ onOpenAccount }: { onOpenAccount: () => void }) {
   return <header className="sticky top-0 z-30 border-b border-white/5 bg-[#071711]/90 px-4 py-3 text-white backdrop-blur-xl sm:px-6">
     <div className="mx-auto flex w-full max-w-3xl items-center gap-3">
-      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#173d2b] ring-1 ring-[#6eaa72]/30"><Sprout className="h-5 w-5 text-[#a6e879]" /></div>
-      <span className="text-[19px] font-semibold tracking-[-0.04em] text-[#f3f5ed]">Omulimi</span>
+      <img src="/omulimi-logo.jpg" alt="Omulimi" className="h-9 w-[54px] rounded-lg object-contain" />
+      <span className="sr-only">Omulimi</span>
       <span className="ml-1 hidden text-[10px] font-medium uppercase tracking-[0.2em] text-[#789486] sm:inline">Agricultural intelligence</span>
       <button type="button" onClick={onOpenAccount} aria-label="Open account" className="ml-auto flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#dce9df] transition hover:bg-white/10"><UserRound className="h-[17px] w-[17px]" /></button>
     </div>
@@ -130,7 +130,7 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
   const location = [farm.subcounty, farm.district.name].filter(Boolean).join(', ');
   return <div className="min-h-[calc(100dvh-124px)] bg-[#071711] pb-8 text-[#f2f5ef]">
     <section className="relative isolate overflow-hidden">
-      <img src="/farm-background.webp" alt="" className="absolute inset-0 -z-20 h-full w-full object-cover object-center" />
+      <img src="/farm-background.jpg" alt="" className="absolute inset-0 -z-20 h-full w-full object-cover object-center" />
       <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#06150f]/95 via-[#06150f]/75 to-[#06150f]/25" />
       <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#071711] via-transparent to-[#071711]/20" />
       <div className="mx-auto max-w-3xl px-5 pb-8 pt-8 sm:px-6 sm:pt-10">
@@ -154,18 +154,18 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
       <section className="relative overflow-hidden rounded-[26px] border border-[#52785f]/35 bg-[#10251b] p-4 sm:p-5">
         <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-[#78bd63]/10 blur-3xl" />
         <div className="relative flex items-center gap-3">
-          <div className="h-[76px] w-[76px] shrink-0 overflow-hidden rounded-2xl bg-[#e9eee4] p-1"><img src="/kato-mascot.webp" alt="Kato, Omulimi's agricultural assistant" className="h-full w-full object-contain" /></div>
+          <div className="h-[76px] w-[76px] shrink-0 overflow-hidden rounded-2xl bg-[#e9eee4] p-1"><img src="/kato-mascot.jpg" alt="Kato, Omulimi's agricultural assistant" className="h-full w-full object-contain" /></div>
           <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#a9d98e]">Kato's insight</span><span className="h-1.5 w-1.5 rounded-full bg-[#a9d98e]" /></div><p className="mt-1 text-sm font-medium leading-5 text-[#f2f5ef]">Your farm intelligence, in one conversation.</p><p className="mt-1 text-xs leading-5 text-[#a8bdb0]">Ask about {farm.crop || 'your crops'}, today's conditions or what to focus on next.</p></div>
         </div>
         <button type="button" onClick={onOpenKato} className="relative mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#a7d879] px-4 py-3 text-sm font-semibold text-[#102419] transition hover:bg-[#b9e58f]">Talk to Kato <ArrowUpRight className="h-4 w-4" /></button>
       </section>
       <section className="grid grid-cols-2 gap-3">
         <button type="button" onClick={onOpenUpdates} className="group overflow-hidden rounded-[22px] border border-white/10 bg-[#10231b] text-left transition hover:border-[#d38b70]/45">
-          <div className="relative h-[104px] overflow-hidden"><img src="/crop-alert.webp" alt="Close-up of a maize leaf" className="h-full w-full object-cover opacity-75 transition duration-500 group-hover:scale-105" /><div className="absolute inset-0 bg-gradient-to-t from-[#10231b] via-transparent to-black/5" /><span className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/35 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-white">Farm watch</span></div>
+          <div className="relative h-[104px] overflow-hidden"><img src="/crop-alert.jpg" alt="Close-up of a maize leaf" className="h-full w-full object-cover opacity-75 transition duration-500 group-hover:scale-105" /><div className="absolute inset-0 bg-gradient-to-t from-[#10231b] via-transparent to-black/5" /><span className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/35 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-white">Farm watch</span></div>
           <div className="px-3 pb-4 pt-1"><p className="text-sm font-semibold text-white">Risks & alerts</p><p className="mt-1 text-[11px] leading-4 text-[#9db2a4]">Review verified updates for your farm.</p><span className="mt-3 inline-flex items-center gap-1 text-[10px] font-semibold text-[#e1a38a]">Open updates <ChevronRight className="h-3 w-3" /></span></div>
         </button>
         <button type="button" onClick={onOpenUpdates} className="group overflow-hidden rounded-[22px] border border-white/10 bg-[#10231b] text-left transition hover:border-[#a7d879]/45">
-          <div className="relative h-[104px] overflow-hidden"><img src="/farm-opportunity.webp" alt="Harvest-ready maize cobs" className="h-full w-full object-cover opacity-75 transition duration-500 group-hover:scale-105" /><div className="absolute inset-0 bg-gradient-to-t from-[#10231b] via-transparent to-black/5" /><span className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/35 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-white">Opportunity radar</span></div>
+          <div className="relative h-[104px] overflow-hidden"><img src="/farm-opportunity.jpg" alt="Harvest-ready maize cobs" className="h-full w-full object-cover opacity-75 transition duration-500 group-hover:scale-105" /><div className="absolute inset-0 bg-gradient-to-t from-[#10231b] via-transparent to-black/5" /><span className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/35 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-white">Opportunity radar</span></div>
           <div className="px-3 pb-4 pt-1"><p className="text-sm font-semibold text-white">Opportunities</p><p className="mt-1 text-[11px] leading-4 text-[#9db2a4]">Discover relevant market and farming opportunities.</p><span className="mt-3 inline-flex items-center gap-1 text-[10px] font-semibold text-[#b9e58f]">Explore updates <ChevronRight className="h-3 w-3" /></span></div>
         </button>
       </section>
@@ -179,7 +179,7 @@ function FarmOverview({ farm, onManage }: { farm: Farm; onManage: () => void }) 
     <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#9acb82]">YOUR FARM PROFILE</p>
     <h1 className="mt-2 text-3xl font-semibold tracking-[-0.04em]">My Farm</h1>
     <div className="mt-6 overflow-hidden rounded-[26px] border border-white/10 bg-[#10251b]">
-      <div className="relative h-36"><img src="/farm-background.webp" alt="" className="h-full w-full object-cover opacity-70"/><div className="absolute inset-0 bg-gradient-to-t from-[#10251b] to-transparent"/><div className="absolute bottom-4 left-4"><p className="text-xs text-white/70">{location}</p><h2 className="mt-1 text-xl font-semibold text-white">{farm.label || 'My farm'}</h2></div></div>
+      <div className="relative h-36"><img src="/farm-background.jpg" alt="" className="h-full w-full object-cover opacity-70"/><div className="absolute inset-0 bg-gradient-to-t from-[#10251b] to-transparent"/><div className="absolute bottom-4 left-4"><p className="text-xs text-white/70">{location}</p><h2 className="mt-1 text-xl font-semibold text-white">{farm.label || 'My farm'}</h2></div></div>
       <div className="grid grid-cols-2 gap-3 p-4">
         <div className="rounded-2xl bg-white/5 p-3"><p className="text-[10px] uppercase tracking-wider text-[#8ea899]">Primary crop</p><p className="mt-1 text-base font-semibold text-white">{farm.crop || 'Not recorded'}</p></div>
         <div className="rounded-2xl bg-white/5 p-3"><p className="text-[10px] uppercase tracking-wider text-[#8ea899]">Farm location</p><p className="mt-1 text-sm font-semibold text-white">{location || 'Not recorded'}</p></div>
