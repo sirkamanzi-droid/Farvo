@@ -46,7 +46,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const subcounty = typeof req.query.subcounty === 'string' ? req.query.subcounty.trim().slice(0, 100) : '';
-    const district = typeof req.query.district === 'string' ? req.query.district.trim().slice(0, 100) : '';
     const forecastLatitude = lat;
     const forecastLongitude = lon;
     const forecastLocation = subcounty ? 'Sub-county forecast' : 'District-centre forecast';
