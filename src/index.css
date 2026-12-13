@@ -55,3 +55,12 @@ body { min-width: 320px; }
 #app-root { min-height: 100dvh; }
 button { -webkit-user-select: none; user-select: none; }
 ::selection { background: #dce7d4; color: #174432; }
+
+/* Premium Omulimi authenticated experience */
+#app-root {
+  background: #071711;
+  color: #edf4ed;
+}
+#app-root main { color: inherit; }
+#app-root h1, #app-root h2, #app-root h3 { font-family: 'Work Sans', sans-serif; }
+#app-root button { -webkit-tap-highlight-color: transparent; }
