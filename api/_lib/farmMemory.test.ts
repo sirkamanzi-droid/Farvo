@@ -26,3 +26,19 @@ test('drops unsafe object payloads and caps the requested history window', () =>
   assert.equal(memory.timeline[0].details.answer, 'Farmer response');
   assert.equal('secret' in memory.timeline[0].details, false);
 });
+
+test('retains registered crop and livestock snapshots in farm memory', () => {
+  const memory = buildFarmMemoryTimeline([{
+    id: 'baseline', event_type: 'crop_update', source: 'farmer',
+    occurred_at: '2026-12-13T08:00:00Z',
+    payload: {
+      action: 'farm_registration',
+      crop_names: ['Maize', 'Beans', 'Coffee'],
+      livestock_species: ['Cattle', 'Poultry'],
+      change_summary: 'Initial registered farm records.',
+    },
+  }]);
+  assert.equal(memory.timeline[0].details.crop_names, 'Maize, Beans, Coffee');
+  assert.equal(memory.timeline[0].details.livestock_species, 'Cattle, Poultry');
+  assert.equal(memory.timeline[0].details.change_summary, 'Initial registered farm records.');
+});
