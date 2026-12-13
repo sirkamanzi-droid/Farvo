@@ -419,6 +419,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
             payload: {
               action: 'farm_registration',
               crop_names: result.crops.slice(0, 12),
+              crop_details_summary: result.cropDetails.slice(0, 8).map(item => [item.cropName, item.variety ? `variety ${item.variety}` : null, item.plantingDate ? `planted ${item.plantingDate}` : null, item.growthStage ? `stage ${item.growthStage}` : null, item.areaSharePercent === null ? null : `${item.areaSharePercent}% area`, item.inputSource ? `input ${item.inputSource}` : null, item.fertiliserManureApplied ? `fertiliser/manure: ${item.fertiliserManureApplied}` : null].filter(Boolean).join('; ')).join(' | '),
               change_summary: 'Initial registered crop records for this farm.',
             },
           }),
@@ -427,6 +428,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
             payload: {
               action: 'farm_registration',
               livestock_species: result.livestock.slice(0, 12).map(item => item.species),
+              livestock_summary: result.livestock.slice(0, 8).map(item => [item.species, item.animalCount === null ? null : `count ${item.animalCount}`, item.productionPurpose ? `purpose ${item.productionPurpose}` : null, item.ageGroup ? `age ${item.ageGroup}` : null].filter(Boolean).join('; ')).join(' | '),
               change_summary: 'Initial registered livestock records for this farm.',
             },
           })] : []),
@@ -474,6 +476,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
           payload: {
             action: 'farm_records_updated',
             crop_names: result.crops.slice(0, 12),
+            crop_details_summary: result.cropDetails.slice(0, 8).map(item => [item.cropName, item.variety ? `variety ${item.variety}` : null, item.plantingDate ? `planted ${item.plantingDate}` : null, item.growthStage ? `stage ${item.growthStage}` : null, item.areaSharePercent === null ? null : `${item.areaSharePercent}% area`, item.inputSource ? `input ${item.inputSource}` : null, item.fertiliserManureApplied ? `fertiliser/manure: ${item.fertiliserManureApplied}` : null].filter(Boolean).join('; ')).join(' | '),
             change_summary: 'Farmer updated the registered crop records.',
           },
         }),
@@ -482,6 +485,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
           payload: {
             action: 'farm_records_updated',
             livestock_species: result.livestock.slice(0, 12).map(item => item.species),
+            livestock_summary: result.livestock.slice(0, 8).map(item => [item.species, item.animalCount === null ? null : `count ${item.animalCount}`, item.productionPurpose ? `purpose ${item.productionPurpose}` : null, item.ageGroup ? `age ${item.ageGroup}` : null].filter(Boolean).join('; ')).join(' | '),
             change_summary: 'Farmer updated the registered livestock records.',
           },
         })] : []),
