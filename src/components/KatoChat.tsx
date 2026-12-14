@@ -1,7 +1,7 @@
 import FormattedResponse from './FormattedResponse';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, ChevronDown, Leaf, Loader2, Menu, MessageCircle, Mic,
+  ArrowLeft, ArrowUp, ChevronDown, Leaf, Loader2, Menu, MessageCircle, Mic,
   MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Search, Send,
   Sprout, Trash2, X
 } from 'lucide-react';
@@ -59,6 +59,7 @@ interface KatoChatProps {
   farms: Farm[];
   activeFarm: Farm;
   onSelectFarm: (farm: Farm) => void;
+  onBack: () => void;
 }
 
 function timeLabel(value: string) {
@@ -73,7 +74,7 @@ function dateLabel(value: string) {
   return date.toLocaleDateString([], { day: 'numeric', month: 'short' });
 }
 
-export default function KatoChat({ userId, farmId, plotId, district, cropName, weatherData, weatherDistrictName, initialQuestion, onInitialQuestionHandled, farmerName, farms, activeFarm, onSelectFarm }: KatoChatProps) {
+export default function KatoChat({ userId, farmId, plotId, district, cropName, weatherData, weatherDistrictName, initialQuestion, onInitialQuestionHandled, farmerName, farms, activeFarm, onSelectFarm, onBack }: KatoChatProps) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -587,6 +588,7 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-70" style={{ backgroundImage: 'radial-gradient(rgba(163,184,153,.16) .7px, transparent .7px)', backgroundSize: '19px 19px', maskImage: 'radial-gradient(ellipse at center, black 0%, transparent 82%)', WebkitMaskImage: 'radial-gradient(ellipse at center, black 0%, transparent 82%)' }}/>
         <header className="relative z-20 flex h-[72px] shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#0E2319]/80 px-3 backdrop-blur-md sm:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
+            <button type="button" onClick={onBack} aria-label="Back to home" title="Back to home" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.10] bg-white/[0.045] text-[#DCE9DF] transition hover:border-[#4ADE80]/35 hover:bg-[#153124] hover:text-[#4ADE80]"><ArrowLeft className="h-[18px] w-[18px]"/></button>
             <button type="button" onClick={() => setMobileMenuOpen(true)} aria-label="Open chat menu" className="rounded-lg p-2 text-[#C6D8CA] hover:bg-white/[0.06] md:hidden"><Menu className="h-5 w-5"/></button>
             <div className="inline-flex h-9 items-center gap-2 rounded-full border border-[#4ADE80]/20 bg-[#153124] px-3.5"><KatoBotanicalOrb compact/><span className="text-[12px] font-semibold tracking-wide text-white">Kato</span><span className="h-1.5 w-1.5 rounded-full bg-[#4ADE80]"/></div>
           </div>
