@@ -1,7 +1,7 @@
 import FormattedResponse from './FormattedResponse';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, Bug, Check, ChevronDown, Clock3, CloudSun, FlaskConical, Leaf,
+  ArrowUp, Check, ChevronDown, CloudSun, FlaskConical, Leaf,
   Loader2, Menu, MessageCircle, Mic, MoreHorizontal, PanelLeftClose,
   PanelLeftOpen, Plus, Search, Send, Sprout, Trash2, TrendingUp, X
 } from 'lucide-react';
