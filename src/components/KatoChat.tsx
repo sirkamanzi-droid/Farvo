@@ -1,9 +1,9 @@
 import FormattedResponse from './FormattedResponse';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, Check, ChevronDown, CloudSun, FlaskConical, Leaf,
-  Loader2, Menu, MessageCircle, Mic, MoreHorizontal, PanelLeftClose,
-  PanelLeftOpen, Plus, Search, Send, Sprout, Trash2, TrendingUp, X
+  ArrowUp, ChevronDown, Leaf, Loader2, Menu, MessageCircle, Mic,
+  MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Search, Send,
+  Sprout, Trash2, X
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { recordFarmEvent } from '../lib/farmEvents';
@@ -20,13 +20,6 @@ type BrowserSpeechRecognition = {
   stop: () => void;
 };
 type SpeechRecognitionConstructor = new () => BrowserSpeechRecognition;
-
-const TOPIC_MODES = [
-  { id: 'crop', label: 'Crop health', placeholder: 'Ask Kato about crop health…', Icon: Sprout },
-  { id: 'weather', label: 'Weather', placeholder: 'Ask Kato about your farm weather…', Icon: CloudSun },
-  { id: 'soil', label: 'Soil', placeholder: 'Ask Kato about your soil…', Icon: FlaskConical },
-  { id: 'market', label: 'Markets', placeholder: 'Ask Kato about prices and opportunities…', Icon: TrendingUp },
-] as const;
 
 function KatoBotanicalOrb({ compact = false }: { compact?: boolean }) {
   return <div className={compact ? 'relative flex h-10 w-10 shrink-0 items-center justify-center' : 'relative flex h-40 w-40 items-center justify-center'}>
@@ -96,7 +89,6 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
   const [voiceLanguage, setVoiceLanguage] = useState<'en' | 'lg'>('en');
   const [voiceListening, setVoiceListening] = useState(false);
   const [voiceError, setVoiceError] = useState('');
-  const [topicMode, setTopicMode] = useState<string | null>(null);
   const [leafAttached, setLeafAttached] = useState(false);
   const speechRecognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const [onboardingQuestion, setOnboardingQuestion] = useState<{ code: string; prompt: string } | null>(null);
@@ -275,7 +267,6 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
     setMessages([]);
     setInput('');
     setError('');
-    setTopicMode(null);
     setLeafAttached(false);
     setMobileMenuOpen(false);
   };
@@ -485,7 +476,6 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
 
   const filteredConversations = useMemo(() => conversations.filter(item => item.title.toLowerCase().includes(search.toLowerCase())), [conversations, search]);
 
-  const activeTopic = TOPIC_MODES.find(mode => mode.id === topicMode);
   const switchFarm = () => {
     const choices = farms.slice(0, 2);
     if (choices.length < 2) return;
@@ -643,14 +633,10 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
               {leafAttached && <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-[#4ADE80]/20 bg-[#153124] px-3 py-1.5 text-[10px] text-[#CFE5D3]"><Leaf className="h-3.5 w-3.5 text-[#4ADE80]"/>Selected farm context<button type="button" onClick={() => setLeafAttached(false)} aria-label="Remove farm context chip" className="ml-1 rounded-full p-0.5 hover:bg-white/10"><X className="h-3 w-3"/></button></div>}
               <div className="flex min-h-[54px] items-center gap-2 rounded-[18px] border border-white/[0.12] bg-[#153124] px-2.5 py-2 transition focus-within:border-[#4ADE80]/50">
                 <button type="button" onClick={() => setLeafAttached(value => !value)} aria-label="Toggle farm context chip" title="Show selected farm context" className={'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition ' + (leafAttached ? 'bg-[#244C31] text-[#4ADE80]' : 'text-[#A3B899] hover:bg-white/[0.06]')}><Plus className="h-5 w-5"/><Leaf className="-ml-2 -mt-2 h-3 w-3"/></button>
-                <input value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder={activeTopic?.placeholder || 'Message Kato about your farm…'} className="h-10 min-w-0 flex-1 bg-transparent px-1 text-[12px] text-white outline-none placeholder:text-[#78927F]" aria-label="Message Kato"/>
+                <input value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Message Kato about your farm…" className="h-10 min-w-0 flex-1 bg-transparent px-1 text-[12px] text-white outline-none placeholder:text-[#78927F]" aria-label="Message Kato"/>
                 <button type="button" onClick={() => { setVoiceError(''); setVoiceOpen(true); }} aria-label="Open voice input" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#A3B899] transition hover:bg-white/[0.06] hover:text-white"><Mic className="h-[18px] w-[18px]"/></button>
                 <button type="submit" disabled={!input.trim() || sending} aria-label="Send message" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#34A853] text-[#082012] transition hover:bg-[#4ADE80] disabled:cursor-not-allowed disabled:opacity-40"><Send className="h-[17px] w-[17px]"/></button>
               </div>
-              <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
-                {TOPIC_MODES.map(mode => <button key={mode.id} type="button" onClick={() => setTopicMode(current => current === mode.id ? null : mode.id)} className={'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[9px] font-semibold transition ' + (topicMode === mode.id ? 'border-[#4ADE80]/50 bg-[#21472D] text-[#B9F0C0]' : 'border-white/[0.09] bg-white/[0.035] text-[#A3B899] hover:border-white/[0.18]')}><mode.Icon className="h-3 w-3"/>{mode.label}{topicMode === mode.id && <Check className="h-3 w-3"/>}</button>)}
-              </div>
-              <p className="mt-1 text-center text-[9px] text-[#66806D]">Kato uses your selected farm context to make advice relevant.</p>
             </form>
           </div>
         </main>
