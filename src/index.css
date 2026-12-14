@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Work+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
 
 @theme {
@@ -19,25 +19,25 @@
 }
 
 :root {
-  color-scheme: light;
-  --omulimi-cream: #f2ecdf;
-  --omulimi-green: #174432;
-  --omulimi-text: #1d2d27;
-  --omulimi-muted: #52645a;
-  --omulimi-surface: #faf7ef;
-  --omulimi-border: #ded5c3;
+  color-scheme: dark;
+  --omulimi-cream: #0E2319;
+  --omulimi-green: #34A853;
+  --omulimi-text: #FFFFFF;
+  --omulimi-muted: #A3B899;
+  --omulimi-surface: #142F22;
+  --omulimi-border: rgba(255,255,255,.08);
 }
 
 * { -webkit-tap-highlight-color: transparent; }
-html { background: var(--omulimi-cream); }
+html { background: #0E2319; }
 body {
-  background: var(--omulimi-cream);
+  background: #0E2319;
   color: var(--omulimi-text);
-  font-family: 'Work Sans', sans-serif;
+  font-family: 'Plus Jakarta Sans', Inter, sans-serif;
   margin: 0;
   -webkit-font-smoothing: antialiased;
 }
-h1, h2, h3 { font-family: 'Fraunces', Georgia, serif; }
+h1, h2, h3 { font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
 button, input, select, textarea { font: inherit; }
 button { touch-action: manipulation; }
 :focus-visible { outline: 2px solid #719579; outline-offset: 3px; }
@@ -58,9 +58,9 @@ button { -webkit-user-select: none; user-select: none; }
 
 /* Premium Omulimi authenticated experience */
 #app-root {
-  background: #071711;
-  color: #edf4ed;
+  background: #0E2319;
+  color: #FFFFFF;
 }
 #app-root main { color: inherit; }
-#app-root h1, #app-root h2, #app-root h3 { font-family: 'Work Sans', sans-serif; }
+#app-root h1, #app-root h2, #app-root h3 { font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
 #app-root button { -webkit-tap-highlight-color: transparent; }
