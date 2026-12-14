@@ -177,7 +177,7 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
         </div>
       </section>
       <section className="flex items-center gap-3 rounded-[18px] border border-white/[0.08] bg-[rgba(46,85,62,0.35)] p-4">
-        <div className="flex w-[96px] shrink-0 items-center justify-center"><img src="/kato-mascot.jpg" alt="Kato, Omulimi's farm assistant" className="h-auto max-h-[118px] w-[96px] object-contain mix-blend-multiply"/></div>
+        <div className="flex w-[96px] shrink-0 items-center justify-center"><img src="/kato-mascot.png" alt="Kato, Omulimi's farm assistant" className="h-auto max-h-[118px] w-[96px] object-contain mix-blend-multiply"/></div>
         <div className="min-w-0 flex-1">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 py-1 text-[11px] font-medium text-[#D1DDD6]"><Sprout className="h-3 w-3 text-[#34A853]"/> Kato's Insight</div>
           <p className="mt-2 text-[15px] font-semibold leading-[1.3] text-white">Your farm intelligence, in one conversation.</p>
@@ -189,7 +189,7 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
         <button type="button" onClick={onOpenUpdates} className="overflow-hidden rounded-[16px] border border-[rgba(217,98,86,0.28)] bg-[#2B211E] p-3 text-left">
           <div className="flex min-h-5 items-center gap-1.5 text-[12px] font-semibold text-[#E07A6C]"><AlertTriangle className="h-4 w-4"/> Farm watch</div>
           <p className="mt-2 min-h-[38px] text-[14px] font-semibold leading-[1.3] text-white">Risk alerts for your farm</p>
-          <div className="mt-2 h-[88px] overflow-hidden rounded-[10px] bg-[#183526]"><img src="/crop-alert.jpg" alt="Close-up of a maize leaf showing crop symptoms" className="h-full w-full object-cover"/></div>
+          <div className="mt-2 h-[88px] overflow-hidden rounded-[10px] bg-[#183526]"><img src="/crop-alert.webp" alt="Close-up of a maize leaf showing crop symptoms" className="h-full w-full object-cover"/></div>
           <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-[#E07A6C]">View updates <ChevronRight className="h-3.5 w-3.5"/></span>
         </button>
         <button type="button" onClick={onOpenUpdates} className="overflow-hidden rounded-[16px] border border-[rgba(163,184,153,0.22)] bg-[#232B1E] p-3 text-left">
