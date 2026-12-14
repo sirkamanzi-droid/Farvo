@@ -172,11 +172,11 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
     <motion.header style={{ backgroundColor: headerBackground, borderColor: headerBorder, backdropFilter: headerBlur, WebkitBackdropFilter: headerBlur }} className="fixed inset-x-0 top-0 z-50 border-b border-transparent px-4 pb-3 pt-[calc(env(safe-area-inset-top)+12px)] text-white sm:px-5">
       <div className="mx-auto flex w-full max-w-3xl items-center gap-3">
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center text-[#34A853]"><Sprout className="h-[22px] w-[22px]" strokeWidth={2.1}/></span><span className="text-[18px] font-semibold tracking-[-0.035em] text-white">Omulimi</span></div>
+          <div className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center text-[#34A853]"><Sprout className="h-[18px] w-[18px]" strokeWidth={2.1}/></span><span className="text-[18px] font-semibold tracking-[-0.035em] text-white">Omulimi</span></div>
           <span className="pl-9 text-[10px] leading-4 text-[#D1DDD6]">One intelligence. Every farmer.</span>
         </div>
-        <motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenUpdates} aria-label="Open notifications" className="relative flex h-9 w-9 items-center justify-center rounded-full text-white"><Bell className="h-[22px] w-[22px]" strokeWidth={1.7}/></motion.button>
-        <motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenAccount} aria-label="Open farmer account" className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border-2 border-white/70 bg-[#284737] text-white"><UserRound className="h-5 w-5"/><span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#0E2319] bg-[#34A853]"/></motion.button>
+        <motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenUpdates} aria-label="Open notifications" className="relative flex h-10 w-10 items-center justify-center rounded-full text-white"><Bell className="h-[21px] w-[21px]" strokeWidth={1.7}/></motion.button>
+        <motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenAccount} aria-label="Open farmer account" className="relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border-2 border-white/70 bg-[#284737] text-white"><UserRound className="h-[19px] w-[19px]"/><span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#0E2319] bg-[#34A853]"/></motion.button>
       </div>
     </motion.header>
     <section ref={heroRef} className="relative isolate h-[310px] overflow-hidden">
