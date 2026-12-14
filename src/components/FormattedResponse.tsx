@@ -52,7 +52,7 @@ export default function FormattedResponse({ content, className = '' }: { content
     const heading = line.match(/^(#{1,3})\s+(.+)$/) || line.match(/^\*\*(.{2,90})\*\*:?$/);
     if (heading) {
       const title = (heading[2] || heading[1]).replace(/^\*\*|\*\*$/g, '').replace(/:$/, '');
-      blocks.push(<h3 key={blocks.length} className="mb-2 mt-5 first:mt-0 text-sm font-bold tracking-tight text-[#174432]">{inline(title)}</h3>);
+      blocks.push(<h3 key={blocks.length} className="mb-2 mt-5 first:mt-0 text-sm font-bold tracking-tight text-inherit">{inline(title)}</h3>);
       index++;
       continue;
     }
