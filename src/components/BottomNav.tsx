@@ -21,7 +21,7 @@ export default function BottomNav({ active, onChange }: BottomNavProps) {
         const Icon = tab.icon;
         return <motion.button whileTap={{ scale: 0.96 }} key={tab.id} type="button" onClick={() => onChange(tab.id)} aria-current={selected ? 'page' : undefined} className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl px-1 py-1 transition ${selected ? 'text-[#34A853]' : 'text-[#81998b] hover:text-white'}`}>
           <span className={`flex h-8 w-11 items-center justify-center rounded-xl ${selected ? 'bg-[#183526]' : 'bg-transparent'}`}><Icon className="h-[19px] w-[19px]" strokeWidth={selected ? 2.3 : 1.8}/></span>
-          <span className={`text-[10px] font-semibold tracking-[0.01em] ${selected ? 'text-[#34A853]' : 'text-[#A3B899]'}`}>{tab.label}</span>
+          <span className={`relative text-[10px] font-semibold tracking-[0.01em] ${selected ? 'text-[#34A853]' : 'text-[#A3B899]'}`}>{tab.label}{selected && <motion.span layoutId="nav-active-dot" className="absolute -bottom-1.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-[#34A853]" transition={{type:'spring',stiffness:400,damping:32}} />}</span>
         </motion.button>;
       })}
     </div>
