@@ -5,6 +5,7 @@ import AuthScreen from './components/AuthScreen';
 import FarmerIdentityReview from './components/FarmerIdentityReview';
 import AccountScreen from './components/AccountScreen';
 import React, { useState, useEffect, useRef } from 'react';
+import { motion, useScroll, useTransform } from 'motion/react';
 import { DEFAULT_CROP, SUPPORTED_CROP_NAMES } from './data/supportedCrops';
 import { District, WeatherData, Farm } from './types';
 import { fetchFarms, importLegacyFarms, loadLegacyFarms, insertFarm, updateFarm, deleteFarm, createFarm, saveFarmAssets, syncPrimaryFarmCrop, syncFarmCrops, syncFarmLivestock, saveFarmQuestionnaire, saveFarmCropDetails, type FarmQuestionnaireInput, type FarmCropDetailsInput, type FarmLivestockInput } from './data/farms';
@@ -134,34 +135,40 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
   const wind = weather?.current?.windSpeed;
   const temp = weather?.current?.temperature;
   const farmer = farmerName?.trim() || 'Farmer';
+  const [selectedForecast, setSelectedForecast] = useState(0);
+  const heroRef = useRef<HTMLElement | null>(null);
+  const { scrollY } = useScroll();
+  const heroY = useTransform(scrollY, [0, 310], [0, 124]);
+  const heroOpacity = useTransform(scrollY, [0, 280], [1, 0.2]);
+  const headerBackground = useTransform(scrollY, [0, 80], ['rgba(14,35,25,0)', 'rgba(14,35,25,0.88)']);
+  const headerBorder = useTransform(scrollY, [0, 80], ['rgba(255,255,255,0)', 'rgba(255,255,255,0.08)']);
+  const contentY = useTransform(scrollY, [0, 310], [12, 0]);
+  const reveal = { hidden: { opacity: 0, y: 18 }, visible: { opacity: 1, y: 0, transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] } } };
   return <div className="min-h-[calc(100dvh-76px)] bg-[#0E2319] pb-8 text-white">
-    <section className="relative isolate h-[310px] overflow-hidden">
-      <img src="/farm-background.webp" alt="Green agricultural hills in Uganda" className="absolute inset-0 -z-20 h-full w-full object-cover object-center"/>
+    <motion.header style={{ backgroundColor: headerBackground, borderColor: headerBorder }} className="fixed inset-x-0 top-0 z-50 border-b border-transparent px-4 py-3 text-white backdrop-blur-md sm:px-5">
+      <div className="mx-auto flex w-full max-w-3xl items-center gap-3">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center text-[#34A853]"><Sprout className="h-[22px] w-[22px]" strokeWidth={2.1}/></span><span className="text-[18px] font-semibold tracking-[-0.035em] text-white">Omulimi</span></div>
+          <span className="pl-9 text-[10px] leading-4 text-[#D1DDD6]">One intelligence. Every farmer.</span>
+        </div>
+        <motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenUpdates} aria-label="Open notifications" className="relative flex h-9 w-9 items-center justify-center rounded-full text-white"><Bell className="h-[22px] w-[22px]" strokeWidth={1.7}/></motion.button>
+        <motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenAccount} aria-label="Open farmer account" className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border-2 border-white/70 bg-[#284737] text-white"><UserRound className="h-5 w-5"/><span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#0E2319] bg-[#34A853]"/></motion.button>
+      </div>
+    </motion.header>
+    <section ref={heroRef} className="relative isolate h-[310px] overflow-hidden">
+      <motion.img style={{y:heroY,opacity:heroOpacity}} src="/farm-background.webp" alt="Green agricultural hills in Uganda" className="absolute inset-0 -z-20 h-[calc(100%+124px)] w-full object-cover object-center will-change-transform"/>
       <div className="absolute inset-0 -z-10 bg-[linear-gradient(to_bottom,rgba(14,35,25,0.55)_0%,rgba(14,35,25,0.15)_45%,#0E2319_100%)]"/>
       <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#0E2319]/45 via-transparent to-[#0E2319]/10"/>
-      <div className="mx-auto flex max-w-3xl items-start justify-between px-4 pt-4 sm:px-5">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center text-[#34A853]"><Sprout className="h-7 w-7" strokeWidth={2.2}/></span>
-          <div><div className="text-[18px] font-semibold leading-5 tracking-[-0.035em] text-white">Omulimi</div><div className="mt-0.5 text-[10px] font-medium text-[#D1DDD6]">One intelligence. Every farmer.</div></div>
-        </div>
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={onOpenUpdates} aria-label="Notifications" className="relative flex h-9 w-9 items-center justify-center text-white"><Bell className="h-[21px] w-[21px]" strokeWidth={1.7}/></button>
-          <button type="button" onClick={onOpenAccount} aria-label="Farmer account" className="relative h-9 w-9 overflow-hidden rounded-full border-2 border-white/70 bg-[#284737] text-white">
-            <UserRound className="mx-auto h-5 w-5"/>
-            <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#0E2319] bg-[#34A853]"/>
-          </button>
-        </div>
-      </div>
-      <div className="mx-auto max-w-3xl px-4 pt-8 sm:px-5">
+      <div className="mx-auto max-w-3xl px-4 pt-[104px] sm:px-5">
         <p className="text-[11px] font-semibold tracking-[0.08em] text-[#D1DDD6]">YOUR FARM, UNDERSTOOD</p>
         <p className="mt-3 text-[16px] font-normal text-[#E6EFEA]">{greeting}</p>
         <h1 className="relative mt-0.5 inline-block text-[32px] font-bold leading-[1.16] tracking-[-0.04em] text-white">{farmer}<svg className="absolute -bottom-2 left-0 h-3 w-full" viewBox="0 0 240 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 8 C48 1, 88 12, 136 5 S202 3,238 6" fill="none" stroke="#34A853" strokeWidth="2.5" strokeLinecap="round"/></svg></h1>
-        <button type="button" onClick={onOpenDistrict} className="mt-4 inline-flex max-w-full items-center gap-2 rounded-full border border-white/[0.16] bg-[#0E2319]/65 px-3.5 py-1.5 text-left text-[13px] font-medium text-white"><MapPin className="h-4 w-4 shrink-0 text-[#34A853]"/><span className="truncate">{farm.district.name} District</span><ChevronDown className="h-3.5 w-3.5 shrink-0"/></button>
+        <motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenDistrict} className="mt-4 inline-flex max-w-full items-center gap-2 rounded-full border border-white/[0.16] bg-[#0E2319]/65 px-3.5 py-1.5 text-left text-[13px] font-medium text-white"><MapPin className="h-4 w-4 shrink-0 text-[#34A853]"/><span className="truncate">{farm.district.name} District</span><ChevronDown className="h-3.5 w-3.5 shrink-0"/></motion.button>
       </div>
     </section>
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 px-4 sm:px-5">
+    <motion.div style={{y:contentY}} className="mx-auto flex max-w-3xl flex-col gap-4 px-4 sm:px-5 will-change-transform">
       <section className="-mt-1 rounded-[18px] border border-white/[0.08] bg-[#142F22] p-4">
-        <div className="flex items-center justify-between gap-3"><span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A3B899]">Farm weather</span><button type="button" onClick={onOpenWeather} className="text-[13px] font-medium text-[#D1DDD6]">Full forecast ↗</button></div>
+        <div className="flex items-center justify-between gap-3"><span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A3B899]">Farm weather</span><motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenWeather} className="text-[13px] font-medium text-[#D1DDD6]">Full forecast ↗</motion.button></div>
         <div className="mt-4 flex items-center gap-3">
           {weather ? <WeatherGlyph code={weather.current.weatherCode} size="lg"/> : <CloudSun className="h-12 w-12 shrink-0 text-[#E5B95B]"/>}
           <div className="min-w-0 flex-1"><p className="text-[42px] font-bold leading-none tracking-[-0.045em] text-white">{loading ? '—' : temp != null ? Math.round(temp) + '°C' : '—'}</p><p className="mt-2 text-[12px] text-[#A3B899]">{loading ? 'Updating farm forecast' : weather ? 'Current farm conditions' : 'Forecast unavailable'}</p></div>
@@ -171,38 +178,37 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
             <div className="flex items-center gap-2"><Wind className="h-4 w-4 shrink-0 text-[#4ADE80]"/><div><p className="text-[13px] font-semibold text-white">{wind != null ? Math.round(wind) + ' km/h' : '—'}</p><p className="text-[11px] text-[#A3B899]">Wind</p></div></div>
           </div>
         </div>
-        <div className="mt-4 flex items-center justify-between gap-2 border-y border-white/[0.08] py-3"><span className="text-[13px] text-[#A3B899]">{weatherLocationLabel || location || farm.district.name}</span><button type="button" onClick={onOpenKato} className="rounded-full border border-white/[0.14] bg-white/[0.08] px-3.5 py-2 text-[12px] font-semibold text-white">Ask Kato →</button></div>
+        <div className="mt-4 flex items-center justify-between gap-2 border-y border-white/[0.08] py-3"><span className="text-[13px] text-[#A3B899]">{weatherLocationLabel || location || farm.district.name}</span><motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenKato} className="rounded-full border border-white/[0.14] bg-white/[0.08] px-3.5 py-2 text-[12px] font-semibold text-white">Ask Kato →</motion.button></div>
         <div className="grid grid-cols-5 pt-3">
-          {forecast.length ? forecast.map((day,index)=><div key={day.date} className={'relative flex min-w-0 flex-col items-center gap-1.5 pb-1 pt-1 ' + (index===0?'after:absolute after:bottom-[-13px] after:left-0 after:right-0 after:h-[2.5px] after:bg-[#34A853]':'')}><span className="text-[11px] font-medium text-[#A3B899]">{dayLabel(day.date,index)}</span><WeatherGlyph code={day.weatherCode} size="sm"/><span className="whitespace-nowrap text-[12px] font-semibold text-white">{Math.round(day.maxTemp)}°<span className="ml-1 font-normal text-[#8FA395]">{Math.round(day.minTemp)}°</span></span></div>) : ['Today','Tue','Wed','Thu','Fri'].map(day=><div key={day} className="flex flex-col items-center gap-1.5 pb-1 pt-1"><span className="text-[11px] text-[#A3B899]">{day}</span><span className="h-6 w-6 rounded-full bg-white/[0.06]"/><span className="text-[12px] text-[#8FA395]">—</span></div>)}
+          {forecast.length ? forecast.map((day,index)=><button type="button" aria-pressed={selectedForecast===index} onClick={()=>setSelectedForecast(index)} key={day.date} className="relative flex min-w-0 flex-col items-center gap-1.5 pb-2 pt-1"><span className={'text-[11px] font-medium '+(selectedForecast===index?'text-white':'text-[#A3B899]')}>{dayLabel(day.date,index)}</span><WeatherGlyph code={day.weatherCode} size="sm"/><span className="whitespace-nowrap text-[12px] font-semibold text-white">{Math.round(day.maxTemp)}°<span className="ml-1 font-normal text-[#8FA395]">{Math.round(day.minTemp)}°</span></span>{selectedForecast===index&&<motion.span layoutId="forecast-underline" className="absolute bottom-0 left-1 right-1 h-[2.5px] rounded-full bg-[#34A853]" transition={{type:'spring',stiffness:400,damping:32}}/>}</button>) : ['Today','Tue','Wed','Thu','Fri'].map(day=><div key={day} className="flex flex-col items-center gap-1.5 pb-2 pt-1"><span className="text-[11px] text-[#A3B899]">{day}</span><span className="h-6 w-6 rounded-full bg-white/[0.06]"/><span className="text-[12px] text-[#8FA395]">—</span></div>)}
         </div>
       </section>
-      <section className="flex items-center gap-3 rounded-[18px] border border-white/[0.08] bg-[rgba(46,85,62,0.35)] p-4">
-        <div className="flex w-[96px] shrink-0 items-center justify-center"><img src="/kato-mascot.png" alt="Kato, Omulimi's farm assistant" className="h-auto max-h-[118px] w-[96px] object-contain mix-blend-multiply"/></div>
+      <motion.section variants={reveal} initial="hidden" whileInView="visible" viewport={{once:true,amount:0.2}} className="flex items-center gap-3 rounded-[18px] border border-white/[0.08] bg-[#142F22] p-4">
+        <motion.div animate={{y:[-2,2,-2]}} transition={{duration:4,repeat:Infinity,ease:'easeInOut'}} className="flex w-[96px] shrink-0 items-center justify-center"><img src="/kato-mascot.png" alt="Kato, Omulimi's farm assistant" className="h-auto max-h-[118px] w-[96px] object-contain"/></motion.div>
         <div className="min-w-0 flex-1">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 py-1 text-[11px] font-medium text-[#D1DDD6]"><Sprout className="h-3 w-3 text-[#34A853]"/> Kato's Insight</div>
           <p className="mt-2 text-[15px] font-semibold leading-[1.3] text-white">Your farm intelligence, in one conversation.</p>
           <p className="mt-1.5 text-[12px] leading-[1.4] text-[#A3B899]">Ask Kato what the conditions mean for {farm.crop || 'your crops'}.</p>
-          <button type="button" onClick={onOpenKato} className="mt-3 rounded-full border border-white/[0.14] bg-white/[0.08] px-3.5 py-2 text-[12px] font-semibold text-white">Ask Kato →</button>
+          <motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenKato} className="mt-3 rounded-full border border-white/[0.14] bg-white/[0.08] px-3.5 py-2 text-[12px] font-semibold text-white">Ask Kato →</motion.button>
         </div>
-      </section>
-      <section className="grid grid-cols-2 gap-3">
-        <button type="button" onClick={onOpenUpdates} className="overflow-hidden rounded-[16px] border border-[rgba(217,98,86,0.28)] bg-[#2B211E] p-3 text-left">
+      </motion.section>
+      <div className="grid grid-cols-2 gap-3">
+        <motion.button variants={reveal} initial="hidden" whileInView="visible" viewport={{once:true,amount:0.2}} whileTap={{scale:0.96}} type="button" onClick={onOpenUpdates} className="group overflow-hidden rounded-[16px] border border-[rgba(217,98,86,0.28)] bg-[#2B211E] p-3 text-left">
           <div className="flex min-h-5 items-center gap-1.5 text-[12px] font-semibold text-[#E07A6C]"><AlertTriangle className="h-4 w-4"/> Farm watch</div>
           <p className="mt-2 min-h-[38px] text-[14px] font-semibold leading-[1.3] text-white">Risk alerts for your farm</p>
-          <div className="mt-2 h-[88px] overflow-hidden rounded-[10px] bg-[#183526]"><img src="/crop-alert.webp" alt="Close-up of a maize leaf showing crop symptoms" className="h-full w-full object-cover"/></div>
+          <div className="mt-2 h-[88px] overflow-hidden rounded-[10px] bg-[#183526]"><img src="/crop-alert.webp" alt="Close-up of a maize leaf showing crop symptoms" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"/></div>
           <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-[#E07A6C]">View updates <ChevronRight className="h-3.5 w-3.5"/></span>
-        </button>
-        <button type="button" onClick={onOpenUpdates} className="overflow-hidden rounded-[16px] border border-[rgba(163,184,153,0.22)] bg-[#232B1E] p-3 text-left">
+        </motion.button>
+        <motion.button variants={reveal} initial="hidden" whileInView="visible" viewport={{once:true,amount:0.2}} transition={{...reveal.visible.transition,delay:0.08}} whileTap={{scale:0.96}} type="button" onClick={onOpenUpdates} className="group overflow-hidden rounded-[16px] border border-[rgba(163,184,153,0.22)] bg-[#232B1E] p-3 text-left">
           <div className="flex min-h-5 items-center gap-1.5 text-[12px] font-semibold text-[#C9C27A]"><TrendingUp className="h-4 w-4"/> Opportunity radar</div>
           <p className="mt-2 min-h-[38px] text-[14px] font-semibold leading-[1.3] text-white">Relevant market and farming opportunities</p>
-          <div className="mt-2 h-[88px] overflow-hidden rounded-[10px] bg-[#183526]"><img src="/farm-opportunity.webp" alt="Golden maize ears on sunlit stalks" className="h-full w-full object-cover"/></div>
+          <div className="mt-2 h-[88px] overflow-hidden rounded-[10px] bg-[#183526]"><img src="/farm-opportunity.webp" alt="Golden maize ears on sunlit stalks" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"/></div>
           <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-[#C9C27A]">Explore updates <ChevronRight className="h-3.5 w-3.5"/></span>
-        </button>
-      </section>
-    </div>
+        </motion.button>
+      </div>
+    </motion.div>
   </div>;
 }
-
 function FarmOverview({ farm, onManage }: { farm: Farm; onManage: () => void }) {
   const location = [farm.subcounty, farm.district.name].filter(Boolean).join(', ');
   return <section className="mx-auto max-w-3xl px-4 py-7 text-[#edf4ed] sm:px-6">
