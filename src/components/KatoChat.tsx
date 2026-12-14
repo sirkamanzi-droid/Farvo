@@ -610,6 +610,15 @@ export default function KatoChat({ userId, farmId, plotId, district, cropName, w
                 <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.22em] text-[#4ADE80]">Your farm companion</p>
                 <h1 className="mt-3 text-[clamp(25px,4vw,36px)] font-semibold tracking-[-0.045em] text-white">Hello{farmerName?.trim() ? ', ' + farmerName.trim().split(' ')[0] : ', farmer'}.</h1>
                 <p className="mt-3 max-w-md text-[13px] leading-6 text-[#A3B899]">I'm here to help you understand your farm and decide what to do next.</p>
+                {onboardingQuestion && !onboardingLoading && <section className="mt-6 w-full max-w-[620px] rounded-2xl border border-[#4ADE80]/20 bg-[#153124] p-4 text-left">
+                  <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#4ADE80]"><Sprout className="h-4 w-4"/>Getting to know your farm</div>
+                  <p className="mt-2 text-[12px] leading-6 text-[#E6F2EA]">{onboardingQuestion.prompt}</p>
+                  <textarea value={onboardingAnswer} onChange={event => setOnboardingAnswer(event.target.value)} rows={2} maxLength={1200} placeholder="Your answer (or say what you know)…" className="mt-3 w-full rounded-xl border border-white/[0.10] bg-[#0E2319] px-3 py-3 text-[11px] leading-5 text-white outline-none placeholder:text-[#78927F] focus:border-[#4ADE80]/50"/>
+                  <div className="mt-2 flex gap-2">
+                    <button type="button" disabled={!onboardingAnswer.trim() || sending} onClick={() => void sendOnboardingAnswer()} className="flex-1 rounded-xl bg-[#34A853] px-3 py-2.5 text-[10px] font-bold text-[#082012] disabled:opacity-40">{sending ? 'Sending…' : 'Send answer to Kato'}</button>
+                    <button type="button" disabled={sending} onClick={() => void skipOnboardingQuestion()} className="rounded-xl border border-white/[0.12] px-3 py-2.5 text-[10px] font-semibold text-[#A3B899] disabled:opacity-40">Skip</button>
+                  </div>
+                </section>}
                 <div className="mt-8 grid w-full max-w-[620px] gap-2 sm:grid-cols-2">
                   {['What should I focus on doing on my farm today?','Help me understand how my crops are doing.','Is the weather suitable for farm activities?','I have noticed a problem with one of my crops.'].map((suggestion,index) => <button key={suggestion} type="button" onClick={() => setInput(suggestion)} className="flex min-h-[54px] items-center justify-between gap-3 rounded-xl border border-white/[0.09] bg-[#142F22]/85 px-4 py-3 text-left text-[11px] leading-5 text-[#DCE9DF] transition hover:border-[#4ADE80]/35 hover:bg-[#183927]"><span>{suggestion}</span><ArrowUp className="h-4 w-4 shrink-0 rotate-45 text-[#4ADE80]"/></button>)}
                 </div>
