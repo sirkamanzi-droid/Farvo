@@ -136,6 +136,20 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
   const temp = weather?.current?.temperature;
   const farmer = farmerName?.trim() || 'Farmer';
   const [selectedForecast, setSelectedForecast] = useState(0);
+  const activeForecast = forecast[selectedForecast] ?? forecast[0];
+  const activeDayLabel = activeForecast ? dayLabel(activeForecast.date, selectedForecast) : 'Today';
+  const activeWeatherCode = activeForecast?.weatherCode ?? weather?.current.weatherCode ?? 0;
+  const activeCondition = activeWeatherCode === 0 ? 'Clear skies'
+    : [1, 2].includes(activeWeatherCode) ? 'Partly cloudy'
+    : activeWeatherCode === 3 ? 'Overcast'
+    : [45, 48].includes(activeWeatherCode) ? 'Foggy'
+    : [51, 53, 55, 61, 63, 65, 80, 81, 82].includes(activeWeatherCode) ? 'Rain expected'
+    : [95, 96, 99].includes(activeWeatherCode) ? 'Thunderstorm risk'
+    : 'Local forecast';
+  const displayedTemp = selectedForecast === 0 ? temp : activeForecast?.maxTemp;
+  const displayedRain = activeForecast?.precipitationProbability ?? rainChance;
+  const displayedWind = activeForecast?.windSpeedMax ?? wind;
+  const cropLabel = farm.crop?.trim() || 'your crops';
   const heroRef = useRef<HTMLElement | null>(null);
   const { scrollY } = useScroll();
   const heroY = useTransform(scrollY, [0, 310], [0, 124]);
@@ -170,12 +184,12 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
       <section className="-mt-1 rounded-[18px] border border-white/[0.08] bg-[#142F22] p-4">
         <div className="flex items-center justify-between gap-3"><span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A3B899]">Farm weather</span><motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenWeather} className="text-[13px] font-medium text-[#D1DDD6]">Full forecast ↗</motion.button></div>
         <div className="mt-4 flex items-center gap-3">
-          {weather ? <WeatherGlyph code={weather.current.weatherCode} size="lg"/> : <CloudSun className="h-12 w-12 shrink-0 text-[#E5B95B]"/>}
-          <div className="min-w-0 flex-1"><p className="text-[42px] font-bold leading-none tracking-[-0.045em] text-white">{loading ? '—' : temp != null ? Math.round(temp) + '°C' : '—'}</p><p className="mt-2 text-[12px] text-[#A3B899]">{loading ? 'Updating farm forecast' : weather ? 'Current farm conditions' : 'Forecast unavailable'}</p></div>
+          {weather ? <WeatherGlyph code={selectedForecast === 0 ? weather.current.weatherCode : activeWeatherCode} size="lg"/> : <CloudSun className="h-12 w-12 shrink-0 text-[#E5B95B]"/>}
+          <div className="min-w-0 flex-1"><p className="text-[42px] font-bold leading-none tracking-[-0.045em] text-white">{loading ? '—' : displayedTemp != null ? Math.round(displayedTemp) + '°C' : '—'}</p><p className="mt-2 text-[12px] text-[#A3B899]">{loading ? 'Updating farm forecast' : selectedForecast === 0 ? (weather ? 'Current farm conditions' : 'Forecast unavailable') : activeCondition + ' · ' + activeDayLabel}</p></div>
           <div className="h-[68px] w-px bg-white/[0.08]"/>
           <div className="min-w-[105px] space-y-3 pl-1">
-            <div className="flex items-center gap-2"><Droplets className="h-4 w-4 shrink-0 text-[#58A6FF]"/><div><p className="text-[13px] font-semibold text-white">{rainChance != null ? Math.round(rainChance) + '%' : '—'}</p><p className="text-[11px] text-[#A3B899]">Rain chance</p></div></div>
-            <div className="flex items-center gap-2"><Wind className="h-4 w-4 shrink-0 text-[#4ADE80]"/><div><p className="text-[13px] font-semibold text-white">{wind != null ? Math.round(wind) + ' km/h' : '—'}</p><p className="text-[11px] text-[#A3B899]">Wind</p></div></div>
+            <div className="flex items-center gap-2"><Droplets className="h-4 w-4 shrink-0 text-[#58A6FF]"/><div><p className="text-[13px] font-semibold text-white">{displayedRain != null ? Math.round(displayedRain) + '%' : '—'}</p><p className="text-[11px] text-[#A3B899]">Rain chance</p></div></div>
+            <div className="flex items-center gap-2"><Wind className="h-4 w-4 shrink-0 text-[#4ADE80]"/><div><p className="text-[13px] font-semibold text-white">{displayedWind != null ? Math.round(displayedWind) + ' km/h' : '—'}</p><p className="text-[11px] text-[#A3B899]">Max wind</p></div></div>
           </div>
         </div>
         <div className="mt-4 flex items-center justify-between gap-2 border-y border-white/[0.08] py-3"><span className="text-[13px] text-[#A3B899]">{weatherLocationLabel || location || farm.district.name}</span><motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenKato} className="rounded-full border border-white/[0.14] bg-white/[0.08] px-3.5 py-2 text-[12px] font-semibold text-white">Ask Kato →</motion.button></div>
@@ -188,7 +202,7 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
         <div className="min-w-0 flex-1">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 py-1 text-[11px] font-medium text-[#D1DDD6]"><Sprout className="h-3 w-3 text-[#34A853]"/> Kato's Insight</div>
           <p className="mt-2 text-[15px] font-semibold leading-[1.3] text-white">Your farm intelligence, in one conversation.</p>
-          <p className="mt-1.5 text-[12px] leading-[1.4] text-[#A3B899]">Ask Kato what the conditions mean for {farm.crop || 'your crops'}.</p>
+          <p className="mt-1.5 text-[12px] leading-[1.4] text-[#A3B899]">{activeForecast ? cropLabel + ' · ' + activeDayLabel + ': ' + activeCondition.toLowerCase() + '.' : 'Ask Kato to review the local outlook for ' + cropLabel + '.'}</p>
           <motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenKato} className="mt-3 rounded-full border border-white/[0.14] bg-white/[0.08] px-3.5 py-2 text-[12px] font-semibold text-white">Ask Kato →</motion.button>
         </div>
       </motion.section>
