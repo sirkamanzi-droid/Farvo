@@ -22,7 +22,7 @@ import WeatherGlyph from './components/WeatherGlyph';
 
 
 import NotificationCenter from './components/NotificationCenter';
-import { Loader2, AlertCircle, RefreshCw, Sprout, CloudSun, Leaf, Wrench, ChevronRight, ChevronDown, MapPin, Droplets, Sun, CloudRain, BookOpen, Satellite, UserRound, ArrowUpRight, Bell, Wind, AlertTriangle, TrendingUp } from 'lucide-react';
+import { Loader2, AlertCircle, RefreshCw, Sprout, CloudSun, Leaf, Wrench, ChevronRight, ChevronDown, MapPin, Droplets, Sun, CloudRain, BookOpen, Satellite, UserRound, ArrowUpRight, Bell, Wind } from 'lucide-react';
 const WeatherDashboard = React.lazy(() => import('./components/WeatherDashboard'));
 const KatoChat = React.lazy(() => import('./components/KatoChat'));
 const DiseaseDetection = React.lazy(() => import('./components/DiseaseDetection'));
@@ -215,20 +215,6 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
           <motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenKato} className="mt-3 rounded-full border border-white/[0.14] bg-white/[0.08] px-3.5 py-2 text-[12px] font-semibold text-white">Ask Kato →</motion.button>
         </div>
       </motion.section>
-      <div className="grid grid-cols-2 gap-3">
-        <motion.button variants={reveal} initial="hidden" whileInView="visible" viewport={{once:true,amount:0.2}} whileTap={{scale:0.96}} type="button" onClick={onOpenUpdates} className="group overflow-hidden rounded-[16px] border border-[rgba(217,98,86,0.28)] bg-[#2B211E] p-3 text-left">
-          <div className="flex min-h-5 items-center gap-1.5 text-[12px] font-semibold text-[#E07A6C]"><AlertTriangle className="h-4 w-4"/> Farm watch</div>
-          <p className="mt-2 min-h-[38px] text-[14px] font-semibold leading-[1.3] text-white">Risk alerts for your farm</p>
-          <div className="mt-2 h-[88px] overflow-hidden rounded-[10px] bg-[#183526]"><img src="/crop-alert.webp" alt="Close-up of a maize leaf showing crop symptoms" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"/></div>
-          <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-[#E07A6C]">View updates <ChevronRight className="h-3.5 w-3.5"/></span>
-        </motion.button>
-        <motion.button variants={reveal} initial="hidden" whileInView="visible" viewport={{once:true,amount:0.2}} transition={{...reveal.visible.transition,delay:0.08}} whileTap={{scale:0.96}} type="button" onClick={onOpenUpdates} className="group overflow-hidden rounded-[16px] border border-[rgba(163,184,153,0.22)] bg-[#232B1E] p-3 text-left">
-          <div className="flex min-h-5 items-center gap-1.5 text-[12px] font-semibold text-[#C9C27A]"><TrendingUp className="h-4 w-4"/> Opportunity radar</div>
-          <p className="mt-2 min-h-[38px] text-[14px] font-semibold leading-[1.3] text-white">Relevant market and farming opportunities</p>
-          <div className="mt-2 h-[88px] overflow-hidden rounded-[10px] bg-[#183526]"><img src="/farm-opportunity.webp" alt="Golden maize ears on sunlit stalks" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"/></div>
-          <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-[#C9C27A]">Explore updates <ChevronRight className="h-3.5 w-3.5"/></span>
-        </motion.button>
-      </div>
     </motion.div>
   </div>;
 }
