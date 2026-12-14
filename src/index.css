@@ -64,3 +64,4 @@ button { -webkit-user-select: none; user-select: none; }
 #app-root main { color: inherit; }
 #app-root h1, #app-root h2, #app-root h3 { font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
 #app-root button { -webkit-tap-highlight-color: transparent; }
+\n/* Motion-friendly dashboard rendering */\n#app-root img { backface-visibility: hidden; }\n@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }\n
