@@ -1,19 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import type { Farm, WeatherData, District } from '../types';
 import WeatherGlyph from './WeatherGlyph';
-import { AlertTriangle, ArrowRight, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, Droplets, MapPin, Plus, Send, Sprout, Trash2, Wind, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, Droplets, MapPin, Plus, Send, Sprout, Trash2, Wind, X } from 'lucide-react';
 
 interface Props {
   weatherData: WeatherData; district: District; locationLabel?: string | null; cropName?: string;
   farms: Farm[]; activeFarm: Farm; onSelectFarm: (farm: Farm) => void; onAddFarm: () => void;
   onOpenDistrictPicker: () => void; onDeleteFarm: () => void; onAskKato: (question?: string) => void;
-  onOpenIntelligence: () => void;
+  onOpenIntelligence: () => void; onBack: () => void;
 }
 const condition = (code: number) => code === 0 ? 'Clear sky' : [1,2].includes(code) ? 'Partly cloudy' : code === 3 ? 'Cloudy' : [45,48].includes(code) ? 'Foggy' : [51,53,55].includes(code) ? 'Drizzle' : [61,63,65,80,81,82].includes(code) ? 'Rain' : [95,96,99].includes(code) ? 'Thunderstorms' : 'Variable conditions';
 const hourLabel = (time: string) => { const h = Number(time.split('T')[1]?.slice(0,2)); return Number.isFinite(h) ? (h % 12 || 12) + (h < 12 ? ' AM' : ' PM') : '—'; };
 const display = (value: number | null | undefined, suffix = '') => typeof value === 'number' && Number.isFinite(value) ? Math.round(value) + suffix : 'Unavailable';
 
-export default function WeatherDashboard({weatherData, district, locationLabel, cropName='your crops', farms, activeFarm, onSelectFarm, onAddFarm, onOpenDistrictPicker, onDeleteFarm, onAskKato, onOpenIntelligence}: Props) {
+export default function WeatherDashboard({weatherData, district, locationLabel, cropName='your crops', farms, activeFarm, onSelectFarm, onAddFarm, onOpenDistrictPicker, onDeleteFarm, onAskKato, onOpenIntelligence, onBack}: Props) {
   const {current, daily, hourly=[]} = weatherData;
   const [farmMenu, setFarmMenu] = useState(false);
   const [hourIndex, setHourIndex] = useState(0);
@@ -62,7 +62,7 @@ export default function WeatherDashboard({weatherData, district, locationLabel, 
     <div className="relative mx-auto min-h-screen w-full max-w-[430px] overflow-hidden bg-[#0E2319] pb-28 shadow-2xl">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[330px] overflow-hidden"><img src="/farm-background.webp" alt="" className="h-full w-full object-cover object-center"/><div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(14,35,25,0.35)_0%,rgba(14,35,25,0.18)_42%,rgba(14,35,25,0.88)_80%,#0E2319_100%)]"/></div>
       <header className="relative z-30 flex items-center justify-between px-5 pb-2 pt-[calc(env(safe-area-inset-top)+16px)]">
-        <div className="flex items-center gap-2.5"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#34A853] text-white"><Sprout className="h-[15px] w-[15px]"/></span><span className="text-[17px] font-bold tracking-tight">Omulimi</span></div>
+        <div className="flex min-w-0 items-center gap-3"><button onClick={onBack} aria-label="Back to home" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0E2319]/65 text-white/90 backdrop-blur-sm active:scale-95"><ArrowLeft className="h-[18px] w-[18px]"/></button><div className="flex items-center gap-2.5"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#34A853] text-white"><Sprout className="h-[15px] w-[15px]"/></span><span className="text-[17px] font-bold tracking-tight">Omulimi</span></div></div>
         <div className="relative"><button onClick={()=>setFarmMenu(!farmMenu)} aria-expanded={farmMenu} className="flex max-w-[205px] items-center gap-1.5 rounded-full bg-[#0E2319]/75 px-3 py-1.5 text-[12.5px] font-medium text-white shadow-sm backdrop-blur-md active:scale-95"><MapPin className="h-[13px] w-[13px] shrink-0 text-[#4ADE80]"/><span className="truncate">{activeFarm.label||activeFarm.district.name}</span><ChevronDown className={'h-3.5 w-3.5 '+(farmMenu?'rotate-180':'')}/></button>
           {farmMenu&&<div className="absolute right-0 z-40 mt-2 w-[235px] rounded-2xl bg-[#163325] p-1.5 shadow-xl">{farms.map(farm=><button key={farm.id} onClick={()=>{onSelectFarm(farm);setFarmMenu(false)}} className={'flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs '+(farm.id===activeFarm.id?'bg-[#224A37] text-white':'text-[#D1E3D8]')}><span className="truncate">{farm.label||farm.district.name}</span>{farm.id===activeFarm.id&&<Check className="h-4 w-4 text-[#4ADE80]"/>}</button>)}<div className="my-1 border-t border-white/10"/><button onClick={()=>{setFarmMenu(false);onOpenDistrictPicker()}} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-[#D1E3D8]"><MapPin className="h-4 w-4 text-[#4ADE80]"/>Edit farm location</button><button onClick={()=>{setFarmMenu(false);onAddFarm()}} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-[#D1E3D8]"><Plus className="h-4 w-4 text-[#4ADE80]"/>Add another farm</button>{farms.length>1&&<button onClick={()=>{setFarmMenu(false);onDeleteFarm()}} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-[#E5A49B]"><Trash2 className="h-4 w-4"/>Remove selected farm</button>}</div>}
         </div>
