@@ -26,3 +26,37 @@ test('drops unsafe object payloads and caps the requested history window', () =>
   assert.equal(memory.timeline[0].details.answer, 'Farmer response');
   assert.equal('secret' in memory.timeline[0].details, false);
 });
+
+test('retains registered crop and livestock snapshots in farm memory', () => {
+  const memory = buildFarmMemoryTimeline([{
+    id: 'baseline', event_type: 'crop_update', source: 'farmer',
+    occurred_at: '2026-12-13T08:00:00Z',
+    payload: {
+      action: 'farm_registration',
+      crop_names: ['Maize', 'Beans', 'Coffee'],
+      livestock_species: ['Cattle', 'Poultry'],
+      change_summary: 'Initial registered farm records.',
+    },
+  }]);
+  assert.equal(memory.timeline[0].details.crop_names, 'Maize, Beans, Coffee');
+  assert.equal(memory.timeline[0].details.livestock_species, 'Cattle, Poultry');
+  assert.equal(memory.timeline[0].details.change_summary, 'Initial registered farm records.');
+});
+
+
+test('preserves a compact crop and livestock history snapshot without copying arbitrary fields', () => {
+  const memory = buildFarmMemoryTimeline([{
+    id: 'snapshot', event_type: 'crop_update', source: 'farmer',
+    occurred_at: '2026-12-13T09:00:00Z',
+    payload: {
+      crop_details_summary: 'Maize; variety Longe 5; planted 2026-10-01; stage vegetative',
+      livestock_summary: 'Cattle; count 3; purpose dairy; vaccinated this year: yes; vaccination details: FMD booster',
+      private_note: 'must not be copied',
+    },
+  }]);
+  assert.match(String(memory.timeline[0].details.crop_details_summary), /Longe 5/);
+  assert.match(String(memory.timeline[0].details.livestock_summary), /count 3/);
+  assert.match(String(memory.timeline[0].details.livestock_summary), /vaccinated this year: yes/);
+  assert.match(String(memory.timeline[0].details.livestock_summary), /FMD booster/);
+  assert.equal('private_note' in memory.timeline[0].details, false);
+});
