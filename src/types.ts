@@ -11,26 +11,35 @@ export interface District {
 
 export interface CurrentWeather {
   temperature: number;
-  apparentTemperature?: number;
-  rainfall: number;
-  relativeHumidity: number;
-  windSpeed: number;
-  windDirection: number;
+  apparentTemperature?: number | null;
+  rainfall: number | null;
+  relativeHumidity: number | null;
+  windSpeed: number | null;
+  windDirection: number | null;
   weatherCode: number;
-  soilTemperature?: number;
-  soilMoisture?: number;
-  evapotranspiration: number;
+  soilTemperature?: number | null;
+  soilMoisture?: number | null;
+  evapotranspiration: number | null;
   uvIndex?: number;
   time: string;
+}
+
+export interface HourlyForecast {
+  time: string;
+  temperature: number;
+  precipitationProbability: number | null;
+  precipitation: number | null;
+  weatherCode: number;
+  windSpeed: number | null;
 }
 
 export interface DailyForecast {
   date: string;
   maxTemp: number;
   minTemp: number;
-  precipitation: number;
-  precipitationProbability: number;
-  windSpeedMax: number;
+  precipitation: number | null;
+  precipitationProbability: number | null;
+  windSpeedMax: number | null;
   weatherCode: number;
   soilTempAvg?: number;
   evapotranspiration: number;
@@ -38,6 +47,7 @@ export interface DailyForecast {
 
 export interface WeatherData {
   current: CurrentWeather;
+  hourly?: HourlyForecast[];
   daily: DailyForecast[];
   elevation: number;
   timezone: string;

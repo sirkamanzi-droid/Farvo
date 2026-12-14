@@ -171,6 +171,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         weatherCode: daily.weather_code[index],
         evapotranspiration: daily.et0_fao_evapotranspiration?.[index] ?? null,
       })),
+      hourly: Array.isArray(hourly?.time) ? hourly.time.map((time: string, index: number) => ({
+        time,
+        temperature: hourly.temperature_2m?.[index],
+        precipitationProbability: hourly.precipitation_probability?.[index] ?? null,
+        precipitation: hourly.precipitation?.[index] ?? null,
+        weatherCode: hourly.weather_code?.[index] ?? current.weather_code,
+        windSpeed: hourly.wind_speed_10m?.[index] ?? null,
+      })).filter((hour: any) => typeof hour.time === 'string' && typeof hour.temperature === 'number' && Date.parse(hour.time) >= Date.parse(current.time)).slice(0, 24) : [],
     });
   } catch (error) {
     console.error('Weather API error:', error instanceof Error ? error.message : 'Unknown error');

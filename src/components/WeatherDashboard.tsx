@@ -1,97 +1,90 @@
-import React from 'react';
-import { WeatherData, District } from '../types';
-import { generateCropAdvice } from '../data/cropAdvisor';
-import { Droplets, MapPin, Sprout, Leaf, Wheat, Clock3, Sun } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import type { Farm, WeatherData, District } from '../types';
 import WeatherGlyph from './WeatherGlyph';
+import { AlertTriangle, ArrowRight, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, Droplets, MapPin, Plus, Send, Sprout, Trash2, Wind, X } from 'lucide-react';
 
-interface WeatherDashboardProps {
-  weatherData: WeatherData;
-  district: District;
-  locationLabel?: string | null;
-  cropName?: string;
-  onAskKato?: () => void;
+interface Props {
+  weatherData: WeatherData; district: District; locationLabel?: string | null; cropName?: string;
+  farms: Farm[]; activeFarm: Farm; onSelectFarm: (farm: Farm) => void; onAddFarm: () => void;
+  onOpenDistrictPicker: () => void; onDeleteFarm: () => void; onAskKato: (question?: string) => void;
+  onOpenIntelligence: () => void;
 }
+const condition = (code: number) => code === 0 ? 'Clear sky' : [1,2].includes(code) ? 'Partly cloudy' : code === 3 ? 'Cloudy' : [45,48].includes(code) ? 'Foggy' : [51,53,55].includes(code) ? 'Drizzle' : [61,63,65,80,81,82].includes(code) ? 'Rain' : [95,96,99].includes(code) ? 'Thunderstorms' : 'Variable conditions';
+const hourLabel = (time: string) => { const h = Number(time.split('T')[1]?.slice(0,2)); return Number.isFinite(h) ? (h % 12 || 12) + (h < 12 ? ' AM' : ' PM') : '—'; };
+const display = (value: number | null | undefined, suffix = '') => typeof value === 'number' && Number.isFinite(value) ? Math.round(value) + suffix : 'Unavailable';
 
-export function getWeatherDetails(code: number) {
-  switch (code) {
-    case 0: return { label: 'Clear sky' };
-    case 1: case 2: return { label: 'Partly cloudy' };
-    case 3: return { label: 'Cloudy' };
-    case 45: case 48: return { label: 'Foggy' };
-    case 51: case 53: case 55: return { label: 'Light drizzle' };
-    case 61: case 63: case 65: case 80: case 81: case 82: return { label: 'Light rain' };
-    case 95: case 96: case 99: return { label: 'Thunderstorms' };
-    default: return { label: 'Variable conditions' };
-  }
-}
-
-function formatUpdated(time: string) {
-  if (!time) return 'Latest forecast';
-  const date = new Date(time);
-  return Number.isNaN(date.getTime()) ? 'Latest forecast' : 'Updated ' + date.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-}
-
-export default function WeatherDashboard({ weatherData, district, locationLabel, cropName='Maize', onAskKato }: WeatherDashboardProps) {
-  const { current, daily } = weatherData;
+export default function WeatherDashboard({weatherData, district, locationLabel, cropName='your crops', farms, activeFarm, onSelectFarm, onAddFarm, onOpenDistrictPicker, onDeleteFarm, onAskKato, onOpenIntelligence}: Props) {
+  const {current, daily, hourly=[]} = weatherData;
+  const [farmMenu, setFarmMenu] = useState(false);
+  const [hourIndex, setHourIndex] = useState(0);
+  const [expandedDay, setExpandedDay] = useState(0);
+  const [activity, setActivity] = useState('Planting');
+  const [katoOpen, setKatoOpen] = useState(false);
+  const [question, setQuestion] = useState('');
   const today = daily[0];
-  const nextFive = daily.slice(0,5);
-  const details = getWeatherDetails(current.weatherCode);
-  const rainProbability = today?.precipitationProbability ?? 0;
-  const expectedRain = today?.precipitation ?? 0;
-  const adviceCrop = cropName.toLowerCase().includes('potato') ? 'Irish Potatoes' : cropName.toLowerCase().includes('banana') ? 'Matooke (Bananas)' : cropName;
-  const advice = generateCropAdvice(district.name, adviceCrop, weatherData).cropAdvisories[0];
-  const decisions = [
-    {title:'Planting',icon:Sprout,body:advice.plantingAdvisory},
-    {title:'Spraying',icon:Droplets,body:rainProbability >= 60 ? 'Rain is likely. Avoid spraying just before rainfall. Check the product label.' : 'Check the forecast and product label before spraying.'},
-    {title:'Drying',icon:Sun,body:rainProbability >= 50 ? 'Rain is possible. Dry produce under a covered, well-ventilated area.' : 'A drier window may be available. Keep produce raised and protected.'},
-    {title:'Harvesting',icon:Wheat,body:advice.harvestAdvisory}
-  ];
-
-  return (
-    <div className="px-4 sm:px-6 pb-8 flex flex-col gap-6" id="weather-dashboard-container">
-      <section className="rounded-3xl bg-[#174432] p-5 text-white">
-        <div className="flex items-center gap-2 text-sm text-white/75"><MapPin className="h-4 w-4"/>{locationLabel || `${district.name} District`}</div>
-        <div className="mt-5 flex items-center gap-4">
-          <WeatherGlyph code={current.weatherCode} size="lg"/>
-          <div><p className="text-4xl font-semibold">{Math.round(current.temperature)}°C</p><p className="mt-1 text-sm text-white/80">{details.label}</p></div>
+  const rainChance = today?.precipitationProbability ?? null;
+  const farmLocation = [activeFarm.subcounty, activeFarm.district.name].filter(Boolean).join(', ');
+  const updated = current.time ? new Date(current.time).toLocaleTimeString('en-UG',{hour:'2-digit',minute:'2-digit'}) : null;
+  const weatherSummary = useMemo(() => {
+    if (rainChance !== null && rainChance >= 70) return 'Rain is likely today. Keep harvested produce protected and check that water can drain away from your crops.';
+    if (rainChance !== null && rainChance <= 20) return 'Rain is less likely today. Keep an eye on crop moisture, especially where the soil dries quickly.';
+    if ([95,96,99].includes(current.weatherCode)) return 'Thunderstorms are included in the forecast. Follow local safety guidance and avoid exposed field work during storms.';
+    return 'Conditions may change during the day. Check the hourly forecast before choosing when to work in the field.';
+  }, [rainChance,current.weatherCode]);
+  const activityInfo = useMemo(() => {
+    const rain = today?.precipitationProbability;
+    const amount = today?.precipitation;
+    const wind = today?.windSpeedMax;
+    const wet = typeof amount === 'number' && amount >= 8;
+    const likelyRain = typeof rain === 'number' && rain >= 60;
+    const windy = typeof wind === 'number' && wind >= 20;
+    const dry = typeof rain === 'number' && rain <= 25 && typeof amount === 'number' && amount < 2;
+    const values: Record<string,{status:string,copy:string,tone:string}> = {
+      Planting:{status:wet?'Wait for conditions':'Check soil first',tone:'warn',copy:wet?'Rain may leave fields too wet to work. Check soil condition and drainage before planting.':'The forecast cannot confirm soil readiness. Check that the seedbed is moist but not waterlogged.'},
+      Spraying:{status:likelyRain||windy?'Be cautious':'Check product label',tone:'warn',copy:'Rain or wind may reduce spray effectiveness or cause drift. Follow the product label and only spray in suitable conditions.'},
+      Drying:{status:dry?'Possible dry window':'Protect produce',tone:dry?'good':'warn',copy:dry?'A relatively drier day is forecast. Keep produce raised, ventilated and protected if conditions change.':'Rain may interrupt drying. Use a clean, covered and well-ventilated drying area.'},
+      Harvesting:{status:dry?'Possible dry window':'Plan carefully',tone:dry?'good':'warn',copy:dry?'A drier period may be available. Harvest only mature crops and protect produce afterwards.':'Check crop maturity and the next dry window. Avoid leaving harvested produce exposed to rain.'}
+    };
+    return values[activity];
+  },[activity,today?.precipitationProbability,today?.precipitation,today?.windSpeedMax]);
+  const alerts = useMemo(() => {
+    const list:string[]=[];
+    if(daily.slice(0,3).some(day=>typeof day.precipitation==='number'&&day.precipitation>=25)) list.push('A high daily rainfall total is forecast within the next three days. Check field drainage and protect harvested produce.');
+    if(daily.slice(0,3).some(day=>typeof day.windSpeedMax==='number'&&day.windSpeedMax>=40)) list.push('Strong winds are forecast within the next three days. Secure lightweight materials and avoid exposed work during unsafe conditions.');
+    return list;
+  },[daily]);
+  const sendQuestion = () => { const value=question.trim(); if(!value)return; setKatoOpen(false); onAskKato(value); };
+  const days = daily.slice(0,7);
+  const minWeek = Math.min(...days.map(day=>day.minTemp));
+  const maxWeek = Math.max(...days.map(day=>day.maxTemp));
+  const hourItems = hourly.slice(0,24).filter((_,i)=>i%2===0||i===hourly.length-1);
+  return <div className="min-h-screen bg-[#0A1912] text-white antialiased">
+    <div className="relative mx-auto min-h-screen w-full max-w-[430px] overflow-hidden bg-[#0E2319] pb-28 shadow-2xl">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[330px] overflow-hidden"><img src="/farm-background.webp" alt="" className="h-full w-full object-cover object-center"/><div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(14,35,25,0.35)_0%,rgba(14,35,25,0.18)_42%,rgba(14,35,25,0.88)_80%,#0E2319_100%)]"/></div>
+      <header className="relative z-30 flex items-center justify-between px-5 pb-2 pt-[calc(env(safe-area-inset-top)+16px)]">
+        <div className="flex items-center gap-2.5"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#34A853] text-white"><Sprout className="h-[15px] w-[15px]"/></span><span className="text-[17px] font-bold tracking-tight">Omulimi</span></div>
+        <div className="relative"><button onClick={()=>setFarmMenu(!farmMenu)} aria-expanded={farmMenu} className="flex max-w-[205px] items-center gap-1.5 rounded-full bg-[#0E2319]/75 px-3 py-1.5 text-[12.5px] font-medium text-white shadow-sm backdrop-blur-md active:scale-95"><MapPin className="h-[13px] w-[13px] shrink-0 text-[#4ADE80]"/><span className="truncate">{activeFarm.label||activeFarm.district.name}</span><ChevronDown className={'h-3.5 w-3.5 '+(farmMenu?'rotate-180':'')}/></button>
+          {farmMenu&&<div className="absolute right-0 z-40 mt-2 w-[235px] rounded-2xl bg-[#163325] p-1.5 shadow-xl">{farms.map(farm=><button key={farm.id} onClick={()=>{onSelectFarm(farm);setFarmMenu(false)}} className={'flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs '+(farm.id===activeFarm.id?'bg-[#224A37] text-white':'text-[#D1E3D8]')}><span className="truncate">{farm.label||farm.district.name}</span>{farm.id===activeFarm.id&&<Check className="h-4 w-4 text-[#4ADE80]"/>}</button>)}<div className="my-1 border-t border-white/10"/><button onClick={()=>{setFarmMenu(false);onOpenDistrictPicker()}} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-[#D1E3D8]"><MapPin className="h-4 w-4 text-[#4ADE80]"/>Edit farm location</button><button onClick={()=>{setFarmMenu(false);onAddFarm()}} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-[#D1E3D8]"><Plus className="h-4 w-4 text-[#4ADE80]"/>Add another farm</button>{farms.length>1&&<button onClick={()=>{setFarmMenu(false);onDeleteFarm()}} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-[#E5A49B]"><Trash2 className="h-4 w-4"/>Remove selected farm</button>}</div>}
         </div>
-        <div className="mt-5 flex items-center justify-between border-t border-white/20 pt-4">
-          <div><p className="text-xs text-white/70">Chance of rain</p><p className="mt-1 text-xl font-semibold">{Math.round(rainProbability)}%</p></div>
-          <div className="text-right"><p className="text-xs text-white/70">Expected rainfall</p><p className="mt-1 text-xl font-semibold">{expectedRain.toFixed(1)} mm</p></div>
-        </div>
-        <p className="mt-3 text-[10px] text-white/60"><Clock3 className="mr-1 inline h-3 w-3"/>{formatUpdated(current.time)} · Open-Meteo forecast</p>
+      </header>
+      <section className="relative z-10 px-5 pb-5 pt-6">
+        <p className="text-[12px] font-medium text-white/85">{activeFarm.label||'Your farm'} · {updated?'Updated '+updated:'Latest forecast'}</p>
+        <div className="mt-3 flex items-center gap-4"><div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md"><WeatherGlyph code={current.weatherCode} size="md"/></div><div className="min-w-0"><div className="flex flex-wrap items-baseline gap-x-2"><span className="text-[54px] font-bold leading-none tracking-tight">{Math.round(current.temperature)}°</span><span className="text-[18px] font-medium">{condition(current.weatherCode)}</span></div><p className="mt-1 text-[12.5px] text-white/80">Feels like {display(current.apparentTemperature,'°')} · High {display(today?.maxTemp,'°')} / Low {display(today?.minTemp,'°')}</p></div></div>
+        <p className="mt-4 max-w-[350px] text-[13.5px] leading-relaxed text-white/95">{weatherSummary}</p>
+        <div className="mt-4 flex flex-wrap gap-2"><span className="inline-flex items-center gap-1.5 rounded-full bg-[#153124] px-3 py-1.5 text-[12px] text-[#E6F2EA]"><Droplets className="h-[13px] w-[13px] text-[#60A5FA]"/>Rain {display(rainChance,'%')}</span><span className="inline-flex items-center gap-1.5 rounded-full bg-[#153124] px-3 py-1.5 text-[12px] text-[#E6F2EA]"><Wind className="h-[13px] w-[13px] text-[#4ADE80]"/>Wind {display(current.windSpeed,' km/h')}</span><span className="inline-flex items-center gap-1.5 rounded-full bg-[#153124] px-3 py-1.5 text-[12px] text-[#E6F2EA]"><Droplets className="h-[13px] w-[13px] text-[#7DD3FC]"/>Humidity {display(current.relativeHumidity,'%')}</span></div>
+        <p className="mt-2 text-[10.5px] text-white/65">{locationLabel||farmLocation||district.name+' District'} · Open-Meteo forecast</p>
       </section>
-
-      <section>
-        <h2 className="mb-3 text-lg font-bold text-soil-900">Next 5 days</h2>
-        <div className="grid grid-cols-5 gap-2">
-          {nextFive.map((day,index)=>{
-            const weekday=index===0?'Today':new Date(day.date).toLocaleDateString('en-US',{weekday:'short'});
-            return <div key={day.date} className={`min-w-0 rounded-2xl p-2 text-center ${index===0?'bg-[#e7eddf]':'bg-[#faf7ef]'}`}>
-              <p className="text-[11px] font-semibold text-soil-700">{weekday}</p>
-              <div className="my-2 flex justify-center"><WeatherGlyph code={day.weatherCode} size="sm"/></div>
-              <p className="text-[10px] font-semibold text-soil-900">{Math.round(day.maxTemp)}°/{Math.round(day.minTemp)}°</p>
-              <p className="mt-1 flex items-center justify-center gap-0.5 text-[10px] text-[#5686a0]"><Droplets className="h-3 w-3"/>{Math.round(day.precipitationProbability)}%</p>
-            </div>;
-          })}
-        </div>
-      </section>
-
-      <section>
-        <div className="mb-3"><h2 className="text-lg font-bold text-soil-900">Farm advice</h2><p className="text-xs text-soil-500">For your {cropName} farm</p></div>
-        <div className="divide-y divide-[#e4dac7] rounded-2xl bg-[#faf7ef] px-4">
-          {decisions.map(item=>{const Icon=item.icon;return <article key={item.title} className="flex gap-3 py-4">
-            <Icon className="mt-0.5 h-5 w-5 shrink-0 text-leaf-700"/>
-            <div><h3 className="text-sm font-semibold text-soil-900">{item.title}</h3><p className="mt-1 text-sm leading-relaxed text-soil-700">{item.body}</p></div>
-          </article>;})}
-        </div>
-      </section>
-
-      <section className="rounded-2xl bg-[#e7eddf] p-4">
-        <div className="flex items-center gap-2"><Leaf className="h-5 w-5 text-leaf-700"/><h3 className="font-semibold text-soil-900">{cropName} guidance</h3></div>
-        <p className="mt-2 text-sm leading-relaxed text-soil-700">{advice.growthAdvisory}</p>
-        {onAskKato&&<button onClick={onAskKato} className="mt-3 text-sm font-semibold text-leaf-700">Ask Kato <span aria-hidden="true">→</span></button>}
-      </section>
+      <main className="relative z-10 space-y-4 px-4">
+        {alerts.length>0&&<section className="flex items-start gap-3 rounded-2xl bg-[#2E211D] p-4"><span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E07A6C]/20"><AlertTriangle className="h-4 w-4 text-[#F29B8E]"/></span><div><h2 className="text-[13.5px] font-semibold">Weather to watch</h2>{alerts.map((item,i)=><p key={i} className="mt-1 text-[12.5px] leading-relaxed text-[#E5C9C3]">{item}</p>)}</div></section>}
+        <section className="rounded-3xl bg-[#153124] p-4"><div className="mb-3 flex items-center justify-between px-1"><h2 className="text-[15px] font-semibold">Today's Hours</h2><span className="text-[12px] text-[#A3B899]">Tap an hour</span></div>
+          {hourItems.length>0?<><div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{hourItems.map(hour=>{const idx=hourly.indexOf(hour);const selected=hourIndex===idx;return <button key={hour.time} onClick={()=>setHourIndex(idx)} aria-pressed={selected} className={'flex min-w-[64px] flex-col items-center gap-2 rounded-2xl px-2 py-3 '+(selected?'scale-[1.02] bg-[#34A853] text-white shadow-md':'bg-[#0E2319]/65 text-white/85')}><span className="text-[11.5px]">{hourLabel(hour.time)}</span><WeatherGlyph code={hour.weatherCode} size="sm"/><span className="text-[15px] font-bold">{Math.round(hour.temperature)}°</span><span className={'text-[10.5px] '+(selected?'text-white/90':'text-[#7DD3FC]')}>{display(hour.precipitationProbability,'%')}</span></button>})}</div>{hourly[hourIndex]&&<div className="mt-3 rounded-2xl bg-[#0E2319]/75 px-3.5 py-3 text-[12.5px] leading-relaxed text-[#E6F2EA]"><strong>{hourLabel(hourly[hourIndex].time)} · {condition(hourly[hourIndex].weatherCode)}.</strong> Temperature {Math.round(hourly[hourIndex].temperature)}°C{typeof hourly[hourIndex].precipitationProbability==='number'?', rain chance '+Math.round(hourly[hourIndex].precipitationProbability)+'%':''}{typeof hourly[hourIndex].windSpeed==='number'?', wind '+Math.round(hourly[hourIndex].windSpeed)+' km/h':''}.</div>}</>:<p className="rounded-2xl bg-[#0E2319]/75 px-3.5 py-3 text-[12.5px] text-[#A3B899]">Hourly forecast is unavailable right now. The daily forecast is shown below.</p>}</section>
+        <section className="space-y-3.5 rounded-3xl bg-[#1A3B2B] p-4"><span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11.5px] font-medium text-[#A7F3D0]"><Sprout className="h-3 w-3"/>Farm guidance · {cropName}</span><div><h2 className="text-[16px] font-bold leading-snug">{rainChance!==null&&rainChance>=60?'Rain may affect work on your farm today':rainChance!==null&&rainChance<=20?'A drier day may be ahead':'Plan around changing conditions'}</h2><p className="mt-1.5 text-[13px] leading-relaxed text-[#D1E3D8]">{weatherSummary}</p></div><div><p className="mb-2 text-[11.5px] font-medium text-[#A3B899]">Explore a farm activity</p><div className="flex flex-wrap gap-1.5">{['Planting','Spraying','Drying','Harvesting'].map(item=><button key={item} onClick={()=>setActivity(item)} className={'rounded-full px-3 py-1.5 text-[12px] font-medium '+(activity===item?'bg-white text-[#0E2319]':'bg-[#0E2319]/65 text-white/85')}>{item}</button>)}</div><div className="mt-2.5 rounded-2xl bg-[#0E2319]/70 p-3"><div className="flex items-center justify-between gap-2"><span className="text-[13px] font-semibold">{activity}</span><span className={'text-[11.5px] font-semibold '+(activityInfo.tone==='good'?'text-[#4ADE80]':'text-[#FCD34D]')}>{activityInfo.status}</span></div><p className="mt-1 text-[12.5px] leading-relaxed text-[#D1E3D8]">{activityInfo.copy}</p></div></div><button onClick={()=>{setQuestion('Help me understand how the upcoming weather affects '+cropName+' on my farm.');setKatoOpen(true)}} className="flex w-full items-center justify-center gap-2 rounded-full bg-[#34A853] px-4 py-3 text-[13px] font-semibold text-white active:scale-[0.98]">Get advice for my farm <ArrowRight className="h-[15px] w-[15px]"/></button></section>
+        <section className="rounded-3xl bg-[#153124] p-4"><div className="mb-2 flex items-center justify-between px-1"><h2 className="text-[15px] font-semibold">Coming days</h2><span className="text-[12px] text-[#A3B899]">7-day forecast</span></div><div className="space-y-1">{days.map((day,index)=>{const expanded=expandedDay===index;const left=((day.minTemp-minWeek)/Math.max(1,maxWeek-minWeek))*100;const width=Math.max(18,((day.maxTemp-day.minTemp)/Math.max(1,maxWeek-minWeek))*100);const dayName=index===0?'Today':new Date(day.date+'T12:00:00').toLocaleDateString('en-UG',{weekday:'long'});return <div key={day.date} className={'rounded-2xl '+(expanded?'bg-[#0E2319]/80':'')}><button onClick={()=>setExpandedDay(expanded?-1:index)} aria-expanded={expanded} className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left"><span className="w-[78px] shrink-0"><span className="block text-[13.5px] font-bold">{dayName}</span><span className="block text-[11px] text-[#A3B899]">{new Date(day.date+'T12:00:00').toLocaleDateString('en-UG',{day:'numeric',month:'short'})}</span></span><span className="flex w-[64px] shrink-0 items-center gap-2"><WeatherGlyph code={day.weatherCode} size="sm"/><span className="text-[12px] text-[#7DD3FC]">{display(day.precipitationProbability,'%')}</span></span><span className="flex min-w-0 flex-1 items-center gap-2"><span className="w-6 text-right text-[12px] text-[#A3B899]">{Math.round(day.minTemp)}°</span><span className="relative h-1.5 min-w-0 flex-1 rounded-full bg-white/10"><span className="absolute top-0 h-1.5 rounded-full bg-gradient-to-r from-[#4ADE80] to-[#FBBF24]" style={{left:left+'%',width:width+'%'}}/></span><span className="w-6 text-[13px] font-bold">{Math.round(day.maxTemp)}°</span></span><ChevronDown className={'h-4 w-4 shrink-0 text-[#A3B899] '+(expanded?'rotate-180':'')}/></button>{expanded&&<p className="px-3 pb-3 pt-0.5 text-[12.5px] leading-relaxed text-[#D1E3D8]">{condition(day.weatherCode)}. {typeof day.precipitation==='number'?day.precipitation.toFixed(1)+' mm of rainfall expected.':'Rainfall amount unavailable.'} {typeof day.windSpeedMax==='number'?'Maximum wind may reach '+Math.round(day.windSpeedMax)+' km/h.':''}</p>}</div>})}</div></section>
+        <section className="rounded-3xl bg-[#153124] p-4"><div className="flex items-start gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0E2319] text-[#FCD34D]"><CalendarDays className="h-5 w-5"/></span><div><h2 className="text-[15px] font-semibold">Plan your farm activities</h2><p className="mt-1 text-[12.5px] leading-relaxed text-[#A3B899]">Use the forecast to choose a suitable time for field work, harvesting and drying. Always check actual field conditions before acting.</p></div></div><div className="mt-3 flex items-center gap-2 rounded-2xl bg-[#0E2319]/75 p-3"><Clock3 className="h-4 w-4 shrink-0 text-[#4ADE80]"/><p className="text-[12px] leading-relaxed text-[#D1E3D8]">These suggestions use the available forecast. They are not a guarantee of field conditions.</p></div></section>
+        {alerts.length===0&&<div className="rounded-2xl bg-[#153124] px-4 py-3 text-[12px] text-[#A3B899]">No major weather alerts are indicated by the available forecast.</div>}
+        <button onClick={onOpenIntelligence} className="flex w-full items-center justify-between rounded-2xl bg-[#153124] px-4 py-3 text-left text-[13px] font-semibold text-[#D1E3D8]">Explore other farm intelligence <ChevronRight className="h-4 w-4"/></button>
+      </main>
+      {katoOpen&&<div className="absolute inset-0 z-50 flex items-end bg-black/60" role="dialog" aria-modal="true" aria-label="Ask Kato about weather"><div className="w-full space-y-4 rounded-t-3xl bg-[#153124] p-5 pb-7 shadow-2xl"><div className="flex items-start justify-between gap-3"><div><p className="text-[11.5px] font-semibold text-[#4ADE80]">ASK KATO</p><h2 className="mt-1 text-[18px] font-bold">Understand your farm weather</h2><p className="mt-1 text-[12px] text-[#A3B899]">Kato can use this farm's forecast and crop context.</p></div><button onClick={()=>setKatoOpen(false)} aria-label="Close Kato panel" className="rounded-full bg-white/10 p-2 text-white/80"><X className="h-4 w-4"/></button></div><div className="space-y-2">{['What does this week’s rain mean for my crops?','When is a better time to harvest?','Should I change my farm activities today?'].map(prompt=><button key={prompt} onClick={()=>{setKatoOpen(false);onAskKato(prompt)}} className="flex w-full items-center justify-between gap-2 rounded-2xl bg-[#0E2319] px-4 py-3 text-left text-[13px] text-white">{prompt}<ArrowRight className="h-3.5 w-3.5 text-[#4ADE80]"/></button>)}</div><div className="rounded-2xl bg-[#0E2319] p-4 text-[13px] leading-relaxed text-[#E6F2EA]">Ask about rainfall, planting, spraying, harvesting or what the forecast means for {cropName} at {farmLocation||district.name}.</div><div className="flex items-center gap-2 pt-1"><input value={question} onChange={event=>setQuestion(event.target.value)} onKeyDown={event=>{if(event.key==='Enter')sendQuestion()}} placeholder="Ask about your farm weather…" className="min-w-0 flex-1 rounded-full bg-[#0E2319] px-4 py-3 text-[13px] text-white placeholder:text-[#A3B899] focus:outline-none focus:ring-2 focus:ring-[#34A853]"/><button onClick={sendQuestion} disabled={!question.trim()} className="inline-flex items-center gap-1.5 rounded-full bg-[#34A853] px-4 py-3 text-[13px] font-semibold text-white disabled:opacity-50"><Send className="h-[13px] w-[13px]"/>Send</button></div></div></div>}
     </div>
-  );
+  </div>;
 }

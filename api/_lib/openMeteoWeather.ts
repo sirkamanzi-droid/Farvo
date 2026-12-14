@@ -13,6 +13,11 @@ export const OPEN_METEO_CURRENT_VARIABLES = [
 ] as const;
 
 export const OPEN_METEO_HOURLY_VARIABLES = [
+  'temperature_2m',
+  'precipitation_probability',
+  'precipitation',
+  'weather_code',
+  'wind_speed_10m',
   'soil_temperature_6cm',
   'soil_moisture_3_to_9cm',
   'evapotranspiration',
