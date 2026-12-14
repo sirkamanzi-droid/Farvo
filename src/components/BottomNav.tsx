@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { Home, Sprout, BrainCircuit, Bell } from 'lucide-react';
 
 export type Tab = 'home' | 'farm' | 'intelligence' | 'updates' | 'weather' | 'disease' | 'kato' | 'account';
@@ -18,7 +19,7 @@ export default function BottomNav({ active, onChange }: BottomNavProps) {
       {TABS.map(tab => {
         const selected = active === tab.id || (tab.id === 'intelligence' && (active === 'weather' || active === 'disease'));
         const Icon = tab.icon;
-        return <button key={tab.id} type="button" onClick={() => onChange(tab.id)} aria-current={selected ? 'page' : undefined} className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl px-1 py-1 transition ${selected ? 'text-[#34A853]' : 'text-[#81998b] hover:text-white'}`}>
+        return <motion.button whileTap={{ scale: 0.96 }} key={tab.id} type="button" onClick={() => onChange(tab.id)} aria-current={selected ? 'page' : undefined} className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl px-1 py-1 transition ${selected ? 'text-[#34A853]' : 'text-[#81998b] hover:text-white'}`}>
           <span className={`flex h-8 w-11 items-center justify-center rounded-xl ${selected ? 'bg-[#183526]' : 'bg-transparent'}`}><Icon className="h-[19px] w-[19px]" strokeWidth={selected ? 2.3 : 1.8}/></span>
           <span className={`text-[10px] font-semibold tracking-[0.01em] ${selected ? 'text-[#34A853]' : 'text-[#A3B899]'}`}>{tab.label}</span>
         </button>;
