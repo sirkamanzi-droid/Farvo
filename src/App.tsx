@@ -135,7 +135,7 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
   const rainChance = forecast[0]?.precipitationProbability;
   const wind = weather?.current?.windSpeed;
   const temp = weather?.current?.temperature;
-  const mascot = <div className="flex h-[82px] w-[82px] shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#2A4D3B] bg-[#E8EEE5]"><img src="/kato-mascot.webp" alt="Kato, Omulimi's farm assistant" className="h-full w-full object-contain" onError={e=>{e.currentTarget.style.display='none';}}/><span className="sr-only">Kato mascot</span></div>;
+  const mascot = <div className="flex h-[82px] w-[82px] shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#2A4D3B] bg-[#E8EEE5]"><img src="/kato-mascot.jpg" alt="Kato, Omulimi's farm assistant" className="h-full w-full object-contain" onError={e=>{e.currentTarget.style.display='none';}}/><span className="sr-only">Kato mascot</span></div>;
   return <div className="min-h-[calc(100dvh-124px)] bg-[#0E2319] pb-8 text-white">
     <section className="relative isolate overflow-hidden">
       <img src="/farm-background.webp" alt="" className="absolute inset-0 -z-20 h-full w-full object-cover object-center" onError={e=>{e.currentTarget.style.display='none';}}/>
@@ -178,7 +178,7 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
         <button type="button" onClick={onOpenUpdates} className="overflow-hidden rounded-2xl border border-[#D9534F]/25 bg-[rgba(150,45,38,0.15)] p-3 text-left">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#F48B85]"><AlertTriangle className="h-3.5 w-3.5"/> Farm watch</div>
           <p className="mt-2 text-[13px] font-medium leading-[1.35] text-white">Risk alerts for your farm</p>
-          <div className="mt-3 h-[88px] overflow-hidden rounded-xl bg-[#183526]"><img src="/crop-alert.webp" alt="Close-up of crop leaf symptoms" className="h-full w-full object-cover" onError={e=>{e.currentTarget.style.display='none';}}/></div>
+          <div className="mt-3 h-[88px] overflow-hidden rounded-xl bg-[#183526]"><img src="/crop-alert.jpg" alt="Close-up of crop leaf symptoms" className="h-full w-full object-cover" onError={e=>{e.currentTarget.style.display='none';}}/></div>
           <span className="mt-3 inline-flex items-center gap-1 text-[10px] font-semibold text-[#F48B85]">View updates <ChevronRight className="h-3 w-3"/></span>
         </button>
         <button type="button" onClick={onOpenUpdates} className="overflow-hidden rounded-2xl border border-[#34A853]/25 bg-[rgba(52,168,83,0.12)] p-3 text-left">
