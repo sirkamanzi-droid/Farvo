@@ -1,13 +1,13 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Home, Sprout, Bell, CloudSun } from 'lucide-react';
+import { Home, Sprout, BrainCircuit, Bell } from 'lucide-react';
 
 export type Tab = 'home' | 'farm' | 'intelligence' | 'updates' | 'weather' | 'disease' | 'kato' | 'account';
 interface BottomNavProps { active: Tab; onChange: (tab: Tab) => void; }
-const TABS: {id: 'home' | 'weather' | 'farm' | 'updates'; label: string; icon: React.ElementType}[] = [
+const TABS: {id: 'home' | 'farm' | 'intelligence' | 'updates'; label: string; icon: React.ElementType}[] = [
   { id: 'home', label: 'Home', icon: Home },
-  { id: 'weather', label: 'Weather', icon: CloudSun },
   { id: 'farm', label: 'My Farm', icon: Sprout },
+  { id: 'intelligence', label: 'Intelligence', icon: BrainCircuit },
   { id: 'updates', label: 'Updates', icon: Bell },
 ];
 export default function BottomNav({ active, onChange }: BottomNavProps) {
