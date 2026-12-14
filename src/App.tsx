@@ -5,7 +5,7 @@ import AuthScreen from './components/AuthScreen';
 import FarmerIdentityReview from './components/FarmerIdentityReview';
 import AccountScreen from './components/AccountScreen';
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, useScroll, useTransform } from 'motion/react';
+import { motion, useScroll, useTransform, useMotionValueEvent } from 'motion/react';
 import { DEFAULT_CROP, SUPPORTED_CROP_NAMES } from './data/supportedCrops';
 import { District, WeatherData, Farm } from './types';
 import { fetchFarms, importLegacyFarms, loadLegacyFarms, insertFarm, updateFarm, deleteFarm, createFarm, saveFarmAssets, syncPrimaryFarmCrop, syncFarmCrops, syncFarmLivestock, saveFarmQuestionnaire, saveFarmCropDetails, type FarmQuestionnaireInput, type FarmCropDetailsInput, type FarmLivestockInput } from './data/farms';
@@ -136,6 +136,7 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
   const temp = weather?.current?.temperature;
   const farmer = farmerName?.trim() || 'Farmer';
   const [selectedForecast, setSelectedForecast] = useState(0);
+  const [greetingVisible, setGreetingVisible] = useState(true);
   const activeForecast = forecast[selectedForecast] ?? forecast[0];
   const activeDayLabel = activeForecast ? dayLabel(activeForecast.date, selectedForecast) : 'Today';
   const activeWeatherCode = activeForecast?.weatherCode ?? weather?.current.weatherCode ?? 0;
@@ -152,6 +153,14 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
   const cropLabel = farm.crop?.trim() || 'your crops';
   const heroRef = useRef<HTMLElement | null>(null);
   const { scrollY } = useScroll();
+  const previousScrollY = useRef(0);
+  useMotionValueEvent(scrollY, 'change', (latest) => {
+    const previous = previousScrollY.current;
+    if (latest < 24) setGreetingVisible(true);
+    else if (latest > previous + 1) setGreetingVisible(false);
+    else if (latest < previous - 1) setGreetingVisible(true);
+    previousScrollY.current = latest;
+  });
   const heroY = useTransform(scrollY, [0, 310], [0, 124]);
   const heroOpacity = useTransform(scrollY, [0, 280], [1, 0.2]);
   const headerBackground = useTransform(scrollY, [0, 48], ['rgba(14,35,25,0)', 'rgba(14,35,25,0.58)']);
@@ -169,13 +178,13 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
         <motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenUpdates} aria-label="Open notifications" className="relative flex h-9 w-9 items-center justify-center rounded-full text-white"><Bell className="h-[22px] w-[22px]" strokeWidth={1.7}/></motion.button>
         <motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenAccount} aria-label="Open farmer account" className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border-2 border-white/70 bg-[#284737] text-white"><UserRound className="h-5 w-5"/><span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#0E2319] bg-[#34A853]"/></motion.button>
       </div>
-      <div className="mx-auto mt-3 w-full max-w-3xl">
-        <p className="text-[14px] font-normal leading-5 text-[#E6EFEA]">{greeting}</p>
-        <h1 className="relative mt-0.5 inline-block text-[27px] font-bold leading-[1.12] tracking-[-0.04em] text-white">{farmer}<svg className="absolute -bottom-2 left-0 h-3 w-full" viewBox="0 0 240 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 8 C48 1, 88 12, 136 5 S202 3,238 6" fill="none" stroke="#34A853" strokeWidth="2.5" strokeLinecap="round"/></svg></h1>
-        <motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenDistrict} className="mt-2 inline-flex max-w-full items-center gap-2 rounded-full border border-white/[0.16] bg-[#0E2319]/45 px-3 py-1 text-left text-[12px] font-medium text-white"><MapPin className="h-3.5 w-3.5 shrink-0 text-[#34A853]"/><span className="truncate">{location || farm.district.name}</span><ChevronDown className="h-3 w-3 shrink-0"/></motion.button>
-      </div>
     </motion.header>
     <section ref={heroRef} className="relative isolate h-[310px] overflow-hidden">
+      <motion.div animate={{opacity:greetingVisible?1:0,y:greetingVisible?0:-10}} transition={{duration:0.22,ease:'easeOut'}} aria-hidden={!greetingVisible} className="pointer-events-auto absolute left-4 right-4 top-[calc(env(safe-area-inset-top)+88px)] z-10 mx-auto max-w-3xl sm:left-5 sm:right-5">
+        <p className="text-[14px] font-normal leading-5 text-[#E6EFEA]">{greeting}</p>
+        <h1 className="relative mt-0.5 inline-block text-[27px] font-bold leading-[1.12] tracking-[-0.04em] text-white">{farmer}<svg className="absolute -bottom-2 left-0 h-3 w-full" viewBox="0 0 240 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 8 C48 1, 88 12, 136 5 S202 3,238 6" fill="none" stroke="#34A853" strokeWidth="2.5" strokeLinecap="round"/></svg></h1>
+        <motion.button whileTap={{scale:0.96}} type="button" onClick={onOpenDistrict} tabIndex={greetingVisible?0:-1} className="mt-2 inline-flex max-w-full items-center gap-2 rounded-full border border-white/[0.16] bg-[#0E2319]/45 px-3 py-1 text-left text-[12px] font-medium text-white"><MapPin className="h-3.5 w-3.5 shrink-0 text-[#34A853]"/><span className="truncate">{location || farm.district.name}</span><ChevronDown className="h-3 w-3 shrink-0"/></motion.button>
+      </motion.div>
       <motion.img style={{y:heroY,opacity:heroOpacity}} src="/farm-background.webp" alt="Green agricultural hills in Uganda" className="absolute inset-0 -z-20 h-[calc(100%+124px)] w-full object-cover object-center will-change-transform"/>
       <div className="absolute inset-0 -z-10 bg-[linear-gradient(to_bottom,rgba(14,35,25,0.55)_0%,rgba(14,35,25,0.15)_45%,#0E2319_100%)]"/>
       <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#0E2319]/45 via-transparent to-[#0E2319]/10"/>
