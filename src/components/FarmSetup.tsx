@@ -246,28 +246,28 @@ export default function FarmSetup({
     advanceCropQuestion();
   };
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#f1ebdc]">
-      <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-4 py-7 sm:px-6">
-        <div className="mb-6 flex items-center justify-between">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#0E2319]">
+      <div className="mx-auto flex min-h-full w-full max-w-[430px] flex-col px-4 pb-32 pt-[calc(env(safe-area-inset-top)+22px)]">
+        <div className="mb-6 flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#56715f]">Omulimi · Farm profile</p>
-            <h1 className="mt-1 text-2xl font-semibold text-[#1d2d27]">{title}</h1>
-            <p className="mt-1 text-sm text-[#66746b]">A few details help Omulimi make its guidance relevant to this farm.</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#A3B899]">OMULIMI · FARM PROFILE</p>
+            <h1 className="mt-1 text-[27px] font-semibold tracking-[-0.04em] text-white">{title}</h1>
+            <p className="mt-1 text-[13px] leading-5 text-[#A3B899]">A few details help Omulimi make its guidance relevant to this farm.</p>
           </div>
-          {onCancel && <button onClick={onCancel} aria-label="Close" className="rounded-full p-2 text-[#66746b]"><X className="h-5 w-5"/></button>}
+          {onCancel && <button onClick={onCancel} aria-label="Close" className="rounded-full p-2 text-[#A3B899]"><X className="h-5 w-5"/></button>}
         </div>
 
-        <div className="mb-5">
-          <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#56715f]"><span>STEP {stage + 1} OF 3</span><span>{stage === 0 ? 'Farm identity & location' : stage === 1 ? 'Choose your crops' : 'A few questions about each crop'}</span></div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-[#e2dac9]"><div className="h-full rounded-full bg-[#285b40] transition-all" style={{ width: `${((stage + 1) / 3) * 100}%` }}/></div>
+        <div className="mb-5 rounded-2xl border border-white/10 bg-[#142F22]/70 p-4">
+          <div className="mb-2 flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-[#A3B899]"><span>STEP {stage + 1} OF 3</span><span>{stage === 0 ? 'Farm identity & location' : stage === 1 ? 'Choose your crops' : 'A few questions about each crop'}</span></div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#34A853] transition-all duration-500" style={{ width: `${((stage + 1) / 3) * 100}%` }}/></div>
         </div>
 
         {stage === 0 && <>
-          <section className="mb-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
-            <label htmlFor="farm-name" className="block text-sm font-semibold text-[#1d2d27]">Farm name</label>
-            <input id="farm-name" required type="text" maxLength={60} value={farmName} onChange={event => setFarmName(event.target.value)} placeholder="e.g. Home Farm" className="mt-2 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm text-[#1d2d27] outline-none focus:border-[#285b40]" />
-            <label htmlFor="farm-role" className="mt-4 block text-sm font-semibold text-[#1d2d27]">Your role on this farm <span className="text-xs font-normal text-[#879188]">(optional)</span></label>
-            <select id="farm-role" value={farmerRole} onChange={event => setFarmerRole(event.target.value as NonNullable<Farm['farmerRole']>)} className="mt-2 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm text-[#1d2d27]">
+          <section className="mb-4 rounded-[20px] border border-white/10 bg-[#142F22]/85 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.035)]">
+            <label htmlFor="farm-name" className="block text-sm font-semibold text-[#F1F7F2]">Farm name</label>
+            <input id="farm-name" required type="text" maxLength={60} value={farmName} onChange={event => setFarmName(event.target.value)} placeholder="e.g. Home Farm" className="mt-2 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3.5 text-sm text-[#F1F7F2] outline-none placeholder:text-[#8DA696] focus:border-[#34A853]" />
+            <label htmlFor="farm-role" className="mt-4 block text-sm font-semibold text-[#F1F7F2]">Your role on this farm <span className="text-xs font-normal text-[#8DA696]">(optional)</span></label>
+            <select id="farm-role" value={farmerRole} onChange={event => setFarmerRole(event.target.value as NonNullable<Farm['farmerRole']>)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-[#F1F7F2]">
               <option value="unknown">Choose if you wish</option>
               <option value="owner">I own this farm</option>
               <option value="manager">I manage this farm</option>
@@ -290,24 +290,24 @@ export default function FarmSetup({
         </>}
 
         {stage === 1 && <>
-          <section className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
-            <label htmlFor="farm-size" className="block text-sm font-semibold text-[#1d2d27]">Approximate farm size (acres) <span className="text-rose-700">*</span></label>
-            <p className="mt-1 text-xs text-[#66746b]">A rough estimate is fine. You can update it later.</p>
-            <input id="farm-size" required type="number" inputMode="decimal" min="0.01" step="0.01" value={farmSizeAcres} onChange={event => setFarmSizeAcres(event.target.value)} placeholder="e.g. 2.5" className="mt-2 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm"/>
+          <section className="rounded-[20px] border border-white/10 bg-[#142F22]/85 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.035)]">
+            <label htmlFor="farm-size" className="block text-sm font-semibold text-[#F1F7F2]">Approximate farm size (acres) <span className="text-rose-700">*</span></label>
+            <p className="mt-1 text-xs text-[#A3B899]">A rough estimate is fine. You can update it later.</p>
+            <input id="farm-size" required type="number" inputMode="decimal" min="0.01" step="0.01" value={farmSizeAcres} onChange={event => setFarmSizeAcres(event.target.value)} placeholder="e.g. 2.5" className="mt-2 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3.5 text-sm text-[#F1F7F2] outline-none focus:border-[#34A853]"/>
           </section>
 
-          <section className="mt-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
-            <h2 className="font-semibold text-[#1d2d27]">What do you grow on this farm?</h2>
-            <p className="mt-1 text-xs text-[#66746b]">Select all crops grown now or planned next.</p>
+          <section className="mt-4 rounded-[20px] border border-white/10 bg-[#142F22]/85 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.035)]">
+            <h2 className="font-semibold text-[#F1F7F2]">What do you grow on this farm?</h2>
+            <p className="mt-1 text-xs text-[#A3B899]">Select all crops grown now or planned next.</p>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              {SUPPORTED_CROP_NAMES.map(crop => <button key={crop} type="button" onClick={() => toggleCrop(crop)} className={`rounded-xl border px-3 py-3 text-left text-sm ${crops.includes(crop) ? 'border-[#285b40] bg-[#e7eddf] font-semibold text-[#174432]' : 'border-[#e6dcc8] bg-white text-[#536158]'}`}>{crops.includes(crop) ? '✓ ' : ''}{crop}</button>)}
+              {SUPPORTED_CROP_NAMES.map(crop => <button key={crop} type="button" onClick={() => toggleCrop(crop)} className={`rounded-xl border px-3 py-3 text-left text-sm ${crops.includes(crop) ? 'border-[#285b40] bg-[#1D3C2B] font-semibold text-[#174432]' : 'border-white/10 bg-[#1B3A2A] text-[#D0DED2]'}`}>{crops.includes(crop) ? '✓ ' : ''}{crop}</button>)}
             </div>
 
           </section>
 
-          <section className="mt-4 rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
-            <label htmlFor="farm-challenge" className="block text-sm font-semibold text-[#1d2d27]">What is your biggest farming challenge? <span className="text-rose-700">*</span></label>
-            <select id="farm-challenge" required value={biggestChallenge} onChange={event => setBiggestChallenge(event.target.value)} className="mt-2 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm">
+          <section className="mt-4 rounded-[20px] border border-white/10 bg-[#142F22]/85 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.035)]">
+            <label htmlFor="farm-challenge" className="block text-sm font-semibold text-[#F1F7F2]">What is your biggest farming challenge? <span className="text-rose-700">*</span></label>
+            <select id="farm-challenge" required value={biggestChallenge} onChange={event => setBiggestChallenge(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3.5 text-sm text-[#F1F7F2] outline-none focus:border-[#34A853]">
               <option value="">Choose your biggest challenge</option>
               {CHALLENGES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
@@ -315,34 +315,34 @@ export default function FarmSetup({
         </>}
 
         {stage === 2 && currentCrop && currentQuestion && <>
-          <section className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-5">
+          <section className="rounded-2xl border border-white/10 bg-[#142F22]/90 p-5">
             <div className="mb-4 flex items-center justify-between text-[11px] font-semibold text-[#78857b]">
               <span>CROP {cropFlowIndex + 1} OF {crops.length}</span>
               <span>QUESTION {cropQuestionIndex + 1} OF {cropQuestions.length}</span>
             </div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#56715f]">Let's get to know your {currentCrop}</p>
-            <h2 className="mt-2 text-xl font-semibold leading-snug text-[#1d2d27]">{currentQuestion.title}</h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#66746b]">{currentQuestion.hint}</p>
-            {currentQuestion.key === 'variety' && <input autoFocus type="text" value={currentDetails?.variety || ''} onChange={event => updateCurrentCrop({ variety: event.target.value || null })} placeholder="Enter variety, if known" className="mt-5 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm"/>}
-            {currentQuestion.key === 'plantingDate' && <input autoFocus required type="date" value={currentDetails?.plantingDate || ''} onChange={event => updateCurrentCrop({ plantingDate: event.target.value || null })} className="mt-5 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm"/>}
-            {currentQuestion.key === 'growthStage' && <select value={currentDetails?.growthStage || ''} onChange={event => updateCurrentCrop({ growthStage: event.target.value || null })} className="mt-5 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm"><option value="">I'm not sure yet</option>{(cropStageOptions[currentCrop.toLowerCase()] || []).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}
-            {currentQuestion.key === 'areaSharePercent' && <div className="mt-5"><input type="number" min="0" max="100" step="1" inputMode="numeric" value={currentDetails?.areaSharePercent ?? ''} onChange={event => updateCurrentCrop({ areaSharePercent: event.target.value === '' ? null : Number(event.target.value) })} placeholder="e.g. 40" className="w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm"/><p className="mt-1 text-xs text-[#879188]">Enter a percentage from 0 to 100.</p></div>}
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#A3B899]">Let's get to know your {currentCrop}</p>
+            <h2 className="mt-2 text-xl font-semibold leading-snug text-[#F1F7F2]">{currentQuestion.title}</h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#A3B899]">{currentQuestion.hint}</p>
+            {currentQuestion.key === 'variety' && <input autoFocus type="text" value={currentDetails?.variety || ''} onChange={event => updateCurrentCrop({ variety: event.target.value || null })} placeholder="Enter variety, if known" className="mt-5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm"/>}
+            {currentQuestion.key === 'plantingDate' && <input autoFocus required type="date" value={currentDetails?.plantingDate || ''} onChange={event => updateCurrentCrop({ plantingDate: event.target.value || null })} className="mt-5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm"/>}
+            {currentQuestion.key === 'growthStage' && <select value={currentDetails?.growthStage || ''} onChange={event => updateCurrentCrop({ growthStage: event.target.value || null })} className="mt-5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm"><option value="">I'm not sure yet</option>{(cropStageOptions[currentCrop.toLowerCase()] || []).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}
+            {currentQuestion.key === 'areaSharePercent' && <div className="mt-5"><input type="number" min="0" max="100" step="1" inputMode="numeric" value={currentDetails?.areaSharePercent ?? ''} onChange={event => updateCurrentCrop({ areaSharePercent: event.target.value === '' ? null : Number(event.target.value) })} placeholder="e.g. 40" className="w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm"/><p className="mt-1 text-xs text-[#8DA696]">Enter a percentage from 0 to 100.</p></div>}
           </section>
         </>}
 
         {saveError && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{saveError}</p>}
-        <div className="mt-5 flex gap-3">
-          {stage > 0 && <button type="button" onClick={() => { setSaveError(''); if (stage === 2 && cropQuestionIndex > 0) setCropQuestionIndex(index => index - 1); else if (stage === 2 && cropFlowIndex > 0) { setCropFlowIndex(index => index - 1); setCropQuestionIndex(3); } else setStage(stage - 1); }} className="flex-1 rounded-xl border border-[#b9c8b8] bg-white px-4 py-3.5 text-sm font-semibold text-[#285b40]">Back</button>}
+        <div className="sticky bottom-0 z-20 -mx-4 mt-auto flex gap-3 border-t border-white/10 bg-[#0E2319]/90 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-4 backdrop-blur-xl">
+          {stage > 0 && <button type="button" onClick={() => { setSaveError(''); if (stage === 2 && cropQuestionIndex > 0) setCropQuestionIndex(index => index - 1); else if (stage === 2 && cropFlowIndex > 0) { setCropFlowIndex(index => index - 1); setCropQuestionIndex(3); } else setStage(stage - 1); }} className="flex-1 rounded-xl border border-white/15 bg-[#1B3A2A] px-4 py-3.5 text-sm font-semibold text-[#D6E8D8]">Back</button>}
           {stage === 0
-            ? <button type="button" onClick={continueToDetails} className="flex-1 rounded-xl bg-[#174432] px-4 py-3.5 text-sm font-semibold text-white">Continue</button>
+            ? <button type="button" onClick={continueToDetails} className="flex-1 rounded-xl bg-[#238A4B] px-4 py-3.5 text-sm font-semibold text-white shadow-none transition-colors hover:bg-[#2B9B57]">Continue</button>
             : stage === 1
-              ? <button type="button" onClick={() => { if (!validateFarmDetails()) return; setSaveError(''); setCropFlowIndex(0); setCropQuestionIndex(0); setStage(2); }} disabled={!selectedLocation || !farmSizeAcres || crops.length === 0 || !biggestChallenge} className="flex-1 rounded-xl bg-[#174432] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-50">Continue to crop details</button>
-              : <button type="button" onClick={advanceCropQuestion} disabled={saving || (currentQuestion.key === 'plantingDate' && !currentDetails?.plantingDate)} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#174432] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-50">
+              ? <button type="button" onClick={() => { if (!validateFarmDetails()) return; setSaveError(''); setCropFlowIndex(0); setCropQuestionIndex(0); setStage(2); }} disabled={!selectedLocation || !farmSizeAcres || crops.length === 0 || !biggestChallenge} className="flex-1 rounded-xl bg-[#238A4B] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-50">Continue to crop details</button>
+              : <button type="button" onClick={advanceCropQuestion} disabled={saving || (currentQuestion.key === 'plantingDate' && !currentDetails?.plantingDate)} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#238A4B] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-50">
                 {saving ? <><Loader2 className="h-4 w-4 animate-spin"/>Saving farm…</> : cropQuestionIndex === 3 && cropFlowIndex === crops.length - 1 ? <><Sprout className="h-4 w-4"/>Save farm profile</> : 'Next question'}
               </button>}
         </div>
-        {stage === 2 && currentQuestion.optional && <button type="button" onClick={skipCropQuestion} disabled={saving} className="mt-2 w-full py-2 text-sm font-medium text-[#66746b]">Skip this question</button>}
-        {onCancel && <button onClick={onCancel} className="mt-3 w-full py-2 text-sm text-[#66746b]">Cancel</button>}
+        {stage === 2 && currentQuestion.optional && <button type="button" onClick={skipCropQuestion} disabled={saving} className="mt-2 w-full py-2 text-sm font-medium text-[#A3B899]">Skip this question</button>}
+        {onCancel && <button onClick={onCancel} className="mt-3 w-full py-2 text-sm text-[#A3B899]">Cancel</button>}
       </div>
     </div>
   );
