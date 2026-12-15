@@ -11,6 +11,7 @@ type Props = {
   onManage: () => void;
   onSelectFarm: (farm: Farm) => void;
   onOpenUpdates: () => void;
+  onOpenAccount: () => void;
 };
 
 type CropRow = {
@@ -41,8 +42,24 @@ const payloadText = (payload: Record<string, unknown> | null, keys: string[]) =>
   return '';
 };
 
-export default function MyFarmScreen({ farm, farms, userId, onManage, onSelectFarm, onOpenUpdates }: Props) {
+export default function MyFarmScreen({ farm, farms, userId, onManage, onSelectFarm, onOpenUpdates, onOpenAccount }: Props) {
   const [farmMenu, setFarmMenu] = useState(false);
+  const [headerScrolled, setHeaderScrolled] = useState(false);
+  const [farmIdentityVisible, setFarmIdentityVisible] = useState(true);
+  useEffect(() => {
+    let previousY = window.scrollY;
+    const handleScroll = () => {
+      const currentY = window.scrollY;
+      setHeaderScrolled(currentY > 24);
+      if (currentY < 24) setFarmIdentityVisible(true);
+      else if (currentY > previousY + 1) setFarmIdentityVisible(false);
+      else if (currentY < previousY - 1) setFarmIdentityVisible(true);
+      previousY = currentY;
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    handleScroll();
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
   const [crops, setCrops] = useState<CropRow[]>([]);
   const [plots, setPlots] = useState<Array<{ id: string; label: string; area_acres: number | null; boundary_status: string }>>([]);
   const [events, setEvents] = useState<FarmEvent[]>([]);
@@ -111,19 +128,23 @@ export default function MyFarmScreen({ farm, farms, userId, onManage, onSelectFa
   const sheetEvents = activeSheet === 'timeline' ? timelineEvents : activeSheet === 'soil' ? soilEvents : activeSheet === 'checks' ? checkEvents : [];
 
   return <section className="relative mx-auto min-h-screen max-w-[430px] overflow-hidden bg-[#102018] pb-8 text-[#E8F1E9]">
+    <header className={`fixed inset-x-0 top-0 z-40 border-b px-4 pb-3 pt-[calc(env(safe-area-inset-top)+12px)] text-white transition-[background-color,border-color,backdrop-filter] duration-300 ${headerScrolled ? 'border-white/[0.08] bg-[#102018]/65 backdrop-blur-xl' : 'border-transparent bg-transparent backdrop-blur-0'}`}>
+      <div className="mx-auto flex w-full max-w-[430px] items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2"><span className="flex h-7 w-7 items-center justify-center text-[#34A853]"><Sprout className="h-[18px] w-[18px]" strokeWidth={2.1}/></span><span className="text-[18px] font-semibold tracking-[-0.035em] text-white">Omulimi</span></div>
+        <button type="button" onClick={onOpenUpdates} aria-label="Open notifications" className="relative flex h-10 w-10 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/[0.07]"><Bell className="h-[21px] w-[21px]" strokeWidth={1.7}/></button>
+        <button type="button" onClick={onOpenAccount} aria-label="Open account" className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.07] text-[#E8F1E9]"><span className="text-[11px] font-semibold">{(farm.label || 'F').trim().slice(0,1).toUpperCase()}</span></button>
+      </div>
+    </header>
     <div className="pointer-events-none absolute inset-x-0 top-0 h-[310px]">
       <img src="/My%20farm.png" alt="" className="h-full w-full object-cover object-center opacity-[0.30]"/>
       <div className="absolute inset-0 bg-gradient-to-b from-[#102018]/25 via-[#102018]/45 to-[#102018]"/>
     </div>
-    <div className="relative px-4 pb-8 pt-7">
-      <div className="mb-7 flex items-center justify-between">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#A3B899]">YOUR FARM SPACE</p>
-          <h1 className="mt-1 text-[27px] font-semibold tracking-[-0.04em] text-white">My Farm</h1>
+    <div className="relative px-4 pb-8 pt-[92px]">
+      <div className={`relative transition-[opacity,transform] duration-300 ease-out ${farmIdentityVisible ? 'translate-y-0 opacity-100' : '-translate-y-3 opacity-0 pointer-events-none'}`}>
+        <div className="mb-5 flex items-center justify-between">
+          <div><p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#A3B899]">YOUR FARM SPACE</p><h1 className="mt-1 text-[27px] font-semibold tracking-[-0.04em] text-white">My Farm</h1></div>
+          <button type="button" onClick={() => setFarmMenu(value => !value)} aria-expanded={farmMenu} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-[#102018]/45 text-[#E8F1E9]"><ChevronDown className={`h-5 w-5 transition-transform ${farmMenu ? 'rotate-180' : ''}`}/></button>
         </div>
-        <button type="button" onClick={() => setFarmMenu(value => !value)} aria-expanded={farmMenu} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-[#102018]/45 text-[#E8F1E9]">
-          <ChevronDown className={`h-5 w-5 transition-transform ${farmMenu ? 'rotate-180' : ''}`}/>
-        </button>
       </div>
 
       <div className="relative">
