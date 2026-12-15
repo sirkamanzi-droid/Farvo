@@ -8,7 +8,8 @@ type Props = {
   farm: Farm;
   farms: Farm[];
   userId: string;
-  onManage: () => void;
+  onAddFarm: () => void;
+  onEditFarm: () => void;
   onSelectFarm: (farm: Farm) => void;
   onOpenUpdates: () => void;
   onOpenAccount: () => void;
@@ -42,7 +43,7 @@ const payloadText = (payload: Record<string, unknown> | null, keys: string[]) =>
   return '';
 };
 
-export default function MyFarmScreen({ farm, farms, userId, onManage, onSelectFarm, onOpenUpdates, onOpenAccount }: Props) {
+export default function MyFarmScreen({ farm, farms, userId, onAddFarm, onEditFarm, onSelectFarm, onOpenUpdates, onOpenAccount }: Props) {
   const [farmMenu, setFarmMenu] = useState(false);
   const [headerScrolled, setHeaderScrolled] = useState(false);
   const [farmIdentityVisible, setFarmIdentityVisible] = useState(true);
@@ -163,7 +164,7 @@ export default function MyFarmScreen({ farm, farms, userId, onManage, onSelectFa
             <span className="min-w-0"><span className="block truncate font-semibold">{item.label}</span><span className="mt-0.5 block truncate text-[10px] text-[#A3B899]">{[item.subcounty, item.district.name].filter(Boolean).join(' · ')}</span></span>
             {item.id === farm.id && <Check className="h-4 w-4 text-[#4ADE80]"/>}
           </button>)}
-          <button type="button" onClick={() => { setFarmMenu(false); onManage(); }} className="mt-1 flex w-full items-center gap-2 border-t border-white/10 px-3 py-3 text-xs font-semibold text-[#9DD6A4]"><Plus className="h-4 w-4"/>Add farms</button>
+          <button type="button" onClick={() => { setFarmMenu(false); onAddFarm(); }} className="mt-1 flex w-full items-center gap-2 border-t border-white/10 px-3 py-3 text-xs font-semibold text-[#9DD6A4]"><Plus className="h-4 w-4"/>Add farms</button>
         </div>}
       </div>
 
@@ -188,7 +189,7 @@ export default function MyFarmScreen({ farm, farms, userId, onManage, onSelectFa
               <span>·</span><span>{crop.planting_date || crop.growth_stage ? 'Estimate · Reported by you' : 'Reported by you'}</span>
             </div>
           </div>) : <div className="px-4 py-5"><p className="text-sm font-medium text-white">{loading ? 'Loading registered crops…' : farm.crop || 'No active crops recorded yet'}</p><p className="mt-1 text-[11px] text-[#A3B899]">{loading ? ' ' : 'Add crop details to build this farm’s crop record.'}</p></div>}
-          <button type="button" onClick={onManage} className="flex w-full items-center justify-center gap-2 border-t border-white/[0.08] px-4 py-3.5 text-[12px] font-semibold text-[#9DD6A4]"><Plus className="h-4 w-4"/>Add crop</button>
+          <button type="button" onClick={onEditFarm} className="flex w-full items-center justify-center gap-2 border-t border-white/[0.08] px-4 py-3.5 text-[12px] font-semibold text-[#9DD6A4]"><Plus className="h-4 w-4"/>Add crop</button>
         </div>
       </section>
 
@@ -201,7 +202,7 @@ export default function MyFarmScreen({ farm, farms, userId, onManage, onSelectFa
             { id: 'soil' as const, title: 'Soil', subtitle: 'Local soil profile · Estimate', icon: Layers3, count: soilEvents.length },
             { id: 'checks' as const, title: 'Crop checks', subtitle: 'Photo checks and care records', icon: ClipboardCheck, count: checkEvents.length },
             { id: 'profile' as const, title: 'Farm profile', subtitle: 'Water, drainage and farm details', icon: Sprout, count: 0 },
-          ].map(tile => <button key={tile.id} type="button" onClick={() => tile.id === 'profile' ? onManage() : setActiveSheet(tile.id)} className="min-h-[112px] rounded-2xl border border-white/10 bg-[#142B20]/75 p-3.5 text-left transition-colors hover:bg-[#19382A]">
+          ].map(tile => <button key={tile.id} type="button" onClick={() => tile.id === 'profile' ? onEditFarm() : setActiveSheet(tile.id)} className="min-h-[112px] rounded-2xl border border-white/10 bg-[#142B20]/75 p-3.5 text-left transition-colors hover:bg-[#19382A]">
             <tile.icon className="h-[18px] w-[18px] text-[#91C89A]"/>
             <p className="mt-3 text-[13px] font-semibold text-white">{tile.title}</p>
             <p className="mt-1 text-[10px] leading-4 text-[#A3B899]">{tile.subtitle}</p>
