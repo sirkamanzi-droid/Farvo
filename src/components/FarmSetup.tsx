@@ -35,6 +35,7 @@ export type FarmSetupResult = {
 
 type Props = {
   title?: string;
+  presentation?: 'page' | 'sheet';
   onCancel?: () => void;
   initialCrops?: string[];
   initialLabel?: string;
@@ -77,6 +78,7 @@ const CHALLENGES = [
 
 export default function FarmSetup({
   title = 'Set up your farm',
+  presentation = 'page',
   onCancel,
   initialCrops = [],
   initialLabel = 'My farm',
@@ -246,8 +248,8 @@ export default function FarmSetup({
     advanceCropQuestion();
   };
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#0E2319]">
-      <div className="mx-auto flex min-h-full w-full max-w-[430px] flex-col px-4 pb-32 pt-[calc(env(safe-area-inset-top)+22px)]">
+    <div className={presentation === "sheet" ? "fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/65" : "fixed inset-0 z-50 overflow-y-auto bg-[#0E2319]"}>
+      <div className={presentation === "sheet" ? "mx-auto flex max-h-[94vh] min-h-[88vh] w-full max-w-[430px] flex-col overflow-y-auto rounded-t-[26px] border border-white/10 bg-[#0E2319] px-4 pb-32 pt-[calc(env(safe-area-inset-top)+22px)]" : "mx-auto flex min-h-full w-full max-w-[430px] flex-col px-4 pb-32 pt-[calc(env(safe-area-inset-top)+22px)]"}>
         <div className="mb-6 flex items-start justify-between gap-3">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#A3B899]">OMULIMI · FARM PROFILE</p>
