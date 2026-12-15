@@ -163,22 +163,22 @@ export default function FarmLocationSelector({ initialDistrictId, initialSubcoun
 
   const sortedSubcounties = useMemo(() => subcounties, [subcounties]);
 
-  return <section className="rounded-2xl border border-[#e6dcc8] bg-[#faf7ef] p-4">
+  return <section className="rounded-[20px] border border-white/10 bg-[#142F22]/85 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.035)]">
     <div className="flex items-start gap-3">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e7eddf]"><MapPin className="h-5 w-5 text-[#285b40]"/></span>
-      <div><h2 className="font-semibold text-[#1d2d27]">Where is this farm?</h2><p className="mt-1 text-xs leading-5 text-[#66746b]">Choose the district and sub-county where this farm is located. You do not need to be at the farm to register it.</p></div>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1D3C2B]"><MapPin className="h-5 w-5 text-[#9DD6A4]"/></span>
+      <div><h2 className="font-semibold text-[#F1F7F2]">Where is this farm?</h2><p className="mt-1 text-xs leading-5 text-[#A3B899]">Choose the district and sub-county where this farm is located. You do not need to be at the farm to register it.</p></div>
     </div>
-    <label className="mt-4 block text-xs font-semibold text-[#52645a]">District of Uganda <span className="text-rose-700">*</span></label>
-    <select required value={districtId} onChange={event => chooseDistrict(event.target.value)} disabled={loadingDistricts} className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm">
+    <label className="mt-4 block text-xs font-semibold text-[#C6D7C9]">District of Uganda <span className="text-[#F2A49A]">*</span></label>
+    <select required value={districtId} onChange={event => chooseDistrict(event.target.value)} disabled={loadingDistricts} className="mt-1 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm">
       <option value="">{loadingDistricts ? 'Loading districts…' : 'Select district'}</option>
       {districts.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select>
-    <label className="mt-4 block text-xs font-semibold text-[#52645a]">Sub-county <span className="text-rose-700">*</span></label>
-    <select required value={subcountyChoice} onChange={event => chooseSubcounty(event.target.value)} disabled={!districtId || loadingSubcounties} className="mt-1 w-full rounded-xl border border-[#e6dcc8] bg-white px-3 py-3 text-sm">
+    <label className="mt-4 block text-xs font-semibold text-[#C6D7C9]">Sub-county <span className="text-[#F2A49A]">*</span></label>
+    <select required value={subcountyChoice} onChange={event => chooseSubcounty(event.target.value)} disabled={!districtId || loadingSubcounties} className="mt-1 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm">
       <option value="">{loadingSubcounties ? 'Loading sub-counties…' : 'Select sub-county'}</option>
       {sortedSubcounties.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select>
-    {error && <div role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-700"><p>{error}</p><button type="button" onClick={() => setRetryVersion(value => value + 1)} className="mt-2 font-semibold underline">Retry location lookup</button></div>}
-    <p className="mt-3 text-[10px] text-[#879188]">Weather uses a matched sub-county location when available; otherwise it uses the district centre.</p>
+    {error && <div role="alert" className="mt-3 rounded-xl bg-[#3A211F] p-3 text-xs text-[#F2A49A]"><p>{error}</p><button type="button" onClick={() => setRetryVersion(value => value + 1)} className="mt-2 font-semibold underline">Retry location lookup</button></div>}
+    <p className="mt-3 text-[10px] text-[#8DA696]">Weather uses a matched sub-county location when available; otherwise it uses the district centre.</p>
   </section>;
 }
