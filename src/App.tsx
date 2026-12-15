@@ -12,6 +12,7 @@ import { fetchFarms, importLegacyFarms, loadLegacyFarms, insertFarm, updateFarm,
 import FarmSetup, { type FarmSetupResult } from './components/FarmSetup';
 import FarmManager from './components/FarmManager';
 import MyFarmScreen from './components/MyFarmScreen';
+import IntelligenceHub from './components/IntelligenceHub';
 
 
 import BottomNav, { Tab } from './components/BottomNav';
@@ -218,20 +219,6 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
       </motion.section>
     </motion.div>
   </div>;
-}
-
-function IntelligenceHub({ onWeather, onDisease, onSoil, onKnowledge }: { onWeather: () => void; onDisease: () => void; onSoil: () => void; onKnowledge: () => void }) {
-  const items = [
-    { title: 'Weather intelligence', detail: 'Forecasts for your selected farm', icon: CloudSun, action: onWeather },
-    { title: 'Crop health', detail: 'Review crop symptoms and scans', icon: Leaf, action: onDisease },
-    { title: 'Soil intelligence', detail: 'Understand soil conditions', icon: Sprout, action: onSoil },
-    { title: 'Farming knowledge', detail: 'Practical guides and learning resources', icon: BookOpen, action: onKnowledge },
-  ];
-  return <section className="mx-auto max-w-3xl px-4 py-7 text-[#edf4ed] sm:px-6">
-    <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#9acb82]">AGRICULTURAL INTELLIGENCE</p><h1 className="mt-2 text-3xl font-semibold tracking-[-0.04em]">Intelligence</h1>
-    <p className="mt-2 text-sm leading-6 text-[#9aafa2]">Tools and evidence that help you understand what is happening across your farm.</p>
-    <div className="mt-6 grid gap-3 sm:grid-cols-2">{items.map(item => { const Icon=item.icon; return <button key={item.title} type="button" onClick={item.action} className="flex min-h-[112px] items-center gap-4 rounded-[22px] border border-white/10 bg-[#10251b] p-4 text-left transition hover:border-[#8fc779]/50"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#234b32] text-[#b5e58c]"><Icon className="h-5 w-5"/></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-white">{item.title}</span><span className="mt-1 block text-xs leading-5 text-[#9aafa2]">{item.detail}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-[#81998b]"/></button>; })}</div>
-  </section>;
 }
 
 function AuthenticatedApp({ userId }: { userId: string }) {
@@ -651,7 +638,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       <main className={activeTab === 'kato' ? 'flex-1 w-full min-w-0 max-w-none' : 'flex-1 w-full max-w-3xl mx-auto'}>
         {farmSyncError&&<div className="mx-4 sm:mx-6 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{farmSyncError}</div>}
         {activeTab==='farm' && <MyFarmScreen farm={activeFarm} farms={farms} userId={userId} onAddFarm={handleAddFarm} onEditFarm={()=>void handleCaptureFarmLocation(activeFarm)} onSelectFarm={handleSelectFarm} onOpenUpdates={()=>setActiveTab('updates')} onOpenAccount={()=>setActiveTab('account')}/>} 
-        {activeTab==='intelligence' && <IntelligenceHub onWeather={()=>setActiveTab('weather')} onDisease={()=>setActiveTab('disease')} onSoil={()=>hasSavedFarmLocation?setShowSoilCalculator(true):setComingSoon({title:'Set farm location first',description:'Select the farm’s district and sub-county before using Soil Intelligence.'})} onKnowledge={()=>setShowKnowledgeCentre(true)}/>}
+        {activeTab==='intelligence' && <IntelligenceHub farm={activeFarm} userId={userId} weather={weatherFarmId===activeFarm.id?weatherData:null} onWeather={()=>setActiveTab('weather')} onDisease={()=>setActiveTab('disease')} onSoil={()=>hasSavedFarmLocation?setShowSoilCalculator(true):setComingSoon({title:'Set farm location first',description:'Select the farm’s district and sub-county before using Soil Intelligence.'})} onAskKato={(question)=>{setPendingKatoQuestion(question);setActiveTab('kato');}} onUpdates={()=>setActiveTab('updates')}/>}
         {activeTab==='updates' && <section className="mx-auto max-w-3xl px-4 py-7 text-[#edf4ed] sm:px-6"><p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#9acb82]">FARM SIGNALS</p><h1 className="mt-2 text-3xl font-semibold tracking-[-0.04em]">Updates</h1><p className="mt-2 text-sm text-[#9aafa2]">Relevant risks, opportunities, market information and Kato follow-ups.</p><div className="mt-5 rounded-[22px] border border-white/10 bg-[#10251b] p-4"><NotificationCenter userId={userId}/><p className="mt-2 text-xs text-[#9aafa2]">Open your updates inbox to review information matched to your registered farms.</p></div></section>}
         {activeTab==='home' && <HomeDashboard farm={activeFarm} farmerName={farmerName} weather={weatherData} weatherLocationLabel={weatherLocationLabel} loading={loadingWeather} onOpenWeather={()=>setActiveTab('weather')} onOpenDistrict={()=>{setFarmSaveNotice('');setShowFarmManager(true);}} onOpenKato={()=>setActiveTab('kato')} onOpenUpdates={()=>setActiveTab('updates')} onOpenAccount={()=>setActiveTab('account')}/>}
         {activeTab==='weather' && <React.Suspense fallback={<ScreenLoader label="Loading weather…"/>}><div className="mx-auto w-full max-w-[430px]">
