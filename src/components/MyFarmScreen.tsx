@@ -3,6 +3,7 @@ import { Bell, Check, ChevronDown, Clock3, ClipboardCheck, Layers3, Map, Message
 import type { Farm } from '../types';
 import { supabase } from '../lib/supabase';
 import { recordFarmEvent } from '../lib/farmEvents';
+import { SUPPORTED_CROP_NAMES } from '../data/supportedCrops';
 
 type Props = {
   farm: Farm;
@@ -69,23 +70,32 @@ export default function MyFarmScreen({ farm, farms, userId, onAddFarm, onEditFar
   const [whyEvent, setWhyEvent] = useState<FarmEvent | null>(null);
   const [answering, setAnswering] = useState(false);
   const [answeredIds, setAnsweredIds] = useState<string[]>([]);
+  const [showAddCrop, setShowAddCrop] = useState(false);
+  const [newCropName, setNewCropName] = useState('');
+  const [newCropVariety, setNewCropVariety] = useState('');
+  const [newCropDate, setNewCropDate] = useState('');
+  const [savingCrop, setSavingCrop] = useState(false);
+  const [cropSaveError, setCropSaveError] = useState('');
+  const [soilReports, setSoilReports] = useState<Array<{id:string;crop:string;mode:string;measured_ph:number|null;texture:string;drainage:string;created_at:string}>>([]);
 
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
       setLoading(true);
-      const [cropResult, plotResult, eventResult] = await Promise.all([
+      const [cropResult, plotResult, eventResult, soilResult] = await Promise.all([
         supabase.from('farm_crops').select('id,crop_name,variety,planting_date,growth_stage,plot_id,created_at')
           .eq('farm_id', farm.id).eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }),
         supabase.from('farm_plots').select('id,label,area_acres,boundary_status')
           .eq('farm_id', farm.id).eq('user_id', userId).order('created_at', { ascending: true }),
         supabase.from('farm_events').select('id,event_type,source,occurred_at,payload')
           .eq('farm_id', farm.id).eq('user_id', userId).order('occurred_at', { ascending: false }).limit(30),
+        supabase.from('soil_assessments').select('id,crop,mode,measured_ph,texture,drainage,created_at').eq('farm_id', farm.id).eq('user_id', userId).order('created_at', { ascending: false }).limit(20),
       ]);
       if (cancelled) return;
       setCrops(cropResult.error ? [] : (cropResult.data ?? []) as CropRow[]);
       setPlots(plotResult.error ? [] : (plotResult.data ?? []) as typeof plots);
       setEvents(eventResult.error ? [] : (eventResult.data ?? []) as FarmEvent[]);
+      setSoilReports(soilResult.error ? [] : (soilResult.data ?? []) as typeof soilReports);
       setLoading(false);
     };
     void load();
@@ -102,7 +112,7 @@ export default function MyFarmScreen({ farm, farms, userId, onAddFarm, onEditFar
   });
   const visibleAttention = attention && !answeredIds.includes(attention.id) ? attention : null;
   const updates = katoEvents.filter(event => payloadText(event.payload, ['message', 'summary', 'title', 'question'])).slice(0, 2);
-  const soilEvents = events.filter(event => event.event_type === 'soil_assessment');
+  const soilEvents = soilReports;
   const checkEvents = events.filter(event => event.event_type === 'disease_detection' || event.event_type === 'vigour_reading');
   const timelineEvents = events.slice(0, 8);
 
@@ -126,7 +136,9 @@ export default function MyFarmScreen({ farm, farms, userId, onAddFarm, onEditFar
   };
 
   const sheetTitle = activeSheet === 'timeline' ? 'Farm timeline' : activeSheet === 'soil' ? 'Soil record' : activeSheet === 'checks' ? 'Crop checks' : 'Farm profile';
-  const sheetEvents = activeSheet === 'timeline' ? timelineEvents : activeSheet === 'soil' ? soilEvents : activeSheet === 'checks' ? checkEvents : [];
+  const sheetEvents = activeSheet === 'timeline' ? timelineEvents : activeSheet === 'checks' ? checkEvents : [];
+  const eventTitle = (event: FarmEvent) => { const crop = payloadText(event.payload, ['crop_name']); const action = payloadText(event.payload, ['action', 'title', 'summary']); if (event.event_type === 'crop_update') return crop ? crop + (action === 'crop_registered' ? ' added to this farm' : ' updated') : 'Crop record updated'; if (event.event_type === 'farmer_reply') return 'Your response to Kato'; if (event.event_type.includes('disease')) return crop ? 'Crop health check · ' + crop : 'Crop health check'; if (event.event_type === 'vigour_reading') return crop ? 'Crop growth check · ' + crop : 'Crop growth check'; return action || event.event_type.replaceAll('_', ' '); };
+  const saveNewCrop = async () => { const cropName = newCropName.trim(); if (!cropName) { setCropSaveError('Choose a crop first.'); return; } if (crops.some(c => c.crop_name.toLowerCase() === cropName.toLowerCase())) { setCropSaveError('This crop is already on this farm.'); return; } setSavingCrop(true); setCropSaveError(''); try { const {data,error} = await supabase.from('farm_crops').insert({user_id:userId,farm_id:farm.id,plot_id:plots[0]?.id ?? null,crop_name:cropName,variety:newCropVariety.trim() || null,planting_date:newCropDate || null,is_active:true}).select('id,crop_name,variety,planting_date,growth_stage,plot_id,created_at').single(); if(error) throw error; await recordFarmEvent({userId,farmId:farm.id,eventType:'crop_update',source:'farmer',payload:{action:'crop_registered',crop_name:cropName,variety:newCropVariety.trim() || null,planting_date:newCropDate || null}}); setCrops(current => [...current,data as CropRow]); setEvents(current => [{id:'local-'+Date.now(),event_type:'crop_update',source:'farmer',occurred_at:new Date().toISOString(),payload:{action:'crop_registered',crop_name:cropName}},...current]); setShowAddCrop(false); setNewCropName(''); setNewCropVariety(''); setNewCropDate(''); } catch(error) { console.error('Could not add crop:',error); setCropSaveError(error instanceof Error ? error.message : 'Could not save this crop. Please try again.'); } finally { setSavingCrop(false); } };
 
   return <section className="relative mx-auto min-h-screen max-w-[430px] overflow-hidden bg-[#102018] pb-8 text-[#E8F1E9]">
     <header className={`fixed inset-x-0 top-0 z-40 border-b px-4 pb-3 pt-[calc(env(safe-area-inset-top)+12px)] text-white transition-[background-color,border-color,backdrop-filter] duration-300 ${headerScrolled ? 'border-white/[0.08] bg-[#102018]/65 backdrop-blur-xl' : 'border-transparent bg-transparent backdrop-blur-0'}`}>
@@ -189,7 +201,7 @@ export default function MyFarmScreen({ farm, farms, userId, onAddFarm, onEditFar
               <span>·</span><span>{crop.planting_date || crop.growth_stage ? 'Estimate · Reported by you' : 'Reported by you'}</span>
             </div>
           </div>) : <div className="px-4 py-5"><p className="text-sm font-medium text-white">{loading ? 'Loading registered crops…' : farm.crop || 'No active crops recorded yet'}</p><p className="mt-1 text-[11px] text-[#A3B899]">{loading ? ' ' : 'Add crop details to build this farm’s crop record.'}</p></div>}
-          <button type="button" onClick={onEditFarm} className="flex w-full items-center justify-center gap-2 border-t border-white/[0.08] px-4 py-3.5 text-[12px] font-semibold text-[#9DD6A4]"><Plus className="h-4 w-4"/>Add crop</button>
+          <button type="button" onClick={() => { setCropSaveError(''); setShowAddCrop(true); }} className="flex w-full items-center justify-center gap-2 border-t border-white/[0.08] px-4 py-3.5 text-[12px] font-semibold text-[#9DD6A4]"><Plus className="h-4 w-4"/>Add crop</button>
         </div>
       </section>
 
@@ -198,10 +210,10 @@ export default function MyFarmScreen({ farm, farms, userId, onAddFarm, onEditFar
         <h3 className="mt-1 text-[19px] font-semibold text-white">Farm record</h3>
         <div className="mt-3 grid grid-cols-2 gap-2.5">
           {[
-            { id: 'timeline' as const, title: 'Timeline', subtitle: 'Planting, inputs and field events', icon: Clock3, count: events.length },
-            { id: 'soil' as const, title: 'Soil', subtitle: 'Local soil profile · Estimate', icon: Layers3, count: soilEvents.length },
-            { id: 'checks' as const, title: 'Crop checks', subtitle: 'Photo checks and care records', icon: ClipboardCheck, count: checkEvents.length },
-            { id: 'profile' as const, title: 'Farm profile', subtitle: 'Water, drainage and farm details', icon: Sprout, count: 0 },
+            { id: 'timeline' as const, title: 'Timeline', subtitle: 'A history of what happened on this farm', icon: Clock3, count: events.length },
+            { id: 'soil' as const, title: 'Soil', subtitle: 'Soil reports and local estimates', icon: Layers3, count: soilEvents.length },
+            { id: 'checks' as const, title: 'Crop checks', subtitle: 'Crop health observations and scans', icon: ClipboardCheck, count: checkEvents.length },
+            { id: 'profile' as const, title: 'Farm profile', subtitle: 'Edit this farm’s details and setup', icon: Sprout, count: 0 },
           ].map(tile => <button key={tile.id} type="button" onClick={() => tile.id === 'profile' ? onEditFarm() : setActiveSheet(tile.id)} className="min-h-[112px] rounded-2xl border border-white/10 bg-[#142B20]/75 p-3.5 text-left transition-colors hover:bg-[#19382A]">
             <tile.icon className="h-[18px] w-[18px] text-[#91C89A]"/>
             <p className="mt-3 text-[13px] font-semibold text-white">{tile.title}</p>
@@ -225,6 +237,17 @@ export default function MyFarmScreen({ farm, farms, userId, onAddFarm, onEditFar
       </button>
     </div>
 
+    {showAddCrop && <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/65 p-0" onClick={() => setShowAddCrop(false)}>
+      <div className="w-full max-w-[430px] rounded-t-[26px] border border-white/10 bg-[#142B20] px-5 pb-8 pt-4" onClick={event => event.stopPropagation()}>
+        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/20"/>
+        <div className="flex items-center justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-wider text-[#A3B899]">CURRENT FARM</p><h3 className="mt-1 text-[18px] font-semibold text-white">Add a crop</h3><p className="mt-1 text-[11px] text-[#A3B899]">Saved directly to {farm.label || 'this farm'}.</p></div><button type="button" onClick={() => setShowAddCrop(false)} className="rounded-full bg-white/10 p-2 text-white"><X className="h-4 w-4"/></button></div>
+        <label className="mt-5 block text-[11px] font-semibold text-[#DCE9DE]">Crop<select value={newCropName} onChange={event => setNewCropName(event.target.value)} className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-white"><option value="">Choose a crop</option>{SUPPORTED_CROP_NAMES.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+        <label className="mt-3 block text-[11px] font-semibold text-[#DCE9DE]">Variety (optional)<input value={newCropVariety} onChange={event => setNewCropVariety(event.target.value)} placeholder="Variety, if known" className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-white"/></label>
+        <label className="mt-3 block text-[11px] font-semibold text-[#DCE9DE]">Planting date (optional)<input type="date" value={newCropDate} onChange={event => setNewCropDate(event.target.value)} className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-white"/></label>
+        {cropSaveError && <p role="alert" className="mt-3 rounded-xl bg-[#482A25] px-3 py-2 text-[11px] text-[#F2B1A6]">{cropSaveError}</p>}
+        <button type="button" disabled={savingCrop} onClick={() => void saveNewCrop()} className="mt-5 w-full rounded-xl bg-[#34A853] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-50">{savingCrop ? 'Saving crop…' : 'Save crop to this farm'}</button>
+      </div>
+    </div>
     {(activeSheet || whyEvent) && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0" onClick={() => { setActiveSheet(null); setWhyEvent(null); }}>
       <div className="w-full max-w-[430px] rounded-t-[26px] border border-white/10 bg-[#142B20] px-5 pb-8 pt-4 shadow-2xl" onClick={event => event.stopPropagation()}>
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/20"/>
