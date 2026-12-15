@@ -247,7 +247,7 @@ export default function MyFarmScreen({ farm, farms, userId, onAddFarm, onEditFar
         {cropSaveError && <p role="alert" className="mt-3 rounded-xl bg-[#482A25] px-3 py-2 text-[11px] text-[#F2B1A6]">{cropSaveError}</p>}
         <button type="button" disabled={savingCrop} onClick={() => void saveNewCrop()} className="mt-5 w-full rounded-xl bg-[#34A853] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-50">{savingCrop ? 'Saving crop…' : 'Save crop to this farm'}</button>
       </div>
-    </div>
+    </div>}
     {(activeSheet || whyEvent) && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0" onClick={() => { setActiveSheet(null); setWhyEvent(null); }}>
       <div className="w-full max-w-[430px] rounded-t-[26px] border border-white/10 bg-[#142B20] px-5 pb-8 pt-4 shadow-2xl" onClick={event => event.stopPropagation()}>
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/20"/>
