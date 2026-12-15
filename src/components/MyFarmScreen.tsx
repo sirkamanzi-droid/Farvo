@@ -1,0 +1,218 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowDown, ArrowUpRight, Bell, Check, ChevronDown, Clock3, ClipboardCheck, Info, Layers3, Map, MessageCircle, Plus, Sprout, X } from 'lucide-react';
+import type { Farm } from '../types';
+import { supabase } from '../lib/supabase';
+import { recordFarmEvent } from '../lib/farmEvents';
+
+type Props = {
+  farm: Farm;
+  farms: Farm[];
+  userId: string;
+  onManage: () => void;
+  onSelectFarm: (farm: Farm) => void;
+  onOpenUpdates: () => void;
+};
+
+type CropRow = {
+  id: string;
+  crop_name: string;
+  variety: string | null;
+  planting_date: string | null;
+  growth_stage: string | null;
+  plot_id: string | null;
+  created_at: string;
+};
+type FarmEvent = {
+  id: string;
+  event_type: string;
+  source: string;
+  occurred_at: string;
+  payload: Record<string, unknown> | null;
+};
+
+const dateLabel = (value: string | null) => value
+  ? new Date(value + (value.length === 10 ? 'T00:00:00' : '')).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+  : null;
+const payloadText = (payload: Record<string, unknown> | null, keys: string[]) => {
+  for (const key of keys) {
+    const value = payload?.[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return '';
+};
+
+export default function MyFarmScreen({ farm, farms, userId, onManage, onSelectFarm, onOpenUpdates }: Props) {
+  const [farmMenu, setFarmMenu] = useState(false);
+  const [crops, setCrops] = useState<CropRow[]>([]);
+  const [plots, setPlots] = useState<Array<{ id: string; label: string; area_acres: number | null; boundary_status: string }>>([]);
+  const [events, setEvents] = useState<FarmEvent[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [activeSheet, setActiveSheet] = useState<'timeline' | 'soil' | 'checks' | 'profile' | null>(null);
+  const [whyEvent, setWhyEvent] = useState<FarmEvent | null>(null);
+  const [answering, setAnswering] = useState(false);
+  const [answeredIds, setAnsweredIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      setLoading(true);
+      const [cropResult, plotResult, eventResult] = await Promise.all([
+        supabase.from('farm_crops').select('id,crop_name,variety,planting_date,growth_stage,plot_id,created_at')
+          .eq('farm_id', farm.id).eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }),
+        supabase.from('farm_plots').select('id,label,area_acres,boundary_status')
+          .eq('farm_id', farm.id).eq('user_id', userId).order('created_at', { ascending: true }),
+        supabase.from('farm_events').select('id,event_type,source,occurred_at,payload')
+          .eq('farm_id', farm.id).eq('user_id', userId).order('occurred_at', { ascending: false }).limit(30),
+      ]);
+      if (cancelled) return;
+      setCrops(cropResult.error ? [] : (cropResult.data ?? []) as CropRow[]);
+      setPlots(plotResult.error ? [] : (plotResult.data ?? []) as typeof plots);
+      setEvents(eventResult.error ? [] : (eventResult.data ?? []) as FarmEvent[]);
+      setLoading(false);
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, [farm.id, userId]);
+
+  const location = [farm.district.name, farm.subcounty].filter(Boolean).join(' · ');
+  const isExact = plots.some(plot => plot.boundary_status === 'mapped');
+  const size = farm.farmSizeAcres ?? plots.find(plot => typeof plot.area_acres === 'number')?.area_acres ?? null;
+  const katoEvents = events.filter(event => event.source === 'kato' && event.event_type !== 'farmer_reply');
+  const attention = katoEvents.find(event => {
+    const p = event.payload ?? {};
+    return p.requires_response === true || p.response_status === 'pending' || p.needs_farmer_confirmation === true;
+  });
+  const visibleAttention = attention && !answeredIds.includes(attention.id) ? attention : null;
+  const updates = katoEvents.filter(event => payloadText(event.payload, ['message', 'summary', 'title', 'question'])).slice(0, 2);
+  const soilEvents = events.filter(event => event.event_type === 'soil_assessment');
+  const checkEvents = events.filter(event => event.event_type === 'disease_detection' || event.event_type === 'vigour_reading');
+  const timelineEvents = events.slice(0, 8);
+
+  const answerAttention = async (answer: string) => {
+    if (!visibleAttention || answering) return;
+    setAnswering(true);
+    await recordFarmEvent({
+      userId, farmId: farm.id, eventType: 'farmer_reply', source: 'farmer',
+      relatedEventId: visibleAttention.id,
+      payload: { reply: answer, related_prompt: payloadText(visibleAttention.payload, ['question', 'title', 'message']) || 'Farm confirmation' },
+    });
+    setAnsweredIds(current => [...current, visibleAttention.id]);
+    setAnswering(false);
+  };
+
+  const stageFor = (crop: CropRow) => {
+    if (crop.growth_stage) return crop.growth_stage;
+    if (!crop.planting_date) return 'Growth stage not recorded';
+    const days = Math.max(0, Math.floor((Date.now() - new Date(crop.planting_date + 'T00:00:00').getTime()) / 86400000));
+    return `About week ${Math.floor(days / 7) + 1} · estimated`;
+  };
+
+  const sheetTitle = activeSheet === 'timeline' ? 'Farm timeline' : activeSheet === 'soil' ? 'Soil record' : activeSheet === 'checks' ? 'Crop checks' : 'Farm profile';
+  const sheetEvents = activeSheet === 'timeline' ? timelineEvents : activeSheet === 'soil' ? soilEvents : activeSheet === 'checks' ? checkEvents : [];
+
+  return <section className="relative mx-auto min-h-screen max-w-[430px] overflow-hidden bg-[#102018] pb-8 text-[#E8F1E9]">
+    <div className="pointer-events-none absolute inset-x-0 top-0 h-[310px]">
+      <img src="/My%20farm.png" alt="" className="h-full w-full object-cover object-center opacity-[0.30]"/>
+      <div className="absolute inset-0 bg-gradient-to-b from-[#102018]/25 via-[#102018]/45 to-[#102018]"/>
+    </div>
+    <div className="relative px-4 pb-8 pt-7">
+      <div className="mb-7 flex items-center justify-between">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#A3B899]">YOUR FARM SPACE</p>
+          <h1 className="mt-1 text-[27px] font-semibold tracking-[-0.04em] text-white">My Farm</h1>
+        </div>
+        <button type="button" onClick={() => setFarmMenu(value => !value)} aria-expanded={farmMenu} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-[#102018]/45 text-[#E8F1E9]">
+          <ChevronDown className={`h-5 w-5 transition-transform ${farmMenu ? 'rotate-180' : ''}`}/>
+        </button>
+      </div>
+
+      <div className="relative">
+        <button type="button" onClick={() => setFarmMenu(value => !value)} className="flex max-w-full items-center gap-2 text-left">
+          <h2 className="truncate text-[25px] font-semibold tracking-[-0.04em] text-white">{farm.label || 'My farm'}</h2>
+          <ChevronDown className="h-4 w-4 shrink-0 text-[#A3B899]"/>
+        </button>
+        <p className="mt-1 text-[12px] text-[#D1E3D8]">{location || 'Farm location not recorded'}{size !== null ? ` · ~${size.toLocaleString()} acres` : ''}</p>
+        <div className="mt-2 flex items-center gap-1.5 text-[10px] text-[#A3B899]">
+          <Map className="h-3 w-3"/>
+          {isExact ? 'Exact plot' : 'Sub-county location'}
+        </div>
+        <button type="button" onClick={onManage} className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-2 text-[11px] font-semibold text-[#E8F1E9]">
+          Farm details <ArrowUpRight className="h-3.5 w-3.5"/>
+        </button>
+        {farmMenu && <div className="absolute right-0 top-12 z-20 w-full max-w-[300px] overflow-hidden rounded-2xl border border-white/10 bg-[#183326] p-2 shadow-2xl">
+          <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-[#A3B899]">Switch farm</p>
+          {farms.map(item => <button key={item.id} type="button" onClick={() => { onSelectFarm(item); setFarmMenu(false); }} className={`flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm ${item.id === farm.id ? 'bg-white/10 text-white' : 'text-[#C9D8CC] hover:bg-white/5'}`}>
+            <span className="min-w-0"><span className="block truncate font-semibold">{item.label}</span><span className="mt-0.5 block truncate text-[10px] text-[#A3B899]">{[item.subcounty, item.district.name].filter(Boolean).join(' · ')}</span></span>
+            {item.id === farm.id && <Check className="h-4 w-4 text-[#4ADE80]"/>}
+          </button>)}
+          <button type="button" onClick={() => { setFarmMenu(false); onManage(); }} className="mt-1 flex w-full items-center gap-2 border-t border-white/10 px-3 py-3 text-xs font-semibold text-[#9DD6A4]"><Plus className="h-4 w-4"/>Manage or add farms</button>
+        </div>}
+      </div>
+
+      {visibleAttention && <section className="mt-6 rounded-2xl border border-[#D6A66B]/25 bg-[#352B20]/85 p-4">
+        <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-[#E5C28D]"><Bell className="h-3.5 w-3.5"/>Needs your attention</div>
+        <p className="mt-2 text-[14px] font-semibold text-white">{payloadText(visibleAttention.payload, ['question', 'title', 'message']) || 'Kato needs a quick confirmation about this farm.'}</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {['Yes, applied', 'Not yet', 'Skip for now'].map(answer => <button key={answer} type="button" disabled={answering} onClick={() => void answerAttention(answer)} className="rounded-full border border-white/15 bg-white/10 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-50">{answer}</button>)}
+        </div>
+      </section>}
+
+      <section className="mt-7">
+        <div className="mb-3 flex items-end justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#A3B899]">GROWING ON THIS FARM</p><h3 className="mt-1 text-[19px] font-semibold text-white">My crops</h3></div><span className="text-[10px] text-[#A3B899]">{loading ? 'Loading…' : `${crops.length} active`}</span></div>
+        <div className="overflow-hidden rounded-[20px] border border-white/10 bg-[#142B20]/90">
+          {crops.length > 0 ? crops.map((crop, index) => <div key={crop.id} className={`px-4 py-4 ${index ? 'border-t border-white/[0.08]' : ''}`}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0"><p className="text-[14px] font-semibold text-white">{crop.variety ? `${crop.variety} ${crop.crop_name}` : crop.crop_name}</p><p className="mt-1 text-[11px] text-[#B7C9BA]">{stageFor(crop)}</p></div>
+              <span className="shrink-0 rounded-full bg-white/[0.07] px-2.5 py-1 text-[9px] text-[#C5D6C8]">{checkEvents.some(event => payloadText(event.payload, ['crop_name']).toLowerCase() === crop.crop_name.toLowerCase()) ? 'Crop check logged' : 'No issues reported'}</span>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-[#A3B899]">
+              {crop.planting_date ? <span>Planted {dateLabel(crop.planting_date)}</span> : <span>Planting date not recorded</span>}
+              <span>·</span><span>{crop.planting_date || crop.growth_stage ? 'Estimate · Reported by you' : 'Reported by you'}</span>
+            </div>
+          </div>) : <div className="px-4 py-5"><p className="text-sm font-medium text-white">{loading ? 'Loading registered crops…' : farm.crop || 'No active crops recorded yet'}</p><p className="mt-1 text-[11px] text-[#A3B899]">{loading ? ' ' : 'Add crop details to build this farm’s crop record.'}</p></div>}
+          <button type="button" onClick={onManage} className="flex w-full items-center justify-center gap-2 border-t border-white/[0.08] px-4 py-3.5 text-[12px] font-semibold text-[#9DD6A4]"><Plus className="h-4 w-4"/>Add crop</button>
+        </div>
+      </section>
+
+      <section className="mt-7">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#A3B899]">YOUR FARM RECORDS</p>
+        <h3 className="mt-1 text-[19px] font-semibold text-white">Farm record</h3>
+        <div className="mt-3 grid grid-cols-2 gap-2.5">
+          {[
+            { id: 'timeline' as const, title: 'Timeline', subtitle: 'Planting, inputs and field events', icon: Clock3, count: events.length },
+            { id: 'soil' as const, title: 'Soil', subtitle: 'Local soil profile · Estimate', icon: Layers3, count: soilEvents.length },
+            { id: 'checks' as const, title: 'Crop checks', subtitle: 'Photo checks and care records', icon: ClipboardCheck, count: checkEvents.length },
+            { id: 'profile' as const, title: 'Farm profile', subtitle: 'Water, drainage and farm details', icon: Sprout, count: 0 },
+          ].map(tile => <button key={tile.id} type="button" onClick={() => tile.id === 'profile' ? onManage() : setActiveSheet(tile.id)} className="min-h-[112px] rounded-2xl border border-white/10 bg-[#142B20]/75 p-3.5 text-left transition-colors hover:bg-[#19382A]">
+            <tile.icon className="h-[18px] w-[18px] text-[#91C89A]"/>
+            <p className="mt-3 text-[13px] font-semibold text-white">{tile.title}</p>
+            <p className="mt-1 text-[10px] leading-4 text-[#A3B899]">{tile.subtitle}</p>
+          </button>)}
+        </div>
+      </section>
+
+      <section className="mt-7">
+        <div className="mb-3 flex items-center justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#A3B899]">FARM-SPECIFIC INTELLIGENCE</p><h3 className="mt-1 text-[19px] font-semibold text-white">Kato’s updates</h3></div><button type="button" onClick={onOpenUpdates} className="text-[11px] font-semibold text-[#9DD6A4]">See all</button></div>
+        <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#142B20]/85">
+          {updates.length ? updates.map((event, index) => <div key={event.id} className={`p-4 ${index ? 'border-t border-white/[0.08]' : ''}`}>
+            <div className="flex items-start gap-2"><MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#91C89A]"/><div className="min-w-0 flex-1"><p className="text-[12px] leading-5 text-white">{payloadText(event.payload, ['message', 'summary', 'title', 'question'])}</p><div className="mt-2 flex items-center justify-between gap-2"><span className="text-[9px] text-[#A3B899]">{payloadText(event.payload, ['guidance_label', 'evidence_label']) || 'Farm intelligence'} · {dateLabel(event.occurred_at.slice(0, 10))}</span><button type="button" onClick={() => setWhyEvent(event)} className="text-[10px] font-semibold text-[#9DD6A4]">Why this?</button></div></div></div>
+          </div>) : <p className="px-4 py-5 text-[11px] text-[#A3B899]">{loading ? 'Loading farm updates…' : 'No farm-specific Kato messages yet.'}</p>}
+        </div>
+      </section>
+
+      <button type="button" disabled className="mt-7 flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.025] px-4 py-3 text-left opacity-65">
+        <span className="flex items-center gap-2 text-[12px] text-[#A3B899]"><Map className="h-4 w-4"/>Map boundary</span>
+        <span className="rounded-full border border-white/10 px-2.5 py-1 text-[9px] text-[#A3B899]">Coming soon</span>
+      </button>
+    </div>
+
+    {(activeSheet || whyEvent) && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0" onClick={() => { setActiveSheet(null); setWhyEvent(null); }}>
+      <div className="w-full max-w-[430px] rounded-t-[26px] border border-white/10 bg-[#142B20] px-5 pb-8 pt-4 shadow-2xl" onClick={event => event.stopPropagation()}>
+        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/20"/>
+        <div className="flex items-center justify-between"><h3 className="text-[17px] font-semibold text-white">{whyEvent ? 'Why Kato shared this' : sheetTitle}</h3><button type="button" onClick={() => { setActiveSheet(null); setWhyEvent(null); }} className="rounded-full bg-white/10 p-2 text-white"><X className="h-4 w-4"/></button></div>
+        {whyEvent ? <div className="mt-4 space-y-3"><p className="text-sm text-[#E2EEE4]">{payloadText(whyEvent.payload, ['message', 'summary', 'title', 'question'])}</p><div className="rounded-xl bg-white/[0.06] p-3"><p className="text-[10px] font-semibold uppercase tracking-wider text-[#A3B899]">Evidence recorded with this update</p>{Object.entries(whyEvent.payload ?? {}).filter(([key, value]) => !['message', 'summary', 'title'].includes(key) && (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')).slice(0, 8).map(([key, value]) => <p key={key} className="mt-2 text-[11px] text-[#D1E3D8]">{key.replaceAll('_', ' ')}: {String(value)}</p>)}</div></div>
+          : <div className="mt-4 max-h-[55vh] space-y-3 overflow-y-auto">{sheetEvents.length ? sheetEvents.map(event => <div key={event.id} className="rounded-xl bg-white/[0.055] p-3"><p className="text-[12px] font-semibold text-white">{payloadText(event.payload, ['title', 'action', 'crop_name', 'summary']) || event.event_type.replaceAll('_', ' ')}</p><p className="mt-1 text-[10px] text-[#A3B899]">{dateLabel(event.occurred_at.slice(0, 10))} · {event.source}</p>{payloadText(event.payload, ['notes', 'summary', 'details']) && <p className="mt-2 text-[11px] leading-5 text-[#D1E3D8]">{payloadText(event.payload, ['notes', 'summary', 'details'])}</p>}</div>) : <p className="rounded-xl bg-white/[0.055] p-4 text-[12px] leading-5 text-[#B7C9BA]">{activeSheet === 'soil' ? 'No soil assessment is recorded for this farm yet. Soil information will appear here when an assessment is available. Any area-derived soil information will be labelled Estimate.' : activeSheet === 'checks' ? 'No crop photo checks or vigour readings are recorded for this farm yet.' : 'No farm events have been recorded here yet.'}</p>}</div>}
+      </div>
+    </div>}
+  </section>;
+}
