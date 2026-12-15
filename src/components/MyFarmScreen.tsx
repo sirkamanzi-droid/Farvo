@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Bell, Check, ChevronDown, Clock3, ClipboardCheck, Info, Layers3, Map, MessageCircle, Plus, Sprout, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowUpRight, Bell, Check, ChevronDown, Clock3, ClipboardCheck, Layers3, Map, MessageCircle, Plus, Sprout, X } from 'lucide-react';
 import type { Farm } from '../types';
 import { supabase } from '../lib/supabase';
 import { recordFarmEvent } from '../lib/farmEvents';
