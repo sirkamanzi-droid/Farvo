@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Bell, Check, ChevronDown, Clock3, ClipboardCheck, Layers3, Map, MessageCircle, Plus, Sprout, X } from 'lucide-react';
+import { Bell, Check, ChevronDown, Clock3, ClipboardCheck, Layers3, Map, MessageCircle, Plus, Sprout, X } from 'lucide-react';
 import type { Farm } from '../types';
 import { supabase } from '../lib/supabase';
 import { recordFarmEvent } from '../lib/farmEvents';
@@ -157,16 +157,13 @@ export default function MyFarmScreen({ farm, farms, userId, onManage, onSelectFa
           <Map className="h-3 w-3"/>
           {isExact ? 'Exact plot' : 'Sub-county location'}
         </div>
-        <button type="button" onClick={onManage} className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-2 text-[11px] font-semibold text-[#E8F1E9]">
-          Farm details <ArrowUpRight className="h-3.5 w-3.5"/>
-        </button>
         {farmMenu && <div className="absolute right-0 top-12 z-20 w-full max-w-[300px] overflow-hidden rounded-2xl border border-white/10 bg-[#183326] p-2 shadow-2xl">
           <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-[#A3B899]">Switch farm</p>
           {farms.map(item => <button key={item.id} type="button" onClick={() => { onSelectFarm(item); setFarmMenu(false); }} className={`flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm ${item.id === farm.id ? 'bg-white/10 text-white' : 'text-[#C9D8CC] hover:bg-white/5'}`}>
             <span className="min-w-0"><span className="block truncate font-semibold">{item.label}</span><span className="mt-0.5 block truncate text-[10px] text-[#A3B899]">{[item.subcounty, item.district.name].filter(Boolean).join(' · ')}</span></span>
             {item.id === farm.id && <Check className="h-4 w-4 text-[#4ADE80]"/>}
           </button>)}
-          <button type="button" onClick={() => { setFarmMenu(false); onManage(); }} className="mt-1 flex w-full items-center gap-2 border-t border-white/10 px-3 py-3 text-xs font-semibold text-[#9DD6A4]"><Plus className="h-4 w-4"/>Manage or add farms</button>
+          <button type="button" onClick={() => { setFarmMenu(false); onManage(); }} className="mt-1 flex w-full items-center gap-2 border-t border-white/10 px-3 py-3 text-xs font-semibold text-[#9DD6A4]"><Plus className="h-4 w-4"/>Add farms</button>
         </div>}
       </div>
 
