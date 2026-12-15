@@ -56,7 +56,7 @@ function SectionTitle({ eyebrow, title, action }: { eyebrow?: string; title: str
 function EmptyState({ title, body, action, onAction }: { title: string; body: string; action?: string; onAction?: () => void }) {
   return <div className="rounded-2xl border border-dashed border-white/10 bg-[#10271C] px-4 py-5 text-center"><div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-white/[.05] text-[#91B49A]"><CircleHelp className="h-5 w-5"/></div><p className="mt-3 text-sm font-semibold text-white">{title}</p><p className="mx-auto mt-1 max-w-xs text-xs leading-5 text-[#A3B899]">{body}</p>{action && onAction && <button onClick={onAction} className="mt-3 rounded-full border border-[#4B9B5B]/50 px-4 py-2 text-xs font-semibold text-[#BCE8C0]">{action}</button>}</div>;
 }
-function Metric({ label, value, note, icon: Icon }: { label: string; value: string; note: string; icon: any }) {
+function Metric({ label, value, note, icon: Icon }: { key?: React.Key; label: string; value: string; note: string; icon: any }) {
   return <div className="rounded-2xl border border-white/[.07] bg-[#142F22] p-3"><Icon className="h-4 w-4 text-[#70C982]"/><p className="mt-3 text-xl font-semibold tracking-tight text-white">{value}</p><p className="mt-0.5 text-[11px] font-medium text-[#DCE9DE]">{label}</p><p className="mt-1 text-[10px] leading-4 text-[#8FA697]">{note}</p></div>;
 }
 
