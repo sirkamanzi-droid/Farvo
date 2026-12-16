@@ -75,15 +75,10 @@ export default function NotificationCenter({ userId }: { userId: string }) {
       <div className="my-6 h-px bg-white/10"/>
       <p className="whitespace-pre-line text-[15px] leading-[1.85] text-[#D5E2D8]">{item.summary || 'No further details were provided.'}</p>
       {selected.relevance_reason && <p className="mt-6 border-l-2 border-[#719579] pl-3 text-sm leading-6 text-[#C9D9CC]">{selected.relevance_reason}</p>}
-      <section className="mt-8 border-y border-white/10 py-4">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
-          <div><dt className="text-[#819989]">Source</dt><dd className="mt-1 text-[#E5EEE7]">{item.source_name}</dd></div>
-          <div><dt className="text-[#819989]">Published</dt><dd className="mt-1 text-[#E5EEE7]">{dateLabel(item.published_at)}</dd></div>
-          <div><dt className="text-[#819989]">Verification</dt><dd className="mt-1 flex items-center gap-1.5 text-[#E5EEE7]">{item.verification_status.replace('_', ' ')} {item.verification_status === 'verified' && <ShieldCheck className="h-3.5 w-3.5 text-[#70C989] />}</dd></div>
-          {item.affected_crops?.length > 0 && <div><dt className="text-[#819989]">Crops</dt><dd className="mt-1 text-[#E5EEE7]">{item.affected_crops.join(', ')}</dd></div>}
-          {item.affected_livestock?.length > 0 && <div><dt className="text-[#819989]">Livestock</dt><dd className="mt-1 text-[#E5EEE7]">{item.affected_livestock.join(', ')}</dd></div>}
-          {item.expires_at && <div><dt className="text-[#819989]">Valid until</dt><dd className="mt-1 text-[#E5EEE7]">{dateLabel(item.expires_at)}</dd></div>}
-        </dl>
+      <section className="mt-8 border-y border-white/10 py-4 text-xs text-[#A3B899]">
+        <p>Source: <span className="text-[#E5EEE7]">{item.source_name}</span></p>
+        <p className="mt-2">Published: <span className="text-[#E5EEE7]">{dateLabel(item.published_at)}</span></p>
+        <p className="mt-2">Status: <span className="text-[#E5EEE7]">{item.verification_status}</span></p>
       </section>
       {item.canonical_url && <a href={item.canonical_url} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-[#9DD6A7] hover:text-white">Original source <ExternalLink className="h-4 w-4"/></a>}
     </article></div>;
