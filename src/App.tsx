@@ -633,7 +633,7 @@ function AuthenticatedApp({ userId }: { userId: string }) {
 
   return (
     <div className={'min-h-screen bg-[#0E2319] flex flex-col font-sans ' + (activeTab === 'kato' ? 'pb-0' : 'pb-24')} id="app-root">
-      {activeTab !== 'home' && activeTab !== 'weather' && activeTab !== 'kato' && activeTab !== 'farm' && <BrandHeader onOpenAccount={() => setActiveTab('account')} onOpenUpdates={() => setActiveTab('updates')} />}
+      {activeTab !== 'home' && activeTab !== 'weather' && activeTab !== 'kato' && activeTab !== 'farm' && activeTab !== 'intelligence' && <BrandHeader onOpenAccount={() => setActiveTab('account')} onOpenUpdates={() => setActiveTab('updates')} />}
       {announcement && activeTab !== 'kato' && <div role="status" className="mx-auto mt-3 w-full max-w-3xl px-4 sm:px-6"><div className="rounded-xl border border-[#ead7a8] bg-[#fff3d5] px-4 py-3 text-sm text-soil-900">{announcement}</div></div>}
       <main className={activeTab === 'kato' ? 'flex-1 w-full min-w-0 max-w-none' : 'flex-1 w-full max-w-3xl mx-auto'}>
         {farmSyncError&&<div className="mx-4 sm:mx-6 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{farmSyncError}</div>}
