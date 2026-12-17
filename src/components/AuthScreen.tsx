@@ -138,7 +138,7 @@ export default function AuthScreen() {
   };
 
   return (
-    <div className="relative isolate flex min-h-[100dvh] items-center justify-center overflow-hidden bg-[#0E2319] px-4 py-8 font-sans text-white sm:py-12">\n      <img src="/farm-background.webp" alt="Lush green farmland in Uganda" className="absolute inset-0 -z-20 h-full w-full object-cover object-center" />\n      <div className="absolute inset-0 -z-10 bg-[linear-gradient(135deg,rgba(5,20,13,0.78)_0%,rgba(8,30,19,0.56)_48%,rgba(5,20,13,0.82)_100%)]" />
+    <div className="relative isolate flex min-h-[100dvh] items-center justify-center overflow-hidden bg-[#0E2319] px-4 py-8 font-sans text-white sm:py-12">\n      <img src="/Signup.png" alt="Lush green farmland in Uganda" className="absolute inset-0 -z-20 h-full w-full object-cover object-center" />\n      <div className="absolute inset-0 -z-10 bg-[linear-gradient(135deg,rgba(5,20,13,0.78)_0%,rgba(8,30,19,0.56)_48%,rgba(5,20,13,0.82)_100%)]" />
       <div className="w-full max-w-md rounded-[28px] border border-white/20 bg-[#10271dcc] p-6 shadow-[0_24px_90px_rgba(0,0,0,0.38)] backdrop-blur-2xl sm:p-9">
         <div className="flex items-center gap-3 mb-8">
           <div className="rounded-2xl border border-white/15 bg-white/10 p-3 text-[#8BCB91] backdrop-blur-xl">
