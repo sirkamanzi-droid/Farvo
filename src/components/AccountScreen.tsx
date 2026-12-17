@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { ElementType, FormEvent, ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import {
   UserRound, Building2, BadgeCheck, Loader2, AlertCircle, LogOut,
   BellRing, Clock3, ShieldCheck, MessageCircle, CheckCircle2, ChevronRight,
-  ArrowLeft, Languages, LockKeyhole, LifeBuoy, Mail, Phone, Copy, Eye, EyeOff
+  ArrowLeft, Languages, LockKeyhole, LifeBuoy, Mail, Phone, Eye, EyeOff
 } from 'lucide-react';
 
 type FarmerProfile = {
@@ -37,12 +38,12 @@ function formatDate(value: string | null | undefined) {
   return Number.isNaN(date.getTime()) ? 'Not recorded' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-function PanelCard({ children }: { children: React.ReactNode }) {
+function PanelCard({ children }: { children: ReactNode }) {
   return <div className="rounded-2xl border border-white/[0.08] bg-[#142F22] p-4">{children}</div>;
 }
 
 function SettingRow({ icon: Icon, title, description, value, onClick }: {
-  icon: React.ElementType; title: string; description: string; value?: string; onClick: () => void;
+  icon: ElementType; title: string; description: string; value?: string; onClick: () => void;
 }) {
   return <button type="button" onClick={onClick} className="flex w-full items-center gap-3 rounded-xl px-3 py-3.5 text-left transition hover:bg-white/[0.045] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#719579]">
     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.045] text-[#A8D9AE]"><Icon className="h-[19px] w-[19px]"/></span>
@@ -264,7 +265,7 @@ export default function AccountScreen() {
     setSavingLanguage(false);
   }
 
-  async function changePassword(event: React.FormEvent<HTMLFormElement>) {
+  async function changePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPasswordError(''); setPasswordNotice('');
     if (newPassword.length < 12) { setPasswordError('Use at least 12 characters for your new password.'); return; }
