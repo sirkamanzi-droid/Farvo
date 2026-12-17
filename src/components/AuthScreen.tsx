@@ -138,36 +138,36 @@ export default function AuthScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-parchment-100 flex items-center justify-center px-4 py-10 font-sans">
-      <div className="w-full max-w-md bg-parchment-50 border border-leaf-100 rounded-3xl shadow-lg p-7 sm:p-9">
+    <div className="relative isolate flex min-h-[100dvh] items-center justify-center overflow-hidden bg-[#0E2319] px-4 py-8 font-sans text-white sm:py-12">\n      <img src="/farm-background.webp" alt="Lush green farmland in Uganda" className="absolute inset-0 -z-20 h-full w-full object-cover object-center" />\n      <div className="absolute inset-0 -z-10 bg-[linear-gradient(135deg,rgba(5,20,13,0.78)_0%,rgba(8,30,19,0.56)_48%,rgba(5,20,13,0.82)_100%)]" />
+      <div className="w-full max-w-md rounded-[28px] border border-white/20 bg-[#10271dcc] p-6 shadow-[0_24px_90px_rgba(0,0,0,0.38)] backdrop-blur-2xl sm:p-9">
         <div className="flex items-center gap-3 mb-8">
-          <div className="bg-leaf-600 text-white rounded-2xl p-3">
+          <div className="rounded-2xl border border-white/15 bg-white/10 p-3 text-[#8BCB91] backdrop-blur-xl">
             <Sprout className="h-7 w-7" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-soil-900">Omulimi</h1>
-            <p className="text-sm text-soil-500">Farm guidance, made simple.</p>
+            <h1 className="text-2xl font-bold tracking-tight text-white">Omulimi</h1>
+            <p className="text-sm text-white/65">Farm guidance, made simple.</p>
           </div>
         </div>
 
-        <h2 className="text-xl font-bold text-soil-900">
+        <h2 className="text-xl font-bold text-white">
           {mode === 'register' ? 'Join Omulimi' : 'Welcome back'}
         </h2>
-        <p className="text-sm text-soil-500 mt-2 mb-6">
+        <p className="mb-6 mt-2 text-sm leading-6 text-white/70">
           {mode === 'register'
             ? 'Use your cooperative code to register.'
             : 'Sign in to open your farm.'}
         </p>
 
         {mode === 'register' && <div className="mb-5">
-          <div className="mb-2 flex items-center justify-between text-xs font-semibold text-leaf-700"><span>STEP {stage + 1} OF 4</span><span>{['Farmer identity','Contact & language','Communication consent','Account security'][stage]}</span></div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-leaf-100"><div className="h-full rounded-full bg-leaf-600 transition-all" style={{ width: `${((stage + 1) / 4) * 100}%` }}/></div>
+          <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#B9DCC0]"><span>STEP {stage + 1} OF 4</span><span>{['Farmer identity','Contact & language','Communication consent','Account security'][stage]}</span></div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-[#70BD78] transition-all" style={{ width: `${((stage + 1) / 4) * 100}%` }}/></div>
         </div>}
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === 'register' && stage === 0 && (
             <>
               <div>
-                <label htmlFor="fullName" className="block text-sm font-medium text-soil-800 mb-1">
+                <label htmlFor="fullName" className="mb-1 block text-sm font-medium text-white/85">
                   Your name
                 </label>
                 <input
@@ -177,13 +177,13 @@ export default function AuthScreen() {
                   autoComplete="name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full rounded-xl border border-leaf-200 bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-leaf-500"
+                  className="w-full rounded-xl border border-white/20 bg-white/[0.09] px-4 py-3 text-white outline-none placeholder:text-white/40 backdrop-blur-xl transition focus:border-[#8BCB91]/70 focus:bg-white/[0.13] focus:ring-2 focus:ring-[#8BCB91]/25"
                   placeholder="Your full name"
                 />
               </div>
 
               <div>
-                <label htmlFor="cooperativeCode" className="block text-sm font-medium text-soil-800 mb-1">
+                <label htmlFor="cooperativeCode" className="mb-1 block text-sm font-medium text-white/85">
                   Cooperative code
                 </label>
                 <input
@@ -193,11 +193,11 @@ export default function AuthScreen() {
                   autoComplete="off"
                   value={cooperativeCode}
                   onChange={(e) => setCooperativeCode(e.target.value)}
-                  className="w-full rounded-xl border border-leaf-200 bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-leaf-500"
+                  className="w-full rounded-xl border border-white/20 bg-white/[0.09] px-4 py-3 text-white outline-none placeholder:text-white/40 backdrop-blur-xl transition focus:border-[#8BCB91]/70 focus:bg-white/[0.13] focus:ring-2 focus:ring-[#8BCB91]/25"
                   placeholder="Enter your cooperative code"
                   aria-describedby="cooperativeCodeHelp"
                 />
-                <p id="cooperativeCodeHelp" className="mt-1 text-xs text-soil-500">
+                <p id="cooperativeCodeHelp" className="mt-1 text-xs leading-5 text-white/55">
                   Omulimi checks this code against active cooperatives before your farmer account is created.
                 </p>
               </div>
@@ -207,7 +207,7 @@ export default function AuthScreen() {
           {mode === 'register' && stage === 1 && (
             <>
               <div>
-                <label htmlFor="phoneNumber" className="block text-sm font-medium text-soil-800 mb-1">
+                <label htmlFor="phoneNumber" className="mb-1 block text-sm font-medium text-white/85">
                   Phone number (optional)
                 </label>
                 <input
@@ -220,21 +220,21 @@ export default function AuthScreen() {
                   title="Use international format, for example +2567XXXXXXXX"
                   value={phoneNumber}
                   onChange={(e) => setPhoneNumber(e.target.value)}
-                  className="w-full rounded-xl border border-leaf-200 bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-leaf-500"
+                  className="w-full rounded-xl border border-white/20 bg-white/[0.09] px-4 py-3 text-white outline-none placeholder:text-white/40 backdrop-blur-xl transition focus:border-[#8BCB91]/70 focus:bg-white/[0.13] focus:ring-2 focus:ring-[#8BCB91]/25"
                   placeholder="+2567XXXXXXXX"
                 />
-                <p className="mt-1 text-xs text-soil-500">Use the international format if you want WhatsApp updates.</p>
+                <p className="mt-1 text-xs leading-5 text-white/55">Use the international format if you want WhatsApp updates.</p>
               </div>
 
               <div>
-                <label htmlFor="preferredLanguage" className="block text-sm font-medium text-soil-800 mb-1">
+                <label htmlFor="preferredLanguage" className="mb-1 block text-sm font-medium text-white/85">
                   Preferred language
                 </label>
                 <select
                   id="preferredLanguage"
                   value={preferredLanguage}
                   onChange={(e) => setPreferredLanguage(e.target.value)}
-                  className="w-full rounded-xl border border-leaf-200 bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-leaf-500"
+                  className="w-full rounded-xl border border-white/20 bg-white/[0.09] px-4 py-3 text-white outline-none placeholder:text-white/40 backdrop-blur-xl transition focus:border-[#8BCB91]/70 focus:bg-white/[0.13] focus:ring-2 focus:ring-[#8BCB91]/25"
                 >
                   <option value="en">English</option>
                   <option value="lg">Luganda</option>
@@ -245,18 +245,18 @@ export default function AuthScreen() {
                   <option value="cgg">Rukiga</option>
                   <option value="sw">Swahili</option>
                 </select>
-                <p className="mt-1 text-xs text-soil-500">Some Kato replies may still appear in English while language support is being improved.</p>
+                <p className="mt-1 text-xs leading-5 text-white/55">Some Kato replies may still appear in English while language support is being improved.</p>
               </div>
 
               <div>
-                <label htmlFor="decisionStyle" className="block text-sm font-medium text-soil-800 mb-1">
+                <label htmlFor="decisionStyle" className="mb-1 block text-sm font-medium text-white/85">
                   Do you make farming decisions alone or with someone?
                 </label>
                 <select
                   id="decisionStyle"
                   value={decisionStyle}
                   onChange={(e) => setDecisionStyle(e.target.value)}
-                  className="w-full rounded-xl border border-leaf-200 bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-leaf-500"
+                  className="w-full rounded-xl border border-white/20 bg-white/[0.09] px-4 py-3 text-white outline-none placeholder:text-white/40 backdrop-blur-xl transition focus:border-[#8BCB91]/70 focus:bg-white/[0.13] focus:ring-2 focus:ring-[#8BCB91]/25"
                 >
                   <option value="unknown">I don't know / skip</option>
                   <option value="alone">I decide alone</option>
@@ -269,7 +269,7 @@ export default function AuthScreen() {
           {mode === 'register' && stage === 2 && (
             <>
               <div>
-                <label htmlFor="preferredChannel" className="block text-sm font-medium text-soil-800 mb-1">
+                <label htmlFor="preferredChannel" className="mb-1 block text-sm font-medium text-white/85">
                   How should Omulimi contact you?
                 </label>
                 <select
@@ -279,7 +279,7 @@ export default function AuthScreen() {
                     setPreferredChannel(e.target.value);
                     if (e.target.value === 'none') setProactiveContactConsent(false);
                   }}
-                  className="w-full rounded-xl border border-leaf-200 bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-leaf-500"
+                  className="w-full rounded-xl border border-white/20 bg-white/[0.09] px-4 py-3 text-white outline-none placeholder:text-white/40 backdrop-blur-xl transition focus:border-[#8BCB91]/70 focus:bg-white/[0.13] focus:ring-2 focus:ring-[#8BCB91]/25"
                 >
                   <option value="in_app">Inside Omulimi</option>
                   <option value="whatsapp">WhatsApp</option>
@@ -288,14 +288,14 @@ export default function AuthScreen() {
               </div>
 
               <div>
-                <label htmlFor="preferredContactTime" className="block text-sm font-medium text-soil-800 mb-1">
+                <label htmlFor="preferredContactTime" className="mb-1 block text-sm font-medium text-white/85">
                   Best time to receive updates (optional)
                 </label>
                 <select
                   id="preferredContactTime"
                   value={preferredContactTime}
                   onChange={(e) => setPreferredContactTime(e.target.value)}
-                  className="w-full rounded-xl border border-leaf-200 bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-leaf-500"
+                  className="w-full rounded-xl border border-white/20 bg-white/[0.09] px-4 py-3 text-white outline-none placeholder:text-white/40 backdrop-blur-xl transition focus:border-[#8BCB91]/70 focus:bg-white/[0.13] focus:ring-2 focus:ring-[#8BCB91]/25"
                 >
                   <option value="">I don't know / skip</option>
                   <option value="08:00">Morning</option>
@@ -304,25 +304,25 @@ export default function AuthScreen() {
                 </select>
               </div>
 
-              <label className="flex items-start gap-3 text-sm text-soil-700">
+              <label className="flex items-start gap-3 text-sm leading-5 text-white/75">
                 <input
                   type="checkbox"
                   required
                   checked={privacyConsent}
                   onChange={(e) => setPrivacyConsent(e.target.checked)}
-                  className="mt-1 h-4 w-4 accent-[#466b45]"
+                  className="mt-1 h-4 w-4 accent-[#70BD78]"
                 />
                 <span>I agree that Omulimi can use the farm and account information I provide to deliver farm guidance and operate my account.</span>
               </label>
 
-              <label className="flex items-start gap-3 text-sm text-soil-700">
+              <label className="flex items-start gap-3 text-sm leading-5 text-white/75">
                 <input
                   type="checkbox"
                   required={preferredChannel === 'whatsapp'}
                   disabled={preferredChannel === 'none'}
                   checked={proactiveContactConsent}
                   onChange={(e) => setProactiveContactConsent(e.target.checked)}
-                  className="mt-1 h-4 w-4 accent-[#466b45]"
+                  className="mt-1 h-4 w-4 accent-[#70BD78]"
                 />
                 <span>I agree to receive proactive farming updates through my selected contact channel.</span>
               </label>
@@ -332,7 +332,7 @@ export default function AuthScreen() {
 
           {(mode === 'login' || stage === 3) && <>
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-soil-800 mb-1">
+            <label htmlFor="email" className="mb-1 block text-sm font-medium text-white/85">
               Email
             </label>
             <input
@@ -343,13 +343,13 @@ export default function AuthScreen() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-xl border border-leaf-200 bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-leaf-500"
+              className="w-full rounded-xl border border-white/20 bg-white/[0.09] px-4 py-3 text-white outline-none placeholder:text-white/40 backdrop-blur-xl transition focus:border-[#8BCB91]/70 focus:bg-white/[0.13] focus:ring-2 focus:ring-[#8BCB91]/25"
               placeholder="you@example.com"
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="block text-sm font-medium text-soil-800 mb-1">
+            <label htmlFor="password" className="mb-1 block text-sm font-medium text-white/85">
               Password
             </label>
             <div className="relative">
@@ -368,7 +368,7 @@ export default function AuthScreen() {
               <button
                 type="button"
                 onClick={() => setShowPassword((value) => !value)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-soil-500"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-white/65"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -378,20 +378,20 @@ export default function AuthScreen() {
           </>}
 
           {error && (
-            <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">
+            <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-500/15 p-3 text-sm text-rose-100 backdrop-blur-xl">
               {error}
             </p>
           )}
 
           {message && (
-            <p role="status" className="rounded-xl bg-leaf-50 border border-leaf-200 p-3 text-sm text-leaf-800">
+            <p role="status" className="rounded-xl border border-[#8BCB91]/25 bg-[#8BCB91]/10 p-3 text-sm text-[#D8F0DB] backdrop-blur-xl">
               {message}
             </p>
           )}
 
           {mode === 'register' && stage < 3 ? (
             <div className="flex gap-3">
-              {stage > 0 && <button type="button" onClick={() => { setError(''); setStage(current => current - 1); }} className="flex-1 rounded-xl border border-leaf-200 bg-white py-3 font-semibold text-leaf-700">Back</button>}
+              {stage > 0 && <button type="button" onClick={() => { setError(''); setStage(current => current - 1); }} className="flex-1 rounded-xl border border-white/20 bg-white/[0.08] py-3 font-semibold text-white/85 backdrop-blur-xl transition hover:bg-white/[0.14]">Back</button>}
               <button type="button" onClick={() => {
                 setError('');
                 if (stage === 0 && (!fullName.trim() || !cooperativeCode.trim())) {
@@ -406,15 +406,15 @@ export default function AuthScreen() {
                   }
                 }
                 setStage(current => Math.min(3, current + 1));
-              }} className="flex-1 rounded-xl bg-leaf-600 py-3 font-bold text-white">Continue</button>
+              }} className="flex-1 rounded-xl border border-[#8BCB91]/30 bg-[#3C8D4B]/85 py-3 font-bold text-white shadow-lg shadow-black/10 transition hover:bg-[#3C8D4B]">Continue</button>
             </div>
           ) : (
             <div className="flex gap-3">
-              {mode === 'register' && <button type="button" onClick={() => { setError(''); setStage(2); }} className="rounded-xl border border-leaf-200 bg-white px-4 py-3 font-semibold text-leaf-700">Back</button>}
+              {mode === 'register' && <button type="button" onClick={() => { setError(''); setStage(2); }} className="rounded-xl border border-white/20 bg-white/[0.08] px-4 py-3 font-semibold text-white/85 backdrop-blur-xl transition hover:bg-white/[0.14]">Back</button>}
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full flex items-center justify-center gap-2 rounded-xl bg-leaf-600 hover:bg-leaf-700 disabled:opacity-60 text-white font-bold py-3 transition"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#8BCB91]/30 bg-[#3C8D4B]/90 py-3 font-bold text-white shadow-lg shadow-black/10 transition hover:bg-[#3C8D4B] disabled:opacity-60"
               >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                 {loading ? 'Please wait…' : mode === 'register' ? 'Create account' : 'Sign in'}
@@ -423,7 +423,7 @@ export default function AuthScreen() {
           )}
         </form>
 
-        <p className="text-center text-sm text-soil-600 mt-6">
+        <p className="mt-6 text-center text-sm text-white/65">
           {mode === 'register' ? 'Have an account?' : 'New to Omulimi?'}{' '}
           <button
             type="button"
@@ -433,7 +433,7 @@ export default function AuthScreen() {
               setError('');
               setMessage('');
             }}
-            className="font-bold text-leaf-700 hover:underline"
+            className="font-bold text-[#A8D9AE] hover:text-white hover:underline"
           >
             {mode === 'register' ? 'Sign in' : 'Register'}
           </button>
