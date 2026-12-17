@@ -363,7 +363,7 @@ export default function AuthScreen() {
                 autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-leaf-200 bg-white px-4 py-3 pr-12 outline-none focus:ring-2 focus:ring-leaf-500"
+                className="w-full rounded-xl border border-white/20 bg-white/[0.09] px-4 py-3 pr-12 text-white outline-none placeholder:text-white/40 backdrop-blur-xl transition focus:border-[#8BCB91]/70 focus:bg-white/[0.13] focus:ring-2 focus:ring-[#8BCB91]/25"
                 placeholder={mode === 'register' ? 'At least 12 characters' : 'Your password'}
               />
               <button
