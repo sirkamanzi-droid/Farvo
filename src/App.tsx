@@ -185,20 +185,6 @@ function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading
           <button type="button" onClick={onOpenKato} className="mt-3 rounded-full border border-white/[0.14] bg-white/[0.08] px-3.5 py-2 text-[12px] font-semibold text-white">Ask Kato →</button>
         </div>
       </section>
-      <section className="grid grid-cols-2 gap-3">
-        <button type="button" onClick={onOpenUpdates} className="overflow-hidden rounded-[16px] border border-[rgba(217,98,86,0.28)] bg-[#2B211E] p-3 text-left">
-          <div className="flex min-h-5 items-center gap-1.5 text-[12px] font-semibold text-[#E07A6C]"><AlertTriangle className="h-4 w-4"/> Farm watch</div>
-          <p className="mt-2 min-h-[38px] text-[14px] font-semibold leading-[1.3] text-white">Risk alerts for your farm</p>
-          <div className="mt-2 h-[88px] overflow-hidden rounded-[10px] bg-[#183526]"><img src="/crop-alert.webp" alt="Close-up of a maize leaf showing crop symptoms" className="h-full w-full object-cover"/></div>
-          <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-[#E07A6C]">View updates <ChevronRight className="h-3.5 w-3.5"/></span>
-        </button>
-        <button type="button" onClick={onOpenUpdates} className="overflow-hidden rounded-[16px] border border-[rgba(163,184,153,0.22)] bg-[#232B1E] p-3 text-left">
-          <div className="flex min-h-5 items-center gap-1.5 text-[12px] font-semibold text-[#C9C27A]"><TrendingUp className="h-4 w-4"/> Opportunity radar</div>
-          <p className="mt-2 min-h-[38px] text-[14px] font-semibold leading-[1.3] text-white">Relevant market and farming opportunities</p>
-          <div className="mt-2 h-[88px] overflow-hidden rounded-[10px] bg-[#183526]"><img src="/farm-opportunity.webp" alt="Golden maize ears on sunlit stalks" className="h-full w-full object-cover"/></div>
-          <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-[#C9C27A]">Explore updates <ChevronRight className="h-3.5 w-3.5"/></span>
-        </button>
-      </section>
     </div>
   </div>;
 }
