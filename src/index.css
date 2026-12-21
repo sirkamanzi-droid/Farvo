@@ -1,43 +1,43 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Work+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --color-leaf-700: #174432;
-  --color-leaf-600: #285b40;
-  --color-leaf-400: #719579;
-  --color-leaf-100: #e7eddf;
+  --color-leaf-700: #34A853;
+  --color-leaf-600: #2F8F4E;
+  --color-leaf-400: #7FA98A;
+  --color-leaf-100: #183526;
   --color-clay-600: #a94d2e;
   --color-clay-400: #c77b4b;
-  --color-gold-500: #d7a442;
-  --color-gold-100: #f5ebd2;
-  --color-soil-900: #1d2d27;
-  --color-soil-700: #52645a;
-  --color-soil-400: #879188;
-  --color-parchment-200: #e6dece;
-  --color-parchment-100: #f2ecdf;
-  --color-parchment-50: #faf7ef;
+  --color-gold-500: #C9C27A;
+  --color-gold-100: #2B2B1E;
+  --color-soil-900: #FFFFFF;
+  --color-soil-700: #A3B899;
+  --color-soil-400: #81998B;
+  --color-parchment-200: rgba(255,255,255,.08);
+  --color-parchment-100: #0E2319;
+  --color-parchment-50: #142F22;
 }
 
 :root {
-  color-scheme: light;
-  --omulimi-cream: #f2ecdf;
-  --omulimi-green: #174432;
-  --omulimi-text: #1d2d27;
-  --omulimi-muted: #52645a;
-  --omulimi-surface: #faf7ef;
-  --omulimi-border: #ded5c3;
+  color-scheme: dark;
+  --omulimi-cream: #0E2319;
+  --omulimi-green: #34A853;
+  --omulimi-text: #FFFFFF;
+  --omulimi-muted: #A3B899;
+  --omulimi-surface: #142F22;
+  --omulimi-border: rgba(255,255,255,.08);
 }
 
 * { -webkit-tap-highlight-color: transparent; }
-html { background: var(--omulimi-cream); }
+html { background: #0E2319; }
 body {
-  background: var(--omulimi-cream);
+  background: #0E2319;
   color: var(--omulimi-text);
-  font-family: 'Work Sans', sans-serif;
+  font-family: 'Plus Jakarta Sans', Inter, sans-serif;
   margin: 0;
   -webkit-font-smoothing: antialiased;
 }
-h1, h2, h3 { font-family: 'Fraunces', Georgia, serif; }
+h1, h2, h3 { font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
 button, input, select, textarea { font: inherit; }
 button { touch-action: manipulation; }
 :focus-visible { outline: 2px solid #719579; outline-offset: 3px; }
@@ -55,3 +55,127 @@ body { min-width: 320px; }
 #app-root { min-height: 100dvh; }
 button { -webkit-user-select: none; user-select: none; }
 ::selection { background: #dce7d4; color: #174432; }
+
+/* Premium Omulimi authenticated experience */
+#app-root {
+  background: #0E2319;
+  color: #FFFFFF;
+}
+#app-root main { color: inherit; }
+#app-root h1, #app-root h2, #app-root h3 { font-family: 'Plus Jakarta Sans', Inter, sans-serif; }
+#app-root button { -webkit-tap-highlight-color: transparent; }
+
+
+/* Dark Omulimi migration layer: keep legacy farmer screens visually consistent. */
+:root {
+  color-scheme: dark;
+}
+html, body {
+  background: #0E2319;
+  color: #FFFFFF;
+}
+#app-root,
+#app-root [class*="bg-parchment-100"],
+#app-root [class*="bg-parchment-50"] {
+  background-color: #0E2319;
+  color: #FFFFFF;
+}
+#app-root [class*="bg-[#f1ebdc]"],
+#app-root [class*="bg-[#f2ecdf]"],
+#app-root [class*="bg-[#faf7ef]"],
+#app-root [class*="bg-[#f8f4eb]"],
+#app-root [class*="bg-[#fffdf8]"],
+#app-root [class*="bg-[#f7f7ed]"],
+#app-root [class*="bg-[#f4f8f1]"],
+#app-root [class*="bg-[#f5f1e7]"],
+#app-root [class*="bg-[#f0eee4]"],
+#app-root [class~="bg-white"],
+#app-root [class*="bg-white/"] {
+  background-color: #142F22 !important;
+}
+#app-root [class*="bg-[#e7eddf]"],
+#app-root [class*="bg-[#e4eadc]"],
+#app-root [class*="bg-[#e8eee2]"],
+#app-root [class*="bg-[#f0f3eb]"] {
+  background-color: #183526 !important;
+}
+#app-root [class*="bg-[#f5ebd2]"],
+#app-root [class*="bg-[#fff6df]"],
+#app-root [class*="bg-[#fff3d5]"],
+#app-root [class*="bg-[#f3f0e5]"] {
+  background-color: #2B2B1E !important;
+}
+#app-root [class*="text-soil-900"],
+#app-root [class*="text-[#1d2d27]"],
+#app-root [class*="text-[#24392b]"],
+#app-root [class*="text-[#24382b]"],
+#app-root [class*="text-[#405148]"] {
+  color: #FFFFFF !important;
+}
+#app-root [class*="text-soil-800"],
+#app-root [class*="text-soil-700"],
+#app-root [class*="text-soil-600"],
+#app-root [class*="text-soil-500"],
+#app-root [class*="text-soil-400"],
+#app-root [class*="text-[#52645a]"],
+#app-root [class*="text-[#66746b]"],
+#app-root [class*="text-[#6b766d]"],
+#app-root [class*="text-[#718074]"],
+#app-root [class*="text-[#879188]"],
+#app-root [class*="text-[#829084]"],
+#app-root [class*="text-[#68756d]"] {
+  color: #A3B899 !important;
+}
+#app-root [class*="text-leaf-700"],
+#app-root [class*="text-[#285b40]"],
+#app-root [class*="text-[#28583d]"],
+#app-root [class*="text-[#174432]"] {
+  color: #9ACB82 !important;
+}
+#app-root [class*="border-[#e6dcc8]"],
+#app-root [class*="border-[#e4dac7]"],
+#app-root [class*="border-[#ded5c3]"],
+#app-root [class*="border-[#d9d1c1]"],
+#app-root [class*="border-[#e4eadc]"],
+#app-root [class*="border-leaf-100"],
+#app-root [class*="divide-[#e4dac7]"] {
+  border-color: rgba(255,255,255,.10) !important;
+}
+#app-root input,
+#app-root select,
+#app-root textarea {
+  background-color: #10251B;
+  color: #FFFFFF;
+  border-color: rgba(255,255,255,.14);
+}
+#app-root input::placeholder,
+#app-root textarea::placeholder {
+  color: #81998B;
+}
+
+
+/* Sign-in screen uses the same Omulimi palette before an authenticated root exists. */
+body [class*="bg-parchment-100"] {
+  background-color: #0E2319 !important;
+  color: #FFFFFF !important;
+}
+body [class*="bg-parchment-100"] [class*="bg-parchment-50"] {
+  background-color: #142F22 !important;
+  border-color: rgba(255,255,255,.10) !important;
+}
+body [class*="bg-parchment-100"] [class*="text-soil-900"] {
+  color: #FFFFFF !important;
+}
+body [class*="bg-parchment-100"] [class*="text-soil-800"],
+body [class*="bg-parchment-100"] [class*="text-soil-700"],
+body [class*="bg-parchment-100"] [class*="text-soil-600"],
+body [class*="bg-parchment-100"] [class*="text-soil-500"] {
+  color: #A3B899 !important;
+}
+body [class*="bg-parchment-100"] input,
+body [class*="bg-parchment-100"] select,
+body [class*="bg-parchment-100"] textarea {
+  background-color: #10251B !important;
+  color: #FFFFFF !important;
+  border-color: rgba(255,255,255,.14) !important;
+}

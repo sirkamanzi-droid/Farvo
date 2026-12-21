@@ -752,46 +752,91 @@ export default function DiseaseDetection({
   }
 
   return (
-    <section className="mx-auto flex w-full max-w-xl flex-col gap-5">
-      <div className="pt-1">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#66806c]">OMULIMI · CROP CARE</p>
-        <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#24382b]" style={{fontFamily:'Fraunces, Georgia, serif'}}>Check your crop</h2>
-        <p className="mt-2 max-w-sm text-sm leading-relaxed text-[#718074]">Take a photo of a plant to check for possible disease signs.</p>
-      </div>
-      <div className="rounded-3xl bg-[#174432] p-5 text-white">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10"><Scan className="h-5 w-5 text-[#e5d6a8]" /></div>
-          <div><p className="text-base font-semibold">Crop health check</p><p className="mt-0.5 text-xs text-white/70">Photo-based · Preliminary guidance</p></div>
+    <section className="mx-auto flex w-full max-w-xl flex-col gap-5 text-white">
+      <header className="pt-1">
+        <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[#9fbd9f]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#c9c27a]" />
+          OMULIMI <span className="text-white/30">/</span> CROP HEALTH
         </div>
-        <p className="mt-4 text-sm leading-relaxed text-white/80">Choose your crop, then take a clear photo of the affected leaf or plant part.</p>
-        <button onClick={() => setView('cropSelect')} disabled={farmContextLoading || Boolean(farmContextError)} className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#f3f0e5] py-3.5 text-sm font-semibold text-[#174432] disabled:cursor-not-allowed disabled:opacity-50"><Camera className="h-4 w-4" /> {farmContextLoading ? 'Loading your farm crops…' : 'Start crop check'}</button>
-        {farmContextError && <div role="alert" className="mt-3 rounded-xl bg-white/10 p-3 text-xs text-white/85">{farmContextError} <button onClick={() => void loadFarmContext()} className="ml-1 underline">Try again</button></div>}
+        <h2 className="mt-3 text-3xl font-semibold tracking-tight text-white">Let’s check your crop.</h2>
+        <p className="mt-2 max-w-sm text-sm leading-relaxed text-[#a3b899]">Get an early look at possible disease signs using a clear photo of your plant.</p>
+      </header>
+
+      <div className="relative overflow-hidden rounded-[28px] border border-white/10 bg-[#142f22] p-5 shadow-[0_16px_40px_rgba(0,0,0,0.16)]">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full border border-[#8aaa85]/10" />
+        <div className="pointer-events-none absolute -right-5 -top-5 h-28 w-28 rounded-full border border-[#8aaa85]/10" />
+        <div className="relative">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#294b37] text-[#d2d7a4]">
+                <Scan className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-base font-semibold text-white">Crop health scan</p>
+                <p className="mt-0.5 text-xs text-[#a3b899]">Photo-based preliminary guidance</p>
+              </div>
+            </div>
+            <span className="rounded-full border border-[#c9c27a]/25 bg-[#c9c27a]/10 px-2.5 py-1 text-[10px] font-semibold text-[#d7d29a]">6 crops</span>
+          </div>
+          <p className="mt-5 max-w-sm text-sm leading-relaxed text-[#d5dfd2]">Choose the crop you’re concerned about. We’ll help check the photo for possible disease matches.</p>
+          <button onClick={() => setView('cropSelect')} disabled={farmContextLoading || Boolean(farmContextError)} className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#e9e8d8] py-4 text-sm font-semibold text-[#173b2b] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50">
+            <Camera className="h-4 w-4" />
+            {farmContextLoading ? 'Loading your farm crops…' : 'Start a crop scan'}
+            {!farmContextLoading && <span aria-hidden="true" className="ml-1">→</span>}
+          </button>
+          {farmContextError && <div role="alert" className="mt-3 rounded-xl border border-white/10 bg-white/5 p-3 text-xs text-white/85">{farmContextError} <button onClick={() => void loadFarmContext()} className="ml-1 font-semibold underline">Try again</button></div>}
+        </div>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl bg-white p-4 ring-1 ring-[#e8e9e1]"><Camera className="h-5 w-5 text-[#477653]" /><p className="mt-3 text-sm font-semibold text-[#24382b]">Use a clear photo</p><p className="mt-1 text-xs leading-relaxed text-[#829084]">Focus on one affected part in good daylight.</p></div>
-        <div className="rounded-2xl bg-white p-4 ring-1 ring-[#e8e9e1]"><Lightbulb className="h-5 w-5 text-[#9a7a3d]" /><p className="mt-3 text-sm font-semibold text-[#24382b]">Check before acting</p><p className="mt-1 text-xs leading-relaxed text-[#829084]">Use results as guidance, not a confirmed diagnosis.</p></div>
+
+      <div className="rounded-2xl border border-white/10 bg-[#142f22]/70 p-4">
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#a3b899]">For a useful scan</p>
+        <div className="mt-3 flex items-start gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#294b37] text-[#c9d6bd]"><Camera className="h-4 w-4" /></div>
+          <div><p className="text-sm font-semibold text-white">Photograph one affected area</p><p className="mt-1 text-xs leading-relaxed text-[#a3b899]">Use daylight and keep the leaf or plant part in focus.</p></div>
+        </div>
+        <div className="my-3 border-t border-white/10" />
+        <div className="flex items-start gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#3b3928] text-[#d0c58c]"><Lightbulb className="h-4 w-4" /></div>
+          <div><p className="text-sm font-semibold text-white">Treat results as guidance</p><p className="mt-1 text-xs leading-relaxed text-[#a3b899]">A photo scan is not a confirmed diagnosis. Check symptoms before acting.</p></div>
+        </div>
       </div>
-      <div className="rounded-2xl border border-[#e6e9df] bg-white p-4">
-        <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold text-[#24392b]">Previous crop checks</h3><span className="text-[11px] text-[#879087]">{savedDiagnoses.length} saved</span></div>
-        {deleteError && <p role="alert" className="mb-3 text-xs text-red-700">{deleteError}</p>}
-        {savedDiagnoses.length === 0 ? <p className="text-xs text-[#829084]">Your saved crop checks will appear here.</p> :
-          <div className="space-y-2">{savedDiagnoses.map(item => <div key={item.id} className="relative flex items-center gap-2 rounded-xl bg-[#f4f6f0] p-3">
+
+      <div className="rounded-2xl border border-white/10 bg-[#142f22]/70 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div><h3 className="text-sm font-semibold text-white">Previous crop scans</h3><p className="mt-1 text-xs text-[#a3b899]">Your saved scan history</p></div>
+          <span className="rounded-full bg-white/5 px-2.5 py-1 text-[11px] font-medium text-[#b5c4b0]">{savedDiagnoses.length} saved</span>
+        </div>
+        {deleteError && <p role="alert" className="mt-3 text-xs text-red-300">{deleteError}</p>}
+        {savedDiagnoses.length === 0 ? (
+          <div className="mt-4 flex items-center gap-3 rounded-xl border border-dashed border-white/15 px-3 py-4">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#294b37] text-[#a3b899]"><Sprout className="h-4 w-4" /></div>
+            <p className="text-xs leading-relaxed text-[#a3b899]">No saved scans yet. Your crop checks will appear here.</p>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-2">{savedDiagnoses.map(item => <div key={item.id} className="relative flex items-center gap-2 rounded-xl border border-white/10 bg-[#0e2319]/60 p-3">
             <button type="button" onClick={() => { setActiveSavedDiagnosis(item); setView('saved'); setOpenMenuId(null); }} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#e7eddf] text-[#285b40]"><Sprout className="h-4 w-4"/></span>
-              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-[#263b2d]">{item.issue_name}</span><span className="mt-1 block text-[11px] text-[#718074]">{item.crop_name} · {new Date(item.started_at).toLocaleDateString()}</span></span>
-              <ChevronLeft className="h-4 w-4 rotate-180 shrink-0 text-[#879087]"/>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#294b37] text-[#c9d6bd]"><Sprout className="h-4 w-4"/></span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-white">{item.issue_name}</span><span className="mt-1 block text-[11px] text-[#a3b899]">{item.crop_name} · {new Date(item.started_at).toLocaleDateString()}</span></span>
+              <ChevronLeft className="h-4 w-4 rotate-180 shrink-0 text-[#a3b899]"/>
             </button>
             <div className="relative shrink-0">
-              <button type="button" aria-label={`Options for ${item.issue_name}`} aria-haspopup="menu" aria-expanded={openMenuId === item.id} disabled={deletingId === item.id} onClick={() => setOpenMenuId(current => current === item.id ? null : item.id)} className="flex h-9 w-9 items-center justify-center rounded-full text-[#718074] hover:bg-[#e7eddf] disabled:opacity-50">
+              <button type="button" aria-label={`Options for ${item.issue_name}`} aria-haspopup="menu" aria-expanded={openMenuId === item.id} disabled={deletingId === item.id} onClick={() => setOpenMenuId(current => current === item.id ? null : item.id)} className="flex h-9 w-9 items-center justify-center rounded-full text-[#a3b899] hover:bg-white/10 disabled:opacity-50">
                 {deletingId === item.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <MoreVertical className="h-5 w-5"/>}
               </button>
-              {openMenuId === item.id && <div role="menu" className="absolute right-0 top-10 z-20 min-w-32 rounded-xl border border-[#e6e9df] bg-white p-1 shadow-lg">
-                <button type="button" role="menuitem" onClick={() => void handleDeleteDiagnosis(item)} className="w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-red-700 hover:bg-red-50">Delete</button>
+              {openMenuId === item.id && <div role="menu" className="absolute right-0 top-10 z-20 min-w-32 rounded-xl border border-white/10 bg-[#193a2a] p-1 shadow-lg">
+                <button type="button" role="menuitem" onClick={() => void handleDeleteDiagnosis(item)} className="w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-red-300 hover:bg-white/5">Delete</button>
               </div>}
             </div>
-          </div>)}</div>}
+          </div>)}</div>
+        )}
       </div>
-      <p className="text-center text-xs leading-relaxed text-[#879087]">Currently supported: maize, beans, coffee, banana, tomato and potato.</p>
+
+      <div className="pb-2">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#829b83]">Currently supported</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {['Maize', 'Beans', 'Coffee', 'Banana', 'Tomato', 'Potato'].map(crop => <span key={crop} className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] text-[#b7c7b1]">{crop}</span>)}
+        </div>
+      </div>
     </section>
   );
 }

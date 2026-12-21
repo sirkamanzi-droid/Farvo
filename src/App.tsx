@@ -22,7 +22,7 @@ import WeatherGlyph from './components/WeatherGlyph';
 
 
 import NotificationCenter from './components/NotificationCenter';
-import { Loader2, AlertCircle, RefreshCw, Sprout, CloudSun, Leaf, Wrench, ChevronRight, MapPin, Droplets, Sun, CloudRain, BookOpen, Satellite } from 'lucide-react';
+import { Loader2, AlertCircle, RefreshCw, Sprout, CloudSun, Leaf, Wrench, ChevronRight, ChevronDown, MapPin, Droplets, Sun, CloudRain, BookOpen, Satellite, UserRound, ArrowUpRight, Bell, Wind, AlertTriangle, TrendingUp, Scan } from 'lucide-react';
 const WeatherDashboard = React.lazy(() => import('./components/WeatherDashboard'));
 const KatoChat = React.lazy(() => import('./components/KatoChat'));
 const DiseaseDetection = React.lazy(() => import('./components/DiseaseDetection'));
@@ -108,84 +108,118 @@ async function generateKatoCareGuidance(input: { farmId: string; cropName: strin
   }
 }
 
-function BrandHeader({ userId }: { userId: string }) { return (<header className="sticky top-0 z-20 flex h-14 items-center bg-[#f2ecdf]/95 px-4 backdrop-blur-md sm:px-6"><div className="mx-auto flex w-full max-w-3xl items-center gap-2.5"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e4eadc]"><Sprout className="h-5 w-5 text-[#174432]"/></div><span className="text-xl font-bold tracking-tight text-[#1d2d27]" style={{fontFamily:'Fraunces, Georgia, serif'}}>Omulimi</span><div className="ml-auto flex items-center gap-3"><NotificationCenter userId={userId}/><span className="hidden rounded-full bg-[#e4eadc] px-3 py-1 text-[11px] font-semibold text-[#285b40] sm:inline-flex">Your farm companion</span></div></div></header>); }
-function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading, onOpenWeather, onOpenDisease, onOpenSoil, onOpenKnowledge, onOpenComingSoon, onOpenDistrict}: { farm: Farm; farmerName: string; weather: WeatherData | null; weatherLocationLabel: string | null; loading: boolean; onOpenWeather: () => void; onOpenDisease: () => void; onOpenSoil: () => void; onOpenKnowledge: () => void; onOpenComingSoon: (title: string, description: string) => void; onOpenDistrict: () => void; }) {
-  const [satelliteSnapshot, setSatelliteSnapshot] = useState<Record<string, any> | null>(null);
-  const [satelliteLoading, setSatelliteLoading] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    const unitId = farm.subcountyUnitId || farm.districtUnitId;
-    const scope = farm.subcountyUnitId ? 'subcounty' : 'district';
-    const loadLatestApprovedObservation = async () => {
-      setSatelliteSnapshot(null);
-      if (farm.locationVerificationStatus !== 'verified' || !unitId) {
-        setSatelliteLoading(false);
-        return;
-      }
-      setSatelliteLoading(true);
-      const { data, error } = await supabase
-        .from('administrative_satellite_observations')
-        .select('admin_unit_name,spatial_scope,observation_date,index_name,mean_value,valid_pixel_percent,cloud_percent,sample_count,source')
-        .eq('admin_unit_id', unitId)
-        .eq('spatial_scope', scope)
-        .gte('valid_pixel_percent', 60)
-        .gte('sample_count', 10)
-        .gte('cloud_percent', 0)
-        .lte('cloud_percent', 20)
-        .in('index_name', ['NDVI', 'EVI'])
-        .gte('observation_date', new Date(Date.now() - 120 * 86_400_000).toISOString().slice(0, 10))
-        .lte('observation_date', new Date().toISOString().slice(0, 10))
-        .order('observation_date', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (cancelled) return;
-      if (error) console.warn('Could not load the latest quality-approved satellite observation:', error.message);
-      setSatelliteSnapshot(error ? null : data);
-      setSatelliteLoading(false);
-    };
-    void loadLatestApprovedObservation();
-    return () => { cancelled = true; };
-  }, [farm.id, farm.locationVerificationStatus, farm.subcountyUnitId, farm.districtUnitId]);
-
-  const satelliteAgeDays = satelliteSnapshot?.observation_date
-    ? Math.max(0, Math.floor((Date.now() - Date.parse(String(satelliteSnapshot.observation_date) + 'T00:00:00Z')) / 86_400_000))
-    : null;
-  const satelliteIsHistorical = satelliteAgeDays !== null && satelliteAgeDays > 30;
-  const hour = new Date().getHours(); const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  return (<div className="px-4 pb-8 pt-5 sm:px-6"><section className="mb-5"><h1 className="text-[30px] font-semibold leading-tight text-[#1d2d27]">{greeting}, {farmerName || 'farmer'}.</h1></section>
-    <button onClick={onOpenDistrict} className="mb-4 flex w-full items-center justify-between rounded-2xl bg-[#faf7ef] px-4 py-3.5 text-left"><span className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e7eddf]"><MapPin className="h-5 w-5 text-[#285b40]"/></span><span className="min-w-0"><span className="block text-[11px] text-[#879188]">MANAGE YOUR FARM</span><span className="mt-0.5 block truncate text-sm font-semibold text-[#1d2d27]">{[farm.village, farm.parish, farm.subcounty, farm.district.name].filter(Boolean).join(' · ')} · {farm.crop}</span></span></span><ChevronRight className="h-4 w-4 shrink-0 text-[#879188]"/></button>
-
-    
-    <button onClick={onOpenWeather} className="mb-7 w-full rounded-[26px] bg-[#174432] p-5 text-left text-white shadow-sm"><div className="flex items-center justify-between"><span className="text-sm font-medium text-white/75">Today’s weather</span><ChevronRight className="h-5 w-5 text-white/65"/></div><div className="mt-4 flex items-center gap-4">{weather ? <WeatherGlyph code={weather.current.weatherCode} size="md"/> : <CloudSun className="h-11 w-11 text-[#e8d6a8]"/>}<div><p className="text-4xl font-semibold tracking-tight">{loading ? '—' : weather ? Math.round(weather.current.temperature) + '°' : '—'}</p><p className="mt-1 text-xs text-white/70">{loading ? 'Getting forecast…' : weather ? (weatherLocationLabel || farm.district.name) : 'Forecast unavailable'}</p></div><div className="ml-auto text-right"><Droplets className="ml-auto h-4 w-4 text-[#e8d6a8]"/><p className="mt-1 text-lg font-semibold">{weather ? weather.current.rainfall.toFixed(1) + ' mm' : '—'}</p><p className="text-[11px] text-white/65">Rainfall</p></div></div></button>
-    <section className="mb-6 rounded-[22px] border border-[#e6dcc8] bg-[#faf7ef] p-4">
-      <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e7eddf]"><Satellite className="h-5 w-5 text-[#285b40]"/></span>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold text-[#1d2d27]">Satellite crop intelligence</h2>
-          <p className="mt-0.5 text-xs text-[#6b766d]">Vegetation observations for your wider administrative area</p>
-        </div>
-        {satelliteSnapshot && <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${satelliteIsHistorical ? 'bg-[#f5ebd2] text-[#805b26]' : 'bg-[#e7eddf] text-[#285b40]'}`}>{satelliteIsHistorical ? 'Historical' : 'Latest observation'}</span>}
+function BrandHeader({ onOpenAccount, onOpenUpdates }: { onOpenAccount: () => void; onOpenUpdates: () => void }) {
+  return <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0E2319] px-4 py-3 text-white sm:px-5">
+    <div className="mx-auto flex w-full max-w-3xl items-center gap-3">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#183526] text-[#34A853]"><Sprout className="h-[18px] w-[18px]" strokeWidth={2.1}/></span><span className="text-[18px] font-semibold tracking-[-0.035em] text-white">Omulimi</span></div>
+        <span className="pl-9 text-[10px] leading-4 text-[#A3B899]">One intelligence. Every farmer.</span>
       </div>
-      {satelliteLoading ? <p className="mt-3 text-xs text-[#6b766d]">Checking for the latest quality-approved observation…</p>
-        : satelliteSnapshot ? <div className="mt-3">
-          <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
-            <div><p className="text-[10px] uppercase tracking-wide text-[#879188]">Vegetation index</p><p className="mt-0.5 text-2xl font-semibold text-[#1d2d27]">{String(satelliteSnapshot.index_name)} <span className="text-base font-medium">{Number(satelliteSnapshot.mean_value).toFixed(2)}</span></p></div>
-            <div><p className="text-[10px] uppercase tracking-wide text-[#879188]">Observed</p><p className="mt-1 text-sm font-semibold text-[#1d2d27]">{new Date(String(satelliteSnapshot.observation_date) + 'T00:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</p></div>
-            <div><p className="text-[10px] uppercase tracking-wide text-[#879188]">Valid coverage</p><p className="mt-1 text-sm font-semibold text-[#1d2d27]">{Number(satelliteSnapshot.valid_pixel_percent).toFixed(1)}%</p></div>
-          </div>
-          <p className="mt-2 text-xs text-[#52645a]">{String(satelliteSnapshot.admin_unit_name)} · {satelliteAgeDays} days old · {Number(satelliteSnapshot.cloud_percent).toFixed(1)}% scene cloud cover</p>
-          {satelliteIsHistorical
-            ? <p className="mt-2 rounded-xl bg-[#f5ebd2]/70 p-3 text-xs leading-relaxed text-[#70562e]">This is the latest quality-approved historical observation, not a current reading. Omulimi is still waiting for a newer image that passes its quality checks.</p>
-            : <p className="mt-2 rounded-xl bg-[#e7eddf]/70 p-3 text-xs leading-relaxed text-[#365a43]">This is an area-level observation, not a measurement of your individual farm. One observation alone cannot establish a vegetation trend or diagnose a crop problem.</p>}
+      <button type="button" onClick={onOpenUpdates} aria-label="Open notifications" className="relative flex h-10 w-10 items-center justify-center rounded-full text-white/90 hover:bg-white/[0.06]"><Bell className="h-[21px] w-[21px]" strokeWidth={1.7}/></button>
+      <button type="button" onClick={onOpenAccount} aria-label="Open account" className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.12] bg-[#183526] text-[#DCE8DD]"><UserRound className="h-[19px] w-[19px]" strokeWidth={1.7}/></button>
+    </div>
+  </header>;
+}
+
+function HomeDashboard({farm, farmerName, weather, weatherLocationLabel, loading, onOpenWeather, onOpenDistrict, onOpenKato, onOpenUpdates, onOpenAccount}: {
+  farm: Farm; farmerName: string; weather: WeatherData | null; weatherLocationLabel: string | null; loading: boolean;
+  onOpenWeather: () => void; onOpenDistrict: () => void; onOpenKato: () => void; onOpenUpdates: () => void; onOpenAccount: () => void;
+}) {
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning,' : hour < 17 ? 'Good afternoon,' : 'Good evening,';
+  const location = [farm.subcounty, farm.district.name].filter(Boolean).join(', ');
+  const forecast = weather?.daily?.slice(0, 5) ?? [];
+  const dayLabel = (date: string, index: number) => index === 0 ? 'Today' : new Date(date + 'T12:00:00').toLocaleDateString('en', { weekday: 'short' });
+  const rainChance = forecast[0]?.precipitationProbability;
+  const wind = weather?.current?.windSpeed;
+  const temp = weather?.current?.temperature;
+  const farmer = farmerName?.trim() || 'Farmer';
+  return <div className="min-h-[calc(100dvh-76px)] bg-[#0E2319] pb-8 text-white">
+    <section className="relative isolate h-[310px] overflow-hidden">
+      <img src="/farm-background.webp" alt="Green agricultural hills in Uganda" className="absolute inset-0 -z-20 h-full w-full object-cover object-center"/>
+      <div className="absolute inset-0 -z-10 bg-[linear-gradient(to_bottom,rgba(14,35,25,0.55)_0%,rgba(14,35,25,0.15)_45%,#0E2319_100%)]"/>
+      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#0E2319]/45 via-transparent to-[#0E2319]/10"/>
+      <div className="mx-auto flex max-w-3xl items-start justify-between px-4 pt-4 sm:px-5">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center text-[#34A853]"><Sprout className="h-7 w-7" strokeWidth={2.2}/></span>
+          <div><div className="text-[18px] font-semibold leading-5 tracking-[-0.035em] text-white">Omulimi</div><div className="mt-0.5 text-[10px] font-medium text-[#D1DDD6]">One intelligence. Every farmer.</div></div>
         </div>
-        : farm.locationVerificationStatus !== 'verified'
-          ? <p className="mt-3 text-xs leading-relaxed text-[#6b766d]">Confirm your farm's saved location to check for satellite observations for the correct area.</p>
-          : <p className="mt-3 text-xs leading-relaxed text-[#6b766d]">No observation for this area has passed Omulimi's coverage and cloud-quality checks yet. Low-quality images are not shown as reliable intelligence.</p>}
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={onOpenUpdates} aria-label="Notifications" className="relative flex h-9 w-9 items-center justify-center text-white"><Bell className="h-[21px] w-[21px]" strokeWidth={1.7}/></button>
+          <button type="button" onClick={onOpenAccount} aria-label="Farmer account" className="relative h-9 w-9 overflow-hidden rounded-full border-2 border-white/70 bg-[#284737] text-white">
+            <UserRound className="mx-auto h-5 w-5"/>
+            <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#0E2319] bg-[#34A853]"/>
+          </button>
+        </div>
+      </div>
+      <div className="mx-auto max-w-3xl px-4 pt-8 sm:px-5">
+        <p className="text-[11px] font-semibold tracking-[0.08em] text-[#D1DDD6]">YOUR FARM, UNDERSTOOD</p>
+        <p className="mt-3 text-[16px] font-normal text-[#E6EFEA]">{greeting}</p>
+        <h1 className="relative mt-0.5 inline-block text-[32px] font-bold leading-[1.16] tracking-[-0.04em] text-white">{farmer}<svg className="absolute -bottom-2 left-0 h-3 w-full" viewBox="0 0 240 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 8 C48 1, 88 12, 136 5 S202 3,238 6" fill="none" stroke="#34A853" strokeWidth="2.5" strokeLinecap="round"/></svg></h1>
+        <button type="button" onClick={onOpenDistrict} className="mt-4 inline-flex max-w-full items-center gap-2 rounded-full border border-white/[0.16] bg-[#0E2319]/65 px-3.5 py-1.5 text-left text-[13px] font-medium text-white"><MapPin className="h-4 w-4 shrink-0 text-[#34A853]"/><span className="truncate">{farm.district.name} District</span><ChevronDown className="h-3.5 w-3.5 shrink-0"/></button>
+      </div>
     </section>
-    <section><div className="mb-3 flex items-end justify-between"><h2 className="text-xl font-semibold text-[#1d2d27]">Your farm tools</h2><span className="text-xs text-[#879188]">Made for your crops</span></div><div className="grid grid-cols-2 gap-3">
-      <button onClick={onOpenDisease} className="flex min-h-[142px] flex-col justify-between rounded-[22px] bg-[#e7eddf] p-4 text-left"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/75"><Leaf className="h-5 w-5 text-[#285b40]"/></span><span><span className="block text-[15px] font-semibold text-[#1d2d27]">Crop health</span><span className="mt-1 block text-xs text-[#52645a]">Check a crop for disease</span></span></button>
-      <button onClick={onOpenSoil} className="flex min-h-[142px] flex-col justify-between rounded-[22px] bg-[#f5ebd2] p-4 text-left"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/75"><Sprout className="h-5 w-5 text-[#8b6531]"/></span><span><span className="block text-[15px] font-semibold text-[#1d2d27]">Soil Intelligence</span><span className="mt-1 block text-xs text-[#6f624d]">Understand your soil and weather</span></span></button>
-    </div><button onClick={onOpenKnowledge} className="mt-3 flex min-h-[112px] w-full items-center gap-4 rounded-[22px] bg-[#faf7ef] p-4 text-left border border-[#e6dcc8]"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#f5ebd2]"><BookOpen className="h-6 w-6 text-[#8b6531]"/></span><span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold text-[#1d2d27]">Farming Knowledge</span><span className="mt-1 block text-xs text-[#6f624d]">Manuals, learning guides and practical videos</span><span className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#285b40]">Explore the library <ChevronRight className="h-3 w-3"/></span></span></button></section></div>); }
+    <div className="mx-auto flex max-w-3xl flex-col gap-4 px-4 sm:px-5">
+      <section className="-mt-1 rounded-[18px] border border-white/[0.08] bg-[#142F22] p-4">
+        <div className="flex items-center justify-between gap-3"><span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A3B899]">Farm weather</span><button type="button" onClick={onOpenWeather} className="text-[13px] font-medium text-[#D1DDD6]">Full forecast ↗</button></div>
+        <div className="mt-4 flex items-center gap-3">
+          {weather ? <WeatherGlyph code={weather.current.weatherCode} size="lg"/> : <CloudSun className="h-12 w-12 shrink-0 text-[#E5B95B]"/>}
+          <div className="min-w-0 flex-1"><p className="text-[42px] font-bold leading-none tracking-[-0.045em] text-white">{loading ? '—' : temp != null ? Math.round(temp) + '°C' : '—'}</p><p className="mt-2 text-[12px] text-[#A3B899]">{loading ? 'Updating farm forecast' : weather ? 'Current farm conditions' : 'Forecast unavailable'}</p></div>
+          <div className="h-[68px] w-px bg-white/[0.08]"/>
+          <div className="min-w-[105px] space-y-3 pl-1">
+            <div className="flex items-center gap-2"><Droplets className="h-4 w-4 shrink-0 text-[#58A6FF]"/><div><p className="text-[13px] font-semibold text-white">{rainChance != null ? Math.round(rainChance) + '%' : '—'}</p><p className="text-[11px] text-[#A3B899]">Rain chance</p></div></div>
+            <div className="flex items-center gap-2"><Wind className="h-4 w-4 shrink-0 text-[#4ADE80]"/><div><p className="text-[13px] font-semibold text-white">{wind != null ? Math.round(wind) + ' km/h' : '—'}</p><p className="text-[11px] text-[#A3B899]">Wind</p></div></div>
+          </div>
+        </div>
+        <div className="mt-4 flex items-center justify-between gap-2 border-y border-white/[0.08] py-3"><span className="text-[13px] text-[#A3B899]">{weatherLocationLabel || location || farm.district.name}</span><button type="button" onClick={onOpenKato} className="rounded-full border border-white/[0.14] bg-white/[0.08] px-3.5 py-2 text-[12px] font-semibold text-white">Ask Kato →</button></div>
+        <div className="grid grid-cols-5 pt-3">
+          {forecast.length ? forecast.map((day,index)=><div key={day.date} className={'relative flex min-w-0 flex-col items-center gap-1.5 pb-1 pt-1 ' + (index===0?'after:absolute after:bottom-[-13px] after:left-0 after:right-0 after:h-[2.5px] after:bg-[#34A853]':'')}><span className="text-[11px] font-medium text-[#A3B899]">{dayLabel(day.date,index)}</span><WeatherGlyph code={day.weatherCode} size="sm"/><span className="whitespace-nowrap text-[12px] font-semibold text-white">{Math.round(day.maxTemp)}°<span className="ml-1 font-normal text-[#8FA395]">{Math.round(day.minTemp)}°</span></span></div>) : ['Today','Tue','Wed','Thu','Fri'].map(day=><div key={day} className="flex flex-col items-center gap-1.5 pb-1 pt-1"><span className="text-[11px] text-[#A3B899]">{day}</span><span className="h-6 w-6 rounded-full bg-white/[0.06]"/><span className="text-[12px] text-[#8FA395]">—</span></div>)}
+        </div>
+      </section>
+      <section className="flex items-center gap-3 rounded-[18px] border border-white/[0.08] bg-[rgba(46,85,62,0.35)] p-4">
+        <div className="flex w-[96px] shrink-0 items-center justify-center"><img src="/kato-mascot.png" alt="Kato, Omulimi's farm assistant" className="h-auto max-h-[118px] w-[96px] object-contain mix-blend-multiply"/></div>
+        <div className="min-w-0 flex-1">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 py-1 text-[11px] font-medium text-[#D1DDD6]"><Sprout className="h-3 w-3 text-[#34A853]"/> Kato's Insight</div>
+          <p className="mt-2 text-[15px] font-semibold leading-[1.3] text-white">Your farm intelligence, in one conversation.</p>
+          <p className="mt-1.5 text-[12px] leading-[1.4] text-[#A3B899]">Ask Kato what the conditions mean for {farm.crop || 'your crops'}.</p>
+          <button type="button" onClick={onOpenKato} className="mt-3 rounded-full border border-white/[0.14] bg-white/[0.08] px-3.5 py-2 text-[12px] font-semibold text-white">Ask Kato →</button>
+        </div>
+      </section>
+    </div>
+  </div>;
+}
+
+function FarmOverview({ farm, onManage }: { farm: Farm; onManage: () => void }) {
+  const location = [farm.subcounty, farm.district.name].filter(Boolean).join(', ');
+  return <section className="mx-auto max-w-3xl px-4 py-7 text-[#edf4ed] sm:px-6">
+    <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#9acb82]">YOUR FARM PROFILE</p>
+    <h1 className="mt-2 text-3xl font-semibold tracking-[-0.04em]">My Farm</h1>
+    <div className="mt-6 overflow-hidden rounded-[26px] border border-white/10 bg-[#10251b]">
+      <div className="relative h-36"><img src="/farm-background.webp" alt="" className="h-full w-full object-cover opacity-70"/><div className="absolute inset-0 bg-gradient-to-t from-[#10251b] to-transparent"/><div className="absolute bottom-4 left-4"><p className="text-xs text-white/70">{location}</p><h2 className="mt-1 text-xl font-semibold text-white">{farm.label || 'My farm'}</h2></div></div>
+      <div className="grid grid-cols-2 gap-3 p-4">
+        <div className="rounded-2xl bg-white/5 p-3"><p className="text-[10px] uppercase tracking-wider text-[#8ea899]">Primary crop</p><p className="mt-1 text-base font-semibold text-white">{farm.crop || 'Not recorded'}</p></div>
+        <div className="rounded-2xl bg-white/5 p-3"><p className="text-[10px] uppercase tracking-wider text-[#8ea899]">Farm location</p><p className="mt-1 text-sm font-semibold text-white">{location || 'Not recorded'}</p></div>
+      </div>
+      <button type="button" onClick={onManage} className="mx-4 mb-4 flex w-[calc(100%-2rem)] items-center justify-between rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-semibold text-[#d9ebd6]">Manage farm records <ArrowUpRight className="h-4 w-4"/></button>
+    </div>
+    <p className="mt-4 text-xs leading-5 text-[#8ea899]">Your registered crops, livestock, farm activities and history are kept together here.</p>
+  </section>;
+}
+
+function IntelligenceHub({ onWeather, onDisease, onSoil, onKnowledge }: { onWeather: () => void; onDisease: () => void; onSoil: () => void; onKnowledge: () => void }) {
+  const items = [
+    { title: 'Weather intelligence', detail: 'Forecasts for your selected farm', icon: CloudSun, action: onWeather },
+    { title: 'Disease detection', detail: 'Take or upload a crop photo to check for possible diseases', icon: Scan, action: onDisease },
+    { title: 'Soil intelligence', detail: 'Understand soil conditions', icon: Sprout, action: onSoil },
+    { title: 'Farming knowledge', detail: 'Practical guides and learning resources', icon: BookOpen, action: onKnowledge },
+  ];
+  return <section className="mx-auto max-w-3xl px-4 py-7 text-[#edf4ed] sm:px-6">
+    <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#9acb82]">AGRICULTURAL INTELLIGENCE</p><h1 className="mt-2 text-3xl font-semibold tracking-[-0.04em]">Intelligence</h1>
+    <p className="mt-2 text-sm leading-6 text-[#9aafa2]">Tools and evidence that help you understand what is happening across your farm.</p>
+    <div className="mt-6 grid gap-3 sm:grid-cols-2">{items.map(item => { const Icon=item.icon; return <button key={item.title} type="button" onClick={item.action} className="flex min-h-[112px] items-center gap-4 rounded-[22px] border border-white/10 bg-[#10251b] p-4 text-left transition hover:border-[#8fc779]/50"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#234b32] text-[#b5e58c]"><Icon className="h-5 w-5"/></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-white">{item.title}</span><span className="mt-1 block text-xs leading-5 text-[#9aafa2]">{item.detail}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-[#81998b]"/></button>; })}</div>
+  </section>;
+}
+
 function AuthenticatedApp({ userId }: { userId: string }) {
   const [farms, setFarms] = useState<Farm[]>([]);
   const [farmSyncError, setFarmSyncError] = useState<string | null>(null);
@@ -259,8 +293,8 @@ function AuthenticatedApp({ userId }: { userId: string }) {
       if (cancelled || error) return;
       const row = Array.isArray(data) ? data[0] : null;
       if (row && typeof row.full_name === 'string') {
-        const firstName = row.full_name.trim().split(/\\s+/)[0];
-        if (firstName) setFarmerName(firstName);
+        const fullName = row.full_name.trim();
+        if (fullName) setFarmerName(fullName);
       }
     };
     void loadFarmerName();
@@ -597,12 +631,15 @@ function AuthenticatedApp({ userId }: { userId: string }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#f1ebdc] flex flex-col font-sans pb-24" id="app-root">
-      <BrandHeader userId={userId}/>
+    <div className="min-h-screen bg-[#0E2319] flex flex-col font-sans pb-24" id="app-root">
+      {activeTab !== 'home' && <BrandHeader onOpenAccount={() => setActiveTab('account')} onOpenUpdates={() => setActiveTab('updates')} />}
       {announcement && <div role="status" className="mx-auto mt-3 w-full max-w-3xl px-4 sm:px-6"><div className="rounded-xl border border-[#ead7a8] bg-[#fff3d5] px-4 py-3 text-sm text-soil-900">{announcement}</div></div>}
       <main className="flex-1 w-full max-w-3xl mx-auto">
         {farmSyncError&&<div className="mx-4 sm:mx-6 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{farmSyncError}</div>}
-        {activeTab==='home' && <HomeDashboard farm={activeFarm} farmerName={farmerName} weather={weatherData} weatherLocationLabel={weatherLocationLabel} loading={loadingWeather} onOpenWeather={()=>setActiveTab('weather')} onOpenDisease={()=>setActiveTab('disease')} onOpenSoil={()=>hasSavedFarmLocation?setShowSoilCalculator(true):setComingSoon({title:'Set farm location first',description:'Select the farm’s district and sub-county before using Soil Intelligence.'})} onOpenKnowledge={()=>setShowKnowledgeCentre(true)} onOpenComingSoon={(title,description)=>setComingSoon({title,description})} onOpenDistrict={()=>{setFarmSaveNotice('');setShowFarmManager(true);}}/>}
+        {activeTab==='farm' && <FarmOverview farm={activeFarm} onManage={()=>{setFarmSaveNotice('');setShowFarmManager(true);}}/>}
+        {activeTab==='intelligence' && <IntelligenceHub onWeather={()=>setActiveTab('weather')} onDisease={()=>setActiveTab('disease')} onSoil={()=>hasSavedFarmLocation?setShowSoilCalculator(true):setComingSoon({title:'Set farm location first',description:'Select the farm’s district and sub-county before using Soil Intelligence.'})} onKnowledge={()=>setShowKnowledgeCentre(true)}/>}
+        {activeTab==='updates' && <section className="mx-auto max-w-3xl px-4 py-7 text-[#edf4ed] sm:px-6"><p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#9acb82]">FARM SIGNALS</p><h1 className="mt-2 text-3xl font-semibold tracking-[-0.04em]">Updates</h1><p className="mt-2 text-sm text-[#9aafa2]">Relevant risks, opportunities, market information and Kato follow-ups.</p><div className="mt-5 rounded-[22px] border border-white/10 bg-[#10251b] p-4"><NotificationCenter userId={userId}/><p className="mt-2 text-xs text-[#9aafa2]">Open your updates inbox to review information matched to your registered farms.</p></div></section>}
+        {activeTab==='home' && <HomeDashboard farm={activeFarm} farmerName={farmerName} weather={weatherData} weatherLocationLabel={weatherLocationLabel} loading={loadingWeather} onOpenWeather={()=>setActiveTab('weather')} onOpenDistrict={()=>{setFarmSaveNotice('');setShowFarmManager(true);}} onOpenKato={()=>setActiveTab('kato')} onOpenUpdates={()=>setActiveTab('updates')} onOpenAccount={()=>setActiveTab('account')}/>}
         {activeTab==='weather' && <React.Suspense fallback={<ScreenLoader label="Loading weather…"/>}><div className="flex flex-col gap-4">
           <SkyHero farms={farms} activeFarm={activeFarm} onSelectFarm={handleSelectFarm} onAddFarm={handleAddFarm} onOpenDistrictPicker={handleCaptureFarmLocation} onSelectCrop={c=>handleUpdateActiveFarm(activeFarm.district,c)} onDeleteFarm={handleDeleteActiveFarm} weatherCode={weatherData?.current.weatherCode??1} temperature={weatherData?.current.temperature??0}/>
           <div className="px-0 sm:px-0 flex flex-col gap-0 pb-4">
