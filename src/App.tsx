@@ -22,7 +22,7 @@ import WeatherGlyph from './components/WeatherGlyph';
 
 
 import NotificationCenter from './components/NotificationCenter';
-import { Loader2, AlertCircle, RefreshCw, Sprout, CloudSun, Leaf, Wrench, ChevronRight, ChevronDown, MapPin, Droplets, Sun, CloudRain, BookOpen, Satellite, UserRound, ArrowUpRight, Bell, Wind, AlertTriangle, TrendingUp } from 'lucide-react';
+import { Loader2, AlertCircle, RefreshCw, Sprout, CloudSun, Leaf, Wrench, ChevronRight, ChevronDown, MapPin, Droplets, Sun, CloudRain, BookOpen, Satellite, UserRound, ArrowUpRight, Bell, Wind, AlertTriangle, TrendingUp, Scan } from 'lucide-react';
 const WeatherDashboard = React.lazy(() => import('./components/WeatherDashboard'));
 const KatoChat = React.lazy(() => import('./components/KatoChat'));
 const DiseaseDetection = React.lazy(() => import('./components/DiseaseDetection'));
@@ -209,7 +209,7 @@ function FarmOverview({ farm, onManage }: { farm: Farm; onManage: () => void }) 
 function IntelligenceHub({ onWeather, onDisease, onSoil, onKnowledge }: { onWeather: () => void; onDisease: () => void; onSoil: () => void; onKnowledge: () => void }) {
   const items = [
     { title: 'Weather intelligence', detail: 'Forecasts for your selected farm', icon: CloudSun, action: onWeather },
-    { title: 'Crop health', detail: 'Review crop symptoms and scans', icon: Leaf, action: onDisease },
+    { title: 'Disease detection', detail: 'Take or upload a crop photo to check for possible diseases', icon: Scan, action: onDisease },
     { title: 'Soil intelligence', detail: 'Understand soil conditions', icon: Sprout, action: onSoil },
     { title: 'Farming knowledge', detail: 'Practical guides and learning resources', icon: BookOpen, action: onKnowledge },
   ];
