@@ -38,7 +38,7 @@ BEGIN
   IF entered_phone IS NULL THEN
     RAISE EXCEPTION 'Phone number is required';
   END IF;
-  IF entered_phone !~ '^\\+[1-9][0-9]{7,14}$' THEN
+  IF left(entered_phone, 1) <> '+' OR substring(entered_phone FROM 2) !~ '^[1-9][0-9]{7,14}$' THEN
     RAISE EXCEPTION 'Phone number must use international format, for example +2567XXXXXXXX';
   END IF;
 
