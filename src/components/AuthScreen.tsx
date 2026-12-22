@@ -226,8 +226,7 @@ export default function AuthScreen() {
           )}
         </form>
 
-        {(
-          <>
+        <>
             <p className="mt-6 text-center text-sm text-white/65">
               {mode === 'register' ? 'Have an account?' : 'New to Omulimi?'}{' '}
               <button type="button" onClick={() => {
@@ -240,9 +239,7 @@ export default function AuthScreen() {
                 {mode === 'register' ? 'Sign in' : 'Register'}
               </button>
             </p>
-}
           </>
-        )}
       </div>
     </div>
   );
