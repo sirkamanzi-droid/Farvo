@@ -1,5 +1,5 @@
 export function normalizePhoneNumber(value: string): string {
-  const cleaned = value.normalize('NFKC').trim().replace(/[\\s().-]/g, '');
+  const cleaned = value.normalize('NFKC').trim().replace(/[\s().-]/g, '');
 
   // Uganda is the first supported market. Accept the common local 07… form
   // and convert it to E.164 before sending it to Supabase Auth.
@@ -9,5 +9,5 @@ export function normalizePhoneNumber(value: string): string {
 }
 
 export function isValidE164PhoneNumber(value: string): boolean {
-  return /^\\+[1-9][0-9]{7,14}$/.test(value);
+  return /^[+][1-9][0-9]{7,14}$/.test(value);
 }
