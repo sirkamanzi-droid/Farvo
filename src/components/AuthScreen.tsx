@@ -28,17 +28,17 @@ export default function AuthScreen() {
     setError('');
     setMessage('');
 
-    const normalizedFullName = fullName.normalize('NFKC').replace(/[<>\\u0000-\\u001f\\u007f]/g, '').replace(/\\s+/g, ' ').trim();
-    const normalizedCooperativeCode = cooperativeCode.normalize('NFKC').replace(/[<>\\u0000-\\u001f\\u007f]/g, '').trim().toUpperCase();
+    const normalizedFullName = fullName.normalize('NFKC').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+    const normalizedCooperativeCode = cooperativeCode.normalize('NFKC').replace(/[<>]/g, '').trim().toUpperCase();
     const normalizedPhone = normalizePhoneNumber(pendingPhoneVerification || mode === 'register' ? phoneNumber : loginIdentifier);
 
     setLoading(true);
     try {
       if (pendingPhoneVerification) {
-        if (!/^\\+[1-9][0-9]{7,14}$/.test(normalizedPhone)) {
+        if (!isValidE164PhoneNumber(normalizedPhone)) {
           throw new Error('Enter the same phone number used during registration.');
         }
-        if (!/^\\d{6,8}$/.test(verificationCode.trim())) {
+        if (!/^[0-9]{6,8}$/.test(verificationCode.trim())) {
           throw new Error('Enter the verification code sent to your phone.');
         }
         const { error: verifyError } = await supabase.auth.verifyOtp({
@@ -60,7 +60,7 @@ export default function AuthScreen() {
         if (normalizedCooperativeCode.length < 3 || normalizedCooperativeCode.length > 40) {
           throw new Error('Enter a valid cooperative code.');
         }
-        if (!/^\\+[1-9][0-9]{7,14}$/.test(normalizedPhone)) {
+        if (!isValidE164PhoneNumber(normalizedPhone)) {
           throw new Error('Enter a valid phone number. You can use 07XXXXXXXX or +2567XXXXXXXX.');
         }
         if (password.length < 8 || password.length > 128) {
@@ -108,7 +108,7 @@ export default function AuthScreen() {
         // Keep a temporary compatibility route for accounts created before
         // phone authentication. New registrations always use phone + password.
         if (legacyLoginMode) {
-          if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identifier)) {
+          if (!identifier.includes('@')) {
             throw new Error('Enter the email address used by your older Omulimi account.');
           }
           const { error: signInError } = await supabase.auth.signInWithPassword({
@@ -118,7 +118,7 @@ export default function AuthScreen() {
           if (signInError) throw signInError;
         } else {
           const normalizedLoginPhone = normalizePhoneNumber(identifier);
-          if (!/^\\+[1-9][0-9]{7,14}$/.test(normalizedLoginPhone)) {
+          if (!isValidE164PhoneNumber(normalizedLoginPhone)) {
             throw new Error('Enter your phone number in international format, for example +2567XXXXXXXX.');
           }
           const { error: signInError } = await supabase.auth.signInWithPassword({
@@ -253,7 +253,7 @@ export default function AuthScreen() {
               <div>
                 <label htmlFor="verificationCode" className="mb-1 block text-sm font-medium text-white/85">Phone verification code</label>
                 <input id="verificationCode" inputMode="numeric" autoComplete="one-time-code" maxLength={8}
-                  required value={verificationCode} onChange={(e) => setVerificationCode(e.target.value.replace(/\\D/g, '').slice(0, 8))}
+                  required value={verificationCode} onChange={(e) => setVerificationCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 8))}
                   className="w-full rounded-xl border border-white/20 bg-white/[0.09] px-4 py-3 text-white outline-none placeholder:text-white/40 backdrop-blur-xl transition focus:border-[#8BCB91]/70 focus:bg-white/[0.13] focus:ring-2 focus:ring-[#8BCB91]/25"
                   placeholder="Enter verification code" />
               </div>
