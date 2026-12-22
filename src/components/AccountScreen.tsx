@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import {
   UserRound, Building2, BadgeCheck, Loader2, AlertCircle, LogOut,
   BellRing, Clock3, ShieldCheck, MessageCircle, CheckCircle2, ChevronRight,
-  ArrowLeft, Languages, LockKeyhole, LifeBuoy, Mail, Phone, Eye, EyeOff
+  ArrowLeft, Languages, LockKeyhole, LifeBuoy, Phone, Eye, EyeOff
 } from 'lucide-react';
 
 type FarmerProfile = {
@@ -61,8 +61,6 @@ export default function AccountScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [panel, setPanel] = useState<Panel>('overview');
-  const [email, setEmail] = useState('');
-  const [emailVerified, setEmailVerified] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [savingPreferences, setSavingPreferences] = useState(false);
   const [preferenceError, setPreferenceError] = useState('');
@@ -117,8 +115,6 @@ export default function AccountScreen() {
       const loaded = { ...row, cooperative_name: row.cooperative_name } as FarmerProfile;
       setProfile(loaded);
       setPreferredTime((loaded.preferred_contact_time || '').slice(0, 5));
-      setEmail(authData.user?.email || '');
-      setEmailVerified(Boolean(authData.user?.email_confirmed_at));
       setLoading(false);
     }
     void loadAccount();
@@ -312,7 +308,7 @@ export default function AccountScreen() {
           <div className="flex h-[58px] w-[58px] shrink-0 items-center justify-center rounded-full border border-white/15 bg-[#315B40] text-lg font-bold text-white">{initials || <UserRound className="h-6 w-6"/>}</div>
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-lg font-bold text-white">{profile?.full_name}</h2>
-            <p className="truncate text-xs text-[#A3B899]">{email || 'Email not available'}</p>
+            <p className="truncate text-xs text-[#A3B899]">{profile?.phone_number || 'Phone number not available'}</p>
             <p className="mt-1 text-[11px] text-[#A3B899]">{profile?.cooperative_name}</p>
           </div>
           <BadgeCheck className="h-5 w-5 shrink-0 text-[#83C58D]"/>
@@ -326,7 +322,7 @@ export default function AccountScreen() {
       <div className="space-y-2">
         <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8EA594]">Your details</p>
         <PanelCard><div className="divide-y divide-white/[0.07]">
-          <SettingRow icon={UserRound} title="Personal details" description="Your name, email and phone number" onClick={()=>setPanel('profile')}/>
+          <SettingRow icon={UserRound} title="Personal details" description="Your name and phone number" onClick={()=>setPanel('profile')}/>
           <SettingRow icon={Building2} title="Cooperative membership" description="Your cooperative and farmer ID" onClick={()=>setPanel('cooperative')}/>
         </div></PanelCard>
       </div>
@@ -356,7 +352,6 @@ export default function AccountScreen() {
       <p className="mb-3 text-sm text-[#A3B899]">These details are read from your registered farmer account.</p>
       {[
         { icon: UserRound, label: 'Full name', value: profile?.full_name || 'Not provided' },
-        { icon: Mail, label: 'Email address', value: email || 'Not available' },
         { icon: Phone, label: 'Phone number', value: profile?.phone_number || 'Not provided' },
       ].map(item=><div key={item.label} className="flex items-start gap-3 border-b border-white/[0.07] py-4 last:border-0"><item.icon className="mt-0.5 h-4 w-4 text-[#A8D9AE]"/><div className="min-w-0"><p className="text-xs text-[#A3B899]">{item.label}</p><p className="mt-1 break-all text-sm font-semibold text-white">{item.value}</p></div></div>)}
       <p className="mt-3 text-xs leading-5 text-[#8EA594]">To correct your registered name or phone number, ask your cooperative to update and verify your farmer record.</p>
@@ -405,10 +400,6 @@ export default function AccountScreen() {
 
     {panel === 'security' && <>
       <PanelCard>
-        <div className="flex items-center justify-between gap-3"><div><p className="text-xs text-[#A3B899]">Sign-in email</p><p className="mt-1 break-all text-sm font-semibold">{email || 'Not available'}</p></div><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${emailVerified ? 'bg-[#78B887]/15 text-[#BDE6C2]' : 'bg-amber-400/10 text-amber-200'}`}>{emailVerified ? 'Verified' : 'Not verified'}</span></div>
-        <p className="mt-3 text-xs leading-5 text-[#8EA594]">Email verification status is read from your signed-in authentication account.</p>
-      </PanelCard>
-      <PanelCard>
         <div className="flex items-center gap-2"><LockKeyhole className="h-5 w-5 text-[#A8D9AE]"/><h2 className="font-semibold">Change password</h2></div>
         <p className="mt-1 text-xs leading-5 text-[#A3B899]">Confirm your current password and choose a new one with at least 12 characters.</p>
         <form onSubmit={event=>void changePassword(event)} className="mt-4 space-y-3">
@@ -434,7 +425,7 @@ export default function AccountScreen() {
     {panel === 'support' && <PanelCard>
       <LifeBuoy className="h-6 w-6 text-[#A8D9AE]"/><h2 className="mt-2 font-semibold">How can we help?</h2><p className="mt-1 text-xs leading-5 text-[#A3B899]">For account and cooperative-record questions, start with your registered cooperative.</p>
       <div className="mt-4 rounded-xl border border-white/[0.08] bg-white/[0.035] p-3"><p className="text-xs text-[#A3B899]">Your registered cooperative</p><p className="mt-1 text-sm font-semibold">{profile?.cooperative_name}</p><p className="mt-1 text-xs text-[#8EA594]">Ask the cooperative administrator to help verify your farmer details or membership record.</p></div>
-      <div className="mt-3 space-y-3 text-xs leading-5 text-[#A3B899]"><div><p className="font-semibold text-white">Can't connect WhatsApp?</p><p>Check that you are linking the WhatsApp number you control, then refresh the connection status after sending the one-time code.</p></div><div><p className="font-semibold text-white">Can't sign in?</p><p>Check your email address and connection. If you still cannot access your account, ask your cooperative for help with account verification.</p></div><div><p className="font-semibold text-white">Farm information looks wrong?</p><p>Open My Farm to review the selected farm. Contact your cooperative if your registered identity details need correction.</p></div></div>
+      <div className="mt-3 space-y-3 text-xs leading-5 text-[#A3B899]"><div><p className="font-semibold text-white">Can't connect WhatsApp?</p><p>Check that you are linking the WhatsApp number you control, then refresh the connection status after sending the one-time code.</p></div><div><p className="font-semibold text-white">Can't sign in?</p><p>Check your phone number and connection. If you still cannot access your account, ask your cooperative for help with account verification.</p></div><div><p className="font-semibold text-white">Farm information looks wrong?</p><p>Open My Farm to review the selected farm. Contact your cooperative if your registered identity details need correction.</p></div></div>
     </PanelCard>}
 
     {error && <p role="alert" className="rounded-xl bg-red-500/10 p-3 text-xs text-red-200">{error}</p>}
