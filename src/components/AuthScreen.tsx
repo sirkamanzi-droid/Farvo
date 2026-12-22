@@ -25,6 +25,7 @@ export default function AuthScreen() {
   const [privacyConsent, setPrivacyConsent] = useState(false);
   const [verificationCode, setVerificationCode] = useState('');
   const [pendingPhoneVerification, setPendingPhoneVerification] = useState(false);
+  const [legacyLoginMode, setLegacyLoginMode] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -114,8 +115,10 @@ export default function AuthScreen() {
 
         // Keep a temporary compatibility route for accounts created before
         // phone authentication. New registrations always use phone + password.
-        const isLegacyEmail = identifier.includes('@');
-        if (isLegacyEmail) {
+        if (legacyLoginMode) {
+          if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identifier)) {
+            throw new Error('Enter the email address used by your older Omulimi account.');
+          }
           const { error: signInError } = await supabase.auth.signInWithPassword({
             email: identifier.toLowerCase(),
             password,
@@ -268,12 +271,12 @@ export default function AuthScreen() {
           {mode === 'login' && (
             <>
               <div>
-                <label htmlFor="loginIdentifier" className="mb-1 block text-sm font-medium text-white/85">Phone number</label>
-                <input id="loginIdentifier" type="text" required maxLength={254} autoComplete="username"
+                <label htmlFor="loginIdentifier" className="mb-1 block text-sm font-medium text-white/85">{legacyLoginMode ? 'Existing account email' : 'Phone number'}</label>
+                <input id="loginIdentifier" type={legacyLoginMode ? 'email' : 'tel'} required maxLength={254}
+                  autoComplete={legacyLoginMode ? 'email' : 'tel'}
                   value={loginIdentifier} onChange={(e) => setLoginIdentifier(e.target.value)}
                   className="w-full rounded-xl border border-white/20 bg-white/[0.09] px-4 py-3 text-white outline-none placeholder:text-white/40 backdrop-blur-xl transition focus:border-[#8BCB91]/70 focus:bg-white/[0.13] focus:ring-2 focus:ring-[#8BCB91]/25"
-                  placeholder="+2567XXXXXXXX" />
-                <p className="mt-1 text-xs leading-5 text-white/55">Existing accounts created before phone sign-in can temporarily use their original email here.</p>
+                  placeholder={legacyLoginMode ? 'you@example.com' : '+2567XXXXXXXX'} />
               </div>
               <div>
                 <label htmlFor="password" className="mb-1 block text-sm font-medium text-white/85">Password</label>
@@ -322,19 +325,34 @@ export default function AuthScreen() {
         </form>
 
         {!pendingPhoneVerification && (
-          <p className="mt-6 text-center text-sm text-white/65">
-            {mode === 'register' ? 'Have an account?' : 'New to Omulimi?'}{' '}
-            <button type="button" onClick={() => {
-              setMode(mode === 'register' ? 'login' : 'register');
-              setStage(0);
-              setError('');
-              setMessage('');
-              setPendingPhoneVerification(false);
-              setVerificationCode('');
-            }} className="font-bold text-[#A8D9AE] hover:text-white hover:underline">
-              {mode === 'register' ? 'Sign in' : 'Register'}
-            </button>
-          </p>
+          <>
+            <p className="mt-6 text-center text-sm text-white/65">
+              {mode === 'register' ? 'Have an account?' : 'New to Omulimi?'}{' '}
+              <button type="button" onClick={() => {
+                setMode(mode === 'register' ? 'login' : 'register');
+                setStage(0);
+                setError('');
+                setMessage('');
+                setPendingPhoneVerification(false);
+                setVerificationCode('');
+                setLegacyLoginMode(false);
+              }} className="font-bold text-[#A8D9AE] hover:text-white hover:underline">
+                {mode === 'register' ? 'Sign in' : 'Register'}
+              </button>
+            </p>
+            {mode === 'login' && (
+              <p className="mt-3 text-center text-xs text-white/55">
+                <button type="button" onClick={() => {
+                  setLegacyLoginMode(value => !value);
+                  setLoginIdentifier('');
+                  setError('');
+                  setMessage('');
+                }} className="font-semibold text-[#A8D9AE] hover:text-white hover:underline">
+                  {legacyLoginMode ? 'Use phone number sign-in' : 'Older account? Use email sign-in'}
+                </button>
+              </p>
+            )}
+          </>
         )}
       </div>
     </div>
