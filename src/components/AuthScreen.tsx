@@ -4,15 +4,7 @@ import signupBackground from '../../Signup.png';
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { Sprout, Loader2, Eye, EyeOff } from 'lucide-react';
-
-function normalizePhoneNumber(value: string): string {
-  const cleaned = value.normalize('NFKC').trim().replace(/[\\s().-]/g, '');
-  // Uganda is the first supported market. Accept the common local 07… form
-  // and convert it to E.164 before sending it to Supabase Auth.
-  if (/^0[0-9]{9}$/.test(cleaned)) return `+256${cleaned.slice(1)}`;
-  if (/^256[0-9]{9}$/.test(cleaned)) return `+${cleaned}`;
-  return cleaned;
-}
+import { isValidE164PhoneNumber, normalizePhoneNumber } from '../utils/phoneNumber';
 
 export default function AuthScreen() {
   const [mode, setMode] = useState<'login' | 'register'>('register');
