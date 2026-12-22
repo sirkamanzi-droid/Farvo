@@ -115,14 +115,23 @@ export default function AuthScreen() {
         // Keep a temporary compatibility route for accounts created before
         // phone authentication. New registrations always use phone + password.
         const isLegacyEmail = identifier.includes('@');
-        const credentials = isLegacyEmail
-          ? { email: identifier.toLowerCase(), password }
-          : { phone: normalizePhoneNumber(identifier), password };
-        if (!isLegacyEmail && !/^\\+[1-9][0-9]{7,14}$/.test(credentials.phone)) {
-          throw new Error('Enter your phone number in international format, for example +2567XXXXXXXX.');
+        if (isLegacyEmail) {
+          const { error: signInError } = await supabase.auth.signInWithPassword({
+            email: identifier.toLowerCase(),
+            password,
+          });
+          if (signInError) throw signInError;
+        } else {
+          const normalizedLoginPhone = normalizePhoneNumber(identifier);
+          if (!/^\\+[1-9][0-9]{7,14}$/.test(normalizedLoginPhone)) {
+            throw new Error('Enter your phone number in international format, for example +2567XXXXXXXX.');
+          }
+          const { error: signInError } = await supabase.auth.signInWithPassword({
+            phone: normalizedLoginPhone,
+            password,
+          });
+          if (signInError) throw signInError;
         }
-        const { error: signInError } = await supabase.auth.signInWithPassword(credentials);
-        if (signInError) throw signInError;
         setMessage('Signed in successfully. Opening Omulimi…');
       }
     } catch (err: unknown) {
