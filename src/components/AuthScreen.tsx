@@ -49,7 +49,10 @@ export default function AuthScreen() {
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: normalizedEmail,
           password,
-          options: { data: { full_name: normalizedFullName, cooperative_code: normalizedCooperativeCode, preferred_language: 'en', preferred_channel: 'in_app', decision_style: 'unknown', privacy_consent: true, proactive_contact_consent: false } },
+          options: {
+            emailRedirectTo: `${window.location.origin}/`,
+            data: { full_name: normalizedFullName, cooperative_code: normalizedCooperativeCode, preferred_language: 'en', preferred_channel: 'in_app', decision_style: 'unknown', privacy_consent: true, proactive_contact_consent: false },
+          },
         });
         if (signUpError) throw signUpError;
         if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new Error('An account with this email already exists. Please sign in.');
