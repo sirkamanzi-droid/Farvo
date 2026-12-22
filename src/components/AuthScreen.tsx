@@ -74,7 +74,7 @@ export default function AuthScreen() {
         setError('An account with this email already exists. Sign in instead.');
         setMode('login');
       } else if (normalizedMessage.includes('invalid login credentials')) {
-        setError('The phone number or password is incorrect.');
+        setError('The email or password is incorrect.');
       } else {
         setError(rawMessage && rawMessage.length < 180 ? rawMessage : 'We couldn’t complete your request. Check your connection and try again.');
       }
@@ -120,7 +120,7 @@ export default function AuthScreen() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {mode === 'register' && !pendingPhoneVerification && stage === 0 && (
+          {mode === 'register' && stage === 0 && (
             <>
               <div>
                 <label htmlFor="fullName" className="mb-1 block text-sm font-medium text-white/85">Your full name</label>
@@ -140,7 +140,7 @@ export default function AuthScreen() {
             </>
           )}
 
-          {mode === 'register' && !pendingPhoneVerification && stage === 1 && (
+          {mode === 'register' && stage === 1 && (
             <>
               <div>
                 <label htmlFor="email" className="mb-1 block text-sm font-medium text-white/85">Email address</label>
@@ -213,7 +213,7 @@ export default function AuthScreen() {
             </button>
           ) : (
             <div className="flex gap-3">
-              {mode === 'register' && !pendingPhoneVerification && (
+              {mode === 'register' && (
                 <button type="button" onClick={() => { setError(''); setStage(0); }}
                   className="rounded-xl border border-white/20 bg-white/[0.08] px-4 py-3 font-semibold text-white/85 backdrop-blur-xl transition hover:bg-white/[0.14]">Back</button>
               )}
@@ -226,7 +226,7 @@ export default function AuthScreen() {
           )}
         </form>
 
-        {!pendingPhoneVerification && (
+        {(
           <>
             <p className="mt-6 text-center text-sm text-white/65">
               {mode === 'register' ? 'Have an account?' : 'New to Omulimi?'}{' '}
