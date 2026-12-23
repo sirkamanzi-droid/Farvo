@@ -17,6 +17,14 @@ type FarmerIdentity = {
   identity_confirmed_at: string | null;
 };
 
+type CooperativeMembershipHistoryEntry = {
+  cooperative_name: string;
+  status: 'active' | 'ended';
+  joined_at: string;
+  ended_at: string | null;
+  change_reason: string | null;
+};
+
 type Props = { onComplete: () => void | Promise<void> };
 
 const LANGUAGES = [
@@ -35,6 +43,7 @@ const fieldClass = 'w-full rounded-xl border border-[#d9d1c1] bg-white px-3 py-3
 
 export default function FarmerIdentityReview({ onComplete }: Props) {
   const [profile, setProfile] = useState<FarmerIdentity | null>(null);
+  const [membershipHistory, setMembershipHistory] = useState<CooperativeMembershipHistoryEntry[]>([]);
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [language, setLanguage] = useState('en');
@@ -58,6 +67,13 @@ export default function FarmerIdentityReview({ onComplete }: Props) {
       if (!row) throw new Error('Your cooperative farmer profile could not be found.');
       const identity = row as FarmerIdentity;
       setProfile(identity);
+      const { data: historyData, error: historyError } = await supabase.rpc('get_my_cooperative_membership_history');
+      if (historyError) {
+        console.warn('Could not load cooperative membership history:', historyError);
+        setMembershipHistory([]);
+      } else {
+        setMembershipHistory((Array.isArray(historyData) ? historyData : []) as CooperativeMembershipHistoryEntry[]);
+      }
       setFullName(identity.full_name || '');
       setPhoneNumber(identity.phone_number || '');
       setLanguage(identity.preferred_language || 'en');
@@ -168,6 +184,19 @@ export default function FarmerIdentityReview({ onComplete }: Props) {
               <p className="mt-1 text-xs text-[#66746b]">Farmer code: <span className="font-semibold text-[#285b40]">{profile.farmer_code}</span></p>
               <p className="mt-3 text-xs leading-5 text-[#66746b]">Your cooperative link and farmer code are protected and will not change during this review.</p>
             </div>
+            {membershipHistory.length > 0 && <div className="rounded-2xl border border-[#e6dcc8] bg-white p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#56715f]">Cooperative membership history</p>
+              <div className="mt-3 space-y-3">
+                {membershipHistory.map((membership, index) => <div key={membership.cooperative_name + membership.joined_at + index} className="flex items-start justify-between gap-3 text-sm">
+                  <div className="min-w-0">
+                    <p className="font-medium text-[#1d2d27]">{membership.cooperative_name}</p>
+                    <p className="mt-0.5 text-xs text-[#718074]">Joined {new Date(membership.joined_at).toLocaleDateString()}</p>
+                    {membership.ended_at && <p className="text-xs text-[#718074]">Ended {new Date(membership.ended_at).toLocaleDateString()}</p>}
+                  </div>
+                  <span className={'shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold ' + (membership.status === 'active' ? 'bg-[#e7eddf] text-[#285b40]' : 'bg-[#f0eee4] text-[#66746b]')}>{membership.status === 'active' ? 'Current' : 'Previous'}</span>
+                </div>)}
+              </div>
+            </div>}
             <div className="rounded-2xl border border-[#e6dcc8] bg-[#f5f1e7] p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-[#56715f]">What stays as it is</p>
               <p className="mt-2 text-sm leading-6 text-[#52645a]">Your existing plots, soil assessments, disease scans, care plans and Kato conversations remain in place. After confirming, Omulimi opens your saved farm details with the location, crops, land answers and livestock prefilled so you can review or correct them separately.</p>

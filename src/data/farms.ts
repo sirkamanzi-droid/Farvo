@@ -45,6 +45,27 @@ export type FarmPlotBoundary = {
 const legacyStorageKey = (userId: string) => `omulimi_farms:${userId}`;
 const temporaryFarmId = () => `farm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
+type FarmLocationRow = {
+  farm_id: string;
+  district_id: string;
+  district_name: string;
+  region: District['region'];
+  latitude: number;
+  longitude: number;
+  location_accuracy_m: number | null;
+  location_source: FarmRow['location_source'];
+  location_captured_at: string | null;
+  location_label: string | null;
+  subcounty: string | null;
+  parish: string | null;
+  village: string | null;
+  district_unit_id: string | null;
+  subcounty_unit_id: string | null;
+  parish_unit_id: string | null;
+  village_unit_id: string | null;
+  verification_status: FarmRow['location_verification_status'];
+};
+
 type FarmRow = {
   id: string;
   label: string;
@@ -134,13 +155,48 @@ function toRow(userId: string, farm: Farm) {
 }
 
 export async function fetchFarms(userId: string): Promise<Farm[]> {
-  const { data, error } = await supabase
-    .from('farms')
-    .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,district_unit_id,subcounty_unit_id,parish_unit_id,village_unit_id,farmer_role,farm_size_value,farm_size_unit,biggest_challenge,location_verification_status')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: true });
-  if (error) throw error;
-  return (data ?? []).map((row) => fromRow(row as FarmRow));
+  const [farmResult, locationResult] = await Promise.all([
+    supabase
+      .from('farms')
+      .select('id,label,crop,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,district_unit_id,subcounty_unit_id,parish_unit_id,village_unit_id,farmer_role,farm_size_value,farm_size_unit,biggest_challenge,location_verification_status')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('farm_locations')
+      .select('farm_id,district_id,district_name,region,latitude,longitude,location_accuracy_m,location_source,location_captured_at,location_label,village,parish,subcounty,district_unit_id,subcounty_unit_id,parish_unit_id,village_unit_id,verification_status')
+      .eq('user_id', userId),
+  ]);
+  if (farmResult.error) throw farmResult.error;
+  if (locationResult.error) throw locationResult.error;
+
+  const locations = new Map(
+    ((locationResult.data ?? []) as FarmLocationRow[]).map((location) => [location.farm_id, location]),
+  );
+  return (farmResult.data ?? []).map((row) => {
+    const legacy = row as FarmRow;
+    const location = locations.get(legacy.id);
+    if (!location) return fromRow(legacy);
+    return fromRow({
+      ...legacy,
+      district_id: location.district_id,
+      district_name: location.district_name,
+      region: location.region,
+      latitude: location.latitude,
+      longitude: location.longitude,
+      location_accuracy_m: location.location_accuracy_m,
+      location_source: location.location_source,
+      location_captured_at: location.location_captured_at,
+      location_label: location.location_label,
+      village: location.village,
+      parish: location.parish,
+      subcounty: location.subcounty,
+      district_unit_id: location.district_unit_id,
+      subcounty_unit_id: location.subcounty_unit_id,
+      parish_unit_id: location.parish_unit_id,
+      village_unit_id: location.village_unit_id,
+      location_verification_status: location.verification_status,
+    } as FarmRow);
+  });
 }
 
 export async function insertFarm(userId: string, farm: Farm): Promise<Farm> {
