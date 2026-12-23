@@ -56,14 +56,21 @@ export default function AuthScreen() {
         });
         if (signUpError) throw signUpError;
         if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new Error('An account with this email already exists. Please sign in.');
-        if (data.session) setMessage('Account created successfully. Opening Omulimi…');
-        else if (data.user) setMessage('Check your email for the confirmation link to finish creating your account.');
+        if (data.session && !data.user?.email_confirmed_at) {
+          await supabase.auth.signOut();
+          setMessage('Your account is created, but your email is not verified yet. Check your inbox and confirm your email before signing in.');
+        } else if (data.session) setMessage('Account created successfully. Opening Omulimi…');
+        else if (data.user) setMessage('Check your email for the confirmation link. You must confirm your email before signing in.');
         else setMessage('Registration could not be confirmed. Please try again.');
       } else {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) throw new Error('Enter a valid email address.');
         if (password.length < 1 || password.length > 128) throw new Error('Enter your password.');
-        const { error: signInError } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+        const { data, error: signInError } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
         if (signInError) throw signInError;
+        if (!data.user?.email_confirmed_at) {
+          await supabase.auth.signOut();
+          throw new Error('Please confirm your email address before signing in. Check your inbox for the confirmation link.');
+        }
         setMessage('Signed in successfully. Opening Omulimi…');
       }
     } catch (err: unknown) {
