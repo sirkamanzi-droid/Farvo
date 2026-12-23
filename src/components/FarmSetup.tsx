@@ -266,6 +266,7 @@ export default function FarmSetup({
   };
   const skipCropQuestion = () => {
     if (!currentQuestion?.optional) return;
+    if (currentQuestion.key === 'variety') updateCurrentCrop({ varietyId: null, variety: null });
     if (currentQuestion.key === 'growthStage') updateCurrentCrop({ growthStage: null });
     if (currentQuestion.key === 'areaSharePercent') updateCurrentCrop({ areaSharePercent: null });
     advanceCropQuestion();
@@ -325,7 +326,7 @@ export default function FarmSetup({
             <h2 className="font-semibold text-[#F1F7F2]">What do you grow on this farm?</h2>
             <p className="mt-1 text-xs text-[#A3B899]">Select all crops grown now or planned next.</p>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              {[...new Set([...publishedCrops.map(entry => entry.canonical_name), ...SUPPORTED_CROP_NAMES])].map(crop => <button key={crop} type="button" onClick={() => toggleCrop(crop)} className={`rounded-xl border px-3 py-3 text-left text-sm ${crops.includes(crop) ? 'border-[#34A853] bg-[#1D3C2B] font-semibold text-[#EAF5EC]' : 'border-white/10 bg-[#1B3A2A] text-[#D0DED2]'}`}>{crops.includes(crop) ? '✓ ' : ''}{crop}{publishedCrops.some(entry => entry.canonical_name === crop) ? '' : ' · existing list'}</button>)}
+              {[...new Set([...publishedCrops.map(entry => entry.canonical_name), ...SUPPORTED_CROP_NAMES])].map(crop => <button key={crop} type="button" onClick={() => toggleCrop(crop)} className={`rounded-xl border px-3 py-3 text-left text-sm ${crops.includes(crop) ? 'border-[#34A853] bg-[#1D3C2B] font-semibold text-[#EAF5EC]' : 'border-white/10 bg-[#1B3A2A] text-[#D0DED2]'}`}>{crops.includes(crop) ? '✓ ' : ''}{crop}</button>)}
             </div>
 
           </section>
@@ -349,15 +350,13 @@ export default function FarmSetup({
             <h2 className="mt-2 text-xl font-semibold leading-snug text-[#F1F7F2]">{currentQuestion.title}</h2>
             <p className="mt-2 text-sm leading-relaxed text-[#A3B899]">{currentQuestion.hint}</p>
             {currentQuestion.key === 'variety' && <div className="mt-5 space-y-3">
-              {publishedVarieties.length > 0 && <select value={currentVarietyIsPublished ? (currentDetails?.varietyId || '') : 'not_listed'} onChange={event => {
+              <select value={currentVarietyIsPublished ? (currentDetails?.varietyId || '') : ''} disabled={publishedVarieties.length === 0} onChange={event => {
                 const selected = publishedVarieties.find(entry => entry.id === event.target.value);
-                if (selected) updateCurrentCrop({ varietyId: selected.id, variety: selected.canonical_name });
-                else updateCurrentCrop({ varietyId: null, variety: null });
+                updateCurrentCrop({ varietyId: selected?.id ?? null, variety: selected?.canonical_name ?? null });
               }} className="w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-[#F1F7F2]">
-                <option value="not_listed">Not sure / not listed</option>
+                <option value="">{publishedVarieties.length ? 'Choose a variety (optional)' : 'No approved varieties available yet'}</option>
                 {publishedVarieties.map(entry => <option key={entry.id} value={entry.id}>{entry.canonical_name}</option>)}
-              </select>}
-              {(!currentVarietyIsPublished || publishedVarieties.length === 0) && <input autoFocus type="text" value={currentDetails?.variety || ''} onChange={event => updateCurrentCrop({ varietyId: null, variety: event.target.value || null })} placeholder="Enter variety, if known" className="w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-[#F1F7F2] outline-none placeholder:text-[#8DA696] focus:border-[#34A853]"/>}
+              </select>
             </div>}
             {currentQuestion.key === 'plantingDate' && <input autoFocus required type="date" value={currentDetails?.plantingDate || ''} onChange={event => updateCurrentCrop({ plantingDate: event.target.value || null })} className="mt-5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm"/>}
             {currentQuestion.key === 'growthStage' && <select value={currentDetails?.growthStage || ''} onChange={event => updateCurrentCrop({ growthStage: event.target.value || null })} className="mt-5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-[#F1F7F2]"><option value="">I'm not sure yet</option>{(cropStageOptions[currentCrop.toLowerCase()] || []).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}
