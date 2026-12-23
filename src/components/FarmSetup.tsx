@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Loader2, Sprout, X } from 'lucide-react';
 import { DISTRICTS } from '../data/districts';
 import { SUPPORTED_CROP_NAMES } from '../data/supportedCrops';
-import { fetchPublishedCrops, fetchPublishedCropVarieties, type CatalogueEntity, type CropCatalogueEntry } from '../data/agriculturalCatalogue';
+import { fetchPublishedCrops, type CropCatalogueEntry } from '../data/agriculturalCatalogue';
 import type { District, Farm } from '../types';
 import type { FarmQuestionnaireInput, FarmCropDetailsInput, FarmLivestockInput } from '../data/farms';
 import FarmLocationSelector, { type FarmAdministrativeLocation } from './FarmLocationSelector';
@@ -100,7 +100,6 @@ export default function FarmSetup({
   const [farmerRole, setFarmerRole] = useState<NonNullable<Farm['farmerRole']>>(initialFarmerRole);
   const [crops, setCrops] = useState<string[]>(initialCrops);
   const [publishedCrops, setPublishedCrops] = useState<CropCatalogueEntry[]>([]);
-  const [publishedVarieties, setPublishedVarieties] = useState<CatalogueEntity[]>([]);
   useEffect(() => {
     let cancelled = false;
     void fetchPublishedCrops().then(entries => { if (!cancelled) setPublishedCrops(entries); }).catch(error => console.error('Could not load published crop catalogue:', error));
@@ -168,7 +167,8 @@ export default function FarmSetup({
         ...(cropDetails[cropName] || { cropName, variety: null, plantingDate: null, areaSharePercent: null, inputSource: null, fertiliserManureApplied: null, growthStage: null }),
         cropName,
         cropId: publishedCrops.find(entry => entry.canonical_name.toLowerCase() === cropName.toLowerCase())?.id ?? cropDetails[cropName]?.cropId ?? null,
-        varietyId: cropDetails[cropName]?.varietyId ?? null,
+        variety: null,
+        varietyId: null,
         plantingDate: cropDetails[cropName]?.plantingDate || null,
         growthStage: cropDetails[cropName]?.growthStage || null,
       }));
@@ -229,21 +229,7 @@ export default function FarmSetup({
   };
   const currentCrop = crops[cropFlowIndex];
   const currentDetails = currentCrop ? cropDetails[currentCrop] : undefined;
-  const currentCropCatalogueId = currentCrop
-    ? publishedCrops.find(entry => entry.canonical_name.toLowerCase() === currentCrop.toLowerCase())?.id ?? null
-    : null;
-  useEffect(() => {
-    let cancelled = false;
-    setPublishedVarieties([]);
-    if (!currentCropCatalogueId) return () => { cancelled = true; };
-    void fetchPublishedCropVarieties(currentCropCatalogueId)
-      .then(entries => { if (!cancelled) setPublishedVarieties(entries); })
-      .catch(error => console.error('Could not load published crop varieties:', error));
-    return () => { cancelled = true; };
-  }, [currentCropCatalogueId]);
-  const currentVarietyIsPublished = publishedVarieties.some(entry => entry.id === currentDetails?.varietyId);
   const cropQuestions = [
-    { key: 'variety', title: 'Which variety of ' + currentCrop + ' are you growing?', hint: 'If you do not know the variety, you can skip this.', optional: true },
     { key: 'plantingDate', title: 'When did you plant ' + currentCrop + ' — or when do you plan to plant it?', hint: 'This helps Omulimi understand the crop calendar.', optional: false },
     { key: 'growthStage', title: 'What does your ' + currentCrop + ' look like right now?', hint: 'Choose what you can see. Omulimi will not guess the growth stage.', optional: true },
     { key: 'areaSharePercent', title: 'Roughly what share of this farm is planted with ' + currentCrop + '?', hint: 'An estimate is fine. You can skip if you are not sure.', optional: true },
@@ -266,7 +252,6 @@ export default function FarmSetup({
   };
   const skipCropQuestion = () => {
     if (!currentQuestion?.optional) return;
-    if (currentQuestion.key === 'variety') updateCurrentCrop({ varietyId: null, variety: null });
     if (currentQuestion.key === 'growthStage') updateCurrentCrop({ growthStage: null });
     if (currentQuestion.key === 'areaSharePercent') updateCurrentCrop({ areaSharePercent: null });
     advanceCropQuestion();
@@ -349,15 +334,6 @@ export default function FarmSetup({
             <p className="text-xs font-semibold uppercase tracking-wide text-[#A3B899]">Let's get to know your {currentCrop}</p>
             <h2 className="mt-2 text-xl font-semibold leading-snug text-[#F1F7F2]">{currentQuestion.title}</h2>
             <p className="mt-2 text-sm leading-relaxed text-[#A3B899]">{currentQuestion.hint}</p>
-            {currentQuestion.key === 'variety' && <div className="mt-5 space-y-3">
-              <select value={currentVarietyIsPublished ? (currentDetails?.varietyId || '') : ''} disabled={publishedVarieties.length === 0} onChange={event => {
-                const selected = publishedVarieties.find(entry => entry.id === event.target.value);
-                updateCurrentCrop({ varietyId: selected?.id ?? null, variety: selected?.canonical_name ?? null });
-              }} className="w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-[#F1F7F2]">
-                <option value="">{publishedVarieties.length ? 'Choose a variety (optional)' : 'No approved varieties available yet'}</option>
-                {publishedVarieties.map(entry => <option key={entry.id} value={entry.id}>{entry.canonical_name}</option>)}
-              </select>
-            </div>}
             {currentQuestion.key === 'plantingDate' && <input autoFocus required type="date" value={currentDetails?.plantingDate || ''} onChange={event => updateCurrentCrop({ plantingDate: event.target.value || null })} className="mt-5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm"/>}
             {currentQuestion.key === 'growthStage' && <select value={currentDetails?.growthStage || ''} onChange={event => updateCurrentCrop({ growthStage: event.target.value || null })} className="mt-5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-[#F1F7F2]"><option value="">I'm not sure yet</option>{(cropStageOptions[currentCrop.toLowerCase()] || []).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}
             {currentQuestion.key === 'areaSharePercent' && <div className="mt-5"><input type="number" min="0" max="100" step="1" inputMode="numeric" value={currentDetails?.areaSharePercent ?? ''} onChange={event => updateCurrentCrop({ areaSharePercent: event.target.value === '' ? null : Number(event.target.value) })} placeholder="e.g. 40" className="w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-[#F1F7F2] outline-none placeholder:text-[#8DA696] focus:border-[#34A853]"/><p className="mt-1 text-xs text-[#8DA696]">Enter a percentage from 0 to 100.</p></div>}
@@ -366,13 +342,13 @@ export default function FarmSetup({
 
         {saveError && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{saveError}</p>}
         <div className="sticky bottom-0 z-20 -mx-4 mt-auto flex gap-3 border-t border-white/10 bg-[#0E2319]/90 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-4 backdrop-blur-xl">
-          {stage > 0 && <button type="button" onClick={() => { setSaveError(''); if (stage === 2 && cropQuestionIndex > 0) setCropQuestionIndex(index => index - 1); else if (stage === 2 && cropFlowIndex > 0) { setCropFlowIndex(index => index - 1); setCropQuestionIndex(3); } else setStage(stage - 1); }} className="flex-1 rounded-xl border border-white/15 bg-[#1B3A2A] px-4 py-3.5 text-sm font-semibold text-[#D6E8D8]">Back</button>}
+          {stage > 0 && <button type="button" onClick={() => { setSaveError(''); if (stage === 2 && cropQuestionIndex > 0) setCropQuestionIndex(index => index - 1); else if (stage === 2 && cropFlowIndex > 0) { setCropFlowIndex(index => index - 1); setCropQuestionIndex(2); } else setStage(stage - 1); }} className="flex-1 rounded-xl border border-white/15 bg-[#1B3A2A] px-4 py-3.5 text-sm font-semibold text-[#D6E8D8]">Back</button>}
           {stage === 0
             ? <button type="button" onClick={continueToDetails} className="flex-1 rounded-xl bg-[#238A4B] px-4 py-3.5 text-sm font-semibold text-white shadow-none transition-colors hover:bg-[#2B9B57]">Continue</button>
             : stage === 1
               ? <button type="button" onClick={() => { if (!validateFarmDetails()) return; setSaveError(''); setCropFlowIndex(0); setCropQuestionIndex(0); setStage(2); }} disabled={!selectedLocation || !farmSizeAcres || crops.length === 0 || !biggestChallenge} className="flex-1 rounded-xl bg-[#238A4B] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-50">Continue to crop details</button>
               : <button type="button" onClick={advanceCropQuestion} disabled={saving || (currentQuestion.key === 'plantingDate' && !currentDetails?.plantingDate)} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#238A4B] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-50">
-                {saving ? <><Loader2 className="h-4 w-4 animate-spin"/>Saving farm…</> : cropQuestionIndex === 3 && cropFlowIndex === crops.length - 1 ? <><Sprout className="h-4 w-4"/>Save farm profile</> : 'Next question'}
+                {saving ? <><Loader2 className="h-4 w-4 animate-spin"/>Saving farm…</> : cropQuestionIndex === 2 && cropFlowIndex === crops.length - 1 ? <><Sprout className="h-4 w-4"/>Save farm profile</> : 'Next question'}
               </button>}
         </div>
         {stage === 2 && currentQuestion.optional && <button type="button" onClick={skipCropQuestion} disabled={saving} className="mt-2 w-full py-2 text-sm font-medium text-[#A3B899]">Skip this question</button>}
