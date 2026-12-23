@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Loader2, Sprout, X } from 'lucide-react';
 import { DISTRICTS } from '../data/districts';
 import { SUPPORTED_CROP_NAMES } from '../data/supportedCrops';
+import { fetchPublishedCrops, type CropCatalogueEntry } from '../data/agriculturalCatalogue';
 import type { District, Farm } from '../types';
 import type { FarmQuestionnaireInput, FarmCropDetailsInput, FarmLivestockInput } from '../data/farms';
 import FarmLocationSelector, { type FarmAdministrativeLocation } from './FarmLocationSelector';
@@ -98,6 +99,12 @@ export default function FarmSetup({
   const [farmName, setFarmName] = useState(initialLabel);
   const [farmerRole, setFarmerRole] = useState<NonNullable<Farm['farmerRole']>>(initialFarmerRole);
   const [crops, setCrops] = useState<string[]>(initialCrops);
+  const [publishedCrops, setPublishedCrops] = useState<CropCatalogueEntry[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void fetchPublishedCrops().then(entries => { if (!cancelled) setPublishedCrops(entries); }).catch(error => console.error('Could not load published crop catalogue:', error));
+    return () => { cancelled = true; };
+  }, []);
   const [farmSizeAcres, setFarmSizeAcres] = useState(initialFarmSizeAcres ? String(initialFarmSizeAcres) : '');
   const [biggestChallenge, setBiggestChallenge] = useState(initialBiggestChallenge || '');
   const [cropDetails, setCropDetails] = useState<Record<string, FarmCropDetailsInput>>(
@@ -159,6 +166,7 @@ export default function FarmSetup({
       const details = crops.map(cropName => ({
         ...(cropDetails[cropName] || { cropName, variety: null, plantingDate: null, areaSharePercent: null, inputSource: null, fertiliserManureApplied: null, growthStage: null }),
         cropName,
+        cropId: publishedCrops.find(entry => entry.canonical_name.toLowerCase() === cropName.toLowerCase())?.id ?? cropDetails[cropName]?.cropId ?? null,
         plantingDate: cropDetails[cropName]?.plantingDate || null,
         growthStage: cropDetails[cropName]?.growthStage || null,
       }));
@@ -302,7 +310,7 @@ export default function FarmSetup({
             <h2 className="font-semibold text-[#F1F7F2]">What do you grow on this farm?</h2>
             <p className="mt-1 text-xs text-[#A3B899]">Select all crops grown now or planned next.</p>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              {SUPPORTED_CROP_NAMES.map(crop => <button key={crop} type="button" onClick={() => toggleCrop(crop)} className={`rounded-xl border px-3 py-3 text-left text-sm ${crops.includes(crop) ? 'border-[#34A853] bg-[#1D3C2B] font-semibold text-[#EAF5EC]' : 'border-white/10 bg-[#1B3A2A] text-[#D0DED2]'}`}>{crops.includes(crop) ? '✓ ' : ''}{crop}</button>)}
+              {[...new Set([...publishedCrops.map(entry => entry.canonical_name), ...SUPPORTED_CROP_NAMES])].map(crop => <button key={crop} type="button" onClick={() => toggleCrop(crop)} className={`rounded-xl border px-3 py-3 text-left text-sm ${crops.includes(crop) ? 'border-[#34A853] bg-[#1D3C2B] font-semibold text-[#EAF5EC]' : 'border-white/10 bg-[#1B3A2A] text-[#D0DED2]'}`}>{crops.includes(crop) ? '✓ ' : ''}{crop}{publishedCrops.some(entry => entry.canonical_name === crop) ? '' : ' · existing list'}</button>)}
             </div>
 
           </section>
