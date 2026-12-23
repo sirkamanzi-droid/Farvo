@@ -14,6 +14,8 @@ export type FarmQuestionnaireInput = {
 
 export type FarmCropDetailsInput = {
   cropName: string;
+  cropId?: string | null;
+  varietyId?: string | null;
   variety: string | null;
   plantingDate: string | null;
   areaSharePercent: number | null;
@@ -285,6 +287,8 @@ export async function saveFarmCropDetails(
   for (const item of details) {
     const { error } = await supabase.from('farm_crops').update({
       variety: item.variety,
+      ...(item.cropId ? { crop_id: item.cropId, catalogue_link_status: 'linked' } : {}),
+      ...(item.varietyId ? { variety_id: item.varietyId, catalogue_link_status: 'linked' } : {}),
       planting_date: item.plantingDate,
       area_share_percent: item.areaSharePercent,
       input_source: item.inputSource,
