@@ -65,6 +65,10 @@ create policy "Farmers read their own preferences"
 alter table public.farms
   add constraint farms_id_user_id_unique unique (id, user_id);
 
+-- Farmer phone numbers are stored in E.164 form; allow multiple missing values but no duplicate verified numbers.
+create unique index if not exists profiles_phone_number_unique_idx
+  on public.profiles(phone_number) where phone_number is not null;
+
 create table if not exists public.farm_locations (
   farm_id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -395,5 +399,3 @@ $$;
 
 revoke all on function public.get_my_cooperative_membership_history() from public, anon;
 grant execute on function public.get_my_cooperative_membership_history() to authenticated;
-
-commit;
