@@ -99,7 +99,8 @@ export default function MyFarmScreen({ farm, farms, userId, onAddFarm, onEditFar
 
   useEffect(() => {
     let cancelled = false;
-    if (!newCropCatalogueId) { setPublishedVarieties([]); return () => { cancelled = true; }; }
+    setPublishedVarieties([]);
+    if (!newCropCatalogueId) return () => { cancelled = true; };
     void fetchPublishedCropVarieties(newCropCatalogueId).then(entries => { if (!cancelled) setPublishedVarieties(entries); }).catch(error => { console.error('Could not load published crop varieties:', error); if (!cancelled) setPublishedVarieties([]); });
     return () => { cancelled = true; };
   }, [newCropCatalogueId]);
