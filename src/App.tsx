@@ -686,8 +686,23 @@ export default function App() {
   const [checkingSession,setCheckingSession]=useState(true);
   useEffect(()=>{
     let mounted=true;
-    supabase.auth.getSession().then(({data,error})=>{if(!mounted)return;if(error)console.error('Could not load session:',error);setSession(data.session);setCheckingSession(false);});
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,newSession)=>{if(!mounted)return;setSession(newSession);setCheckingSession(false);});
+    const acceptSession=(nextSession: Session|null)=>{
+      if(!mounted)return;
+      if(nextSession && !nextSession.user.email_confirmed_at){
+        setSession(null);
+        setCheckingSession(false);
+        void supabase.auth.signOut();
+        return;
+      }
+      setSession(nextSession);
+      setCheckingSession(false);
+    };
+    supabase.auth.getSession().then(({data,error})=>{
+      if(!mounted)return;
+      if(error)console.error('Could not load session:',error);
+      acceptSession(data.session);
+    });
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,newSession)=>acceptSession(newSession));
     return ()=>{mounted=false;subscription.unsubscribe();};
   },[]);
   const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
