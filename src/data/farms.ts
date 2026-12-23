@@ -285,7 +285,7 @@ export async function saveFarmCropDetails(
   details: FarmCropDetailsInput[],
 ): Promise<void> {
   for (const item of details) {
-    const { error } = await supabase.from('farm_crops').update({
+    let cropUpdate = supabase.from('farm_crops').update({
       variety: item.variety,
       ...(item.cropId ? { crop_id: item.cropId, catalogue_link_status: 'linked' } : {}),
       ...(item.varietyId ? { variety_id: item.varietyId, catalogue_link_status: 'linked' } : {}),
@@ -295,6 +295,10 @@ export async function saveFarmCropDetails(
       fertiliser_manure_applied: item.fertiliserManureApplied,
       growth_stage: item.growthStage ?? null,
     }).eq('user_id', userId).eq('farm_id', farmId).eq('crop_name', item.cropName).eq('is_active', true);
+    cropUpdate = plotId
+      ? cropUpdate.eq('plot_id', plotId)
+      : cropUpdate.is('plot_id', null);
+    const { error } = await cropUpdate;
     if (error) throw error;
     await recordFarmEvent({
       userId, farmId, eventType: 'crop_update', source: 'farmer',
