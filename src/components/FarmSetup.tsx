@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Loader2, Sprout, X } from 'lucide-react';
 import { DISTRICTS } from '../data/districts';
 import { SUPPORTED_CROP_NAMES } from '../data/supportedCrops';
-import { fetchPublishedCrops, type CropCatalogueEntry } from '../data/agriculturalCatalogue';
+import { fetchPublishedCrops, fetchPublishedCropVarieties, type CatalogueEntity, type CropCatalogueEntry } from '../data/agriculturalCatalogue';
 import type { District, Farm } from '../types';
 import type { FarmQuestionnaireInput, FarmCropDetailsInput, FarmLivestockInput } from '../data/farms';
 import FarmLocationSelector, { type FarmAdministrativeLocation } from './FarmLocationSelector';
@@ -100,6 +100,7 @@ export default function FarmSetup({
   const [farmerRole, setFarmerRole] = useState<NonNullable<Farm['farmerRole']>>(initialFarmerRole);
   const [crops, setCrops] = useState<string[]>(initialCrops);
   const [publishedCrops, setPublishedCrops] = useState<CropCatalogueEntry[]>([]);
+  const [publishedVarieties, setPublishedVarieties] = useState<CatalogueEntity[]>([]);
   useEffect(() => {
     let cancelled = false;
     void fetchPublishedCrops().then(entries => { if (!cancelled) setPublishedCrops(entries); }).catch(error => console.error('Could not load published crop catalogue:', error));
@@ -167,6 +168,7 @@ export default function FarmSetup({
         ...(cropDetails[cropName] || { cropName, variety: null, plantingDate: null, areaSharePercent: null, inputSource: null, fertiliserManureApplied: null, growthStage: null }),
         cropName,
         cropId: publishedCrops.find(entry => entry.canonical_name.toLowerCase() === cropName.toLowerCase())?.id ?? cropDetails[cropName]?.cropId ?? null,
+        varietyId: cropDetails[cropName]?.varietyId ?? null,
         plantingDate: cropDetails[cropName]?.plantingDate || null,
         growthStage: cropDetails[cropName]?.growthStage || null,
       }));
@@ -227,6 +229,19 @@ export default function FarmSetup({
   };
   const currentCrop = crops[cropFlowIndex];
   const currentDetails = currentCrop ? cropDetails[currentCrop] : undefined;
+  const currentCropCatalogueId = currentCrop
+    ? publishedCrops.find(entry => entry.canonical_name.toLowerCase() === currentCrop.toLowerCase())?.id ?? null
+    : null;
+  useEffect(() => {
+    let cancelled = false;
+    setPublishedVarieties([]);
+    if (!currentCropCatalogueId) return () => { cancelled = true; };
+    void fetchPublishedCropVarieties(currentCropCatalogueId)
+      .then(entries => { if (!cancelled) setPublishedVarieties(entries); })
+      .catch(error => console.error('Could not load published crop varieties:', error));
+    return () => { cancelled = true; };
+  }, [currentCropCatalogueId]);
+  const currentVarietyIsPublished = publishedVarieties.some(entry => entry.id === currentDetails?.varietyId);
   const cropQuestions = [
     { key: 'variety', title: 'Which variety of ' + currentCrop + ' are you growing?', hint: 'If you do not know the variety, you can skip this.', optional: true },
     { key: 'plantingDate', title: 'When did you plant ' + currentCrop + ' — or when do you plan to plant it?', hint: 'This helps Omulimi understand the crop calendar.', optional: false },
@@ -333,7 +348,17 @@ export default function FarmSetup({
             <p className="text-xs font-semibold uppercase tracking-wide text-[#A3B899]">Let's get to know your {currentCrop}</p>
             <h2 className="mt-2 text-xl font-semibold leading-snug text-[#F1F7F2]">{currentQuestion.title}</h2>
             <p className="mt-2 text-sm leading-relaxed text-[#A3B899]">{currentQuestion.hint}</p>
-            {currentQuestion.key === 'variety' && <input autoFocus type="text" value={currentDetails?.variety || ''} onChange={event => updateCurrentCrop({ variety: event.target.value || null })} placeholder="Enter variety, if known" className="mt-5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-[#F1F7F2] outline-none placeholder:text-[#8DA696] focus:border-[#34A853]"/>}
+            {currentQuestion.key === 'variety' && <div className="mt-5 space-y-3">
+              {publishedVarieties.length > 0 && <select value={currentVarietyIsPublished ? (currentDetails?.varietyId || '') : 'not_listed'} onChange={event => {
+                const selected = publishedVarieties.find(entry => entry.id === event.target.value);
+                if (selected) updateCurrentCrop({ varietyId: selected.id, variety: selected.canonical_name });
+                else updateCurrentCrop({ varietyId: null, variety: null });
+              }} className="w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-[#F1F7F2]">
+                <option value="not_listed">Not sure / not listed</option>
+                {publishedVarieties.map(entry => <option key={entry.id} value={entry.id}>{entry.canonical_name}</option>)}
+              </select>}
+              {(!currentVarietyIsPublished || publishedVarieties.length === 0) && <input autoFocus type="text" value={currentDetails?.variety || ''} onChange={event => updateCurrentCrop({ varietyId: null, variety: event.target.value || null })} placeholder="Enter variety, if known" className="w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-[#F1F7F2] outline-none placeholder:text-[#8DA696] focus:border-[#34A853]"/>}
+            </div>}
             {currentQuestion.key === 'plantingDate' && <input autoFocus required type="date" value={currentDetails?.plantingDate || ''} onChange={event => updateCurrentCrop({ plantingDate: event.target.value || null })} className="mt-5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm"/>}
             {currentQuestion.key === 'growthStage' && <select value={currentDetails?.growthStage || ''} onChange={event => updateCurrentCrop({ growthStage: event.target.value || null })} className="mt-5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-[#F1F7F2]"><option value="">I'm not sure yet</option>{(cropStageOptions[currentCrop.toLowerCase()] || []).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}
             {currentQuestion.key === 'areaSharePercent' && <div className="mt-5"><input type="number" min="0" max="100" step="1" inputMode="numeric" value={currentDetails?.areaSharePercent ?? ''} onChange={event => updateCurrentCrop({ areaSharePercent: event.target.value === '' ? null : Number(event.target.value) })} placeholder="e.g. 40" className="w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-[#F1F7F2] outline-none placeholder:text-[#8DA696] focus:border-[#34A853]"/><p className="mt-1 text-xs text-[#8DA696]">Enter a percentage from 0 to 100.</p></div>}
