@@ -691,7 +691,7 @@ export default function App() {
       if(nextSession && !nextSession.user.email_confirmed_at){
         setSession(null);
         setCheckingSession(false);
-        void supabase.auth.signOut();
+        window.setTimeout(() => { void supabase.auth.signOut(); }, 0);
         return;
       }
       setSession(nextSession);
