@@ -4,6 +4,7 @@ import type { Farm } from '../types';
 import { supabase } from '../lib/supabase';
 import { recordFarmEvent } from '../lib/farmEvents';
 import { SUPPORTED_CROP_NAMES } from '../data/supportedCrops';
+import { fetchPublishedCrops, fetchPublishedCropVarieties, type CropCatalogueEntry, type CatalogueEntity } from '../data/agriculturalCatalogue';
 
 type Props = {
   farm: Farm;
@@ -23,6 +24,9 @@ type CropRow = {
   planting_date: string | null;
   growth_stage: string | null;
   plot_id: string | null;
+  crop_id?: string | null;
+  variety_id?: string | null;
+  catalogue_link_status?: string | null;
   created_at: string;
 };
 type FarmEvent = {
@@ -72,6 +76,10 @@ export default function MyFarmScreen({ farm, farms, userId, onAddFarm, onEditFar
   const [answeredIds, setAnsweredIds] = useState<string[]>([]);
   const [showAddCrop, setShowAddCrop] = useState(false);
   const [newCropName, setNewCropName] = useState('');
+  const [newCropCatalogueId, setNewCropCatalogueId] = useState('');
+  const [publishedCrops, setPublishedCrops] = useState<CropCatalogueEntry[]>([]);
+  const [publishedVarieties, setPublishedVarieties] = useState<CatalogueEntity[]>([]);
+  const [newVarietyCatalogueId, setNewVarietyCatalogueId] = useState('');
   const [newCropVariety, setNewCropVariety] = useState('');
   const [newCropDate, setNewCropDate] = useState('');
   const [savingCrop, setSavingCrop] = useState(false);
@@ -80,10 +88,23 @@ export default function MyFarmScreen({ farm, farms, userId, onAddFarm, onEditFar
 
   useEffect(() => {
     let cancelled = false;
+    void fetchPublishedCrops().then(entries => { if (!cancelled) setPublishedCrops(entries); }).catch(error => console.error('Could not load published crop catalogue:', error));
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!newCropCatalogueId) { setPublishedVarieties([]); return () => { cancelled = true; }; }
+    void fetchPublishedCropVarieties(newCropCatalogueId).then(entries => { if (!cancelled) setPublishedVarieties(entries); }).catch(error => { console.error('Could not load published crop varieties:', error); if (!cancelled) setPublishedVarieties([]); });
+    return () => { cancelled = true; };
+  }, [newCropCatalogueId]);
+
+  useEffect(() => {
+    let cancelled = false;
     const load = async () => {
       setLoading(true);
       const [cropResult, plotResult, eventResult, soilResult] = await Promise.all([
-        supabase.from('farm_crops').select('id,crop_name,variety,planting_date,growth_stage,plot_id,created_at')
+        supabase.from('farm_crops').select('id,crop_name,variety,planting_date,growth_stage,plot_id,crop_id,variety_id,catalogue_link_status,created_at')
           .eq('farm_id', farm.id).eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }),
         supabase.from('farm_plots').select('id,label,area_acres,boundary_status')
           .eq('farm_id', farm.id).eq('user_id', userId).order('created_at', { ascending: true }),
@@ -138,7 +159,7 @@ export default function MyFarmScreen({ farm, farms, userId, onAddFarm, onEditFar
   const sheetTitle = activeSheet === 'timeline' ? 'Farm timeline' : activeSheet === 'soil' ? 'Soil record' : activeSheet === 'checks' ? 'Crop checks' : 'Farm profile';
   const sheetEvents = activeSheet === 'timeline' ? timelineEvents : activeSheet === 'checks' ? checkEvents : [];
   const eventTitle = (event: FarmEvent) => { const crop = payloadText(event.payload, ['crop_name']); const action = payloadText(event.payload, ['action', 'title', 'summary']); if (event.event_type === 'crop_update') return crop ? crop + (action === 'crop_registered' ? ' added to this farm' : ' updated') : 'Crop record updated'; if (event.event_type === 'farmer_reply') return 'Your response to Kato'; if (event.event_type.includes('disease')) return crop ? 'Crop health check · ' + crop : 'Crop health check'; if (event.event_type === 'vigour_reading') return crop ? 'Crop growth check · ' + crop : 'Crop growth check'; return action || event.event_type.replaceAll('_', ' '); };
-  const saveNewCrop = async () => { const cropName = newCropName.trim(); if (!cropName) { setCropSaveError('Choose a crop first.'); return; } if (crops.some(c => c.crop_name.toLowerCase() === cropName.toLowerCase())) { setCropSaveError('This crop is already on this farm.'); return; } setSavingCrop(true); setCropSaveError(''); try { const {data,error} = await supabase.from('farm_crops').insert({user_id:userId,farm_id:farm.id,plot_id:plots[0]?.id ?? null,crop_name:cropName,variety:newCropVariety.trim() || null,planting_date:newCropDate || null,is_active:true}).select('id,crop_name,variety,planting_date,growth_stage,plot_id,created_at').single(); if(error) throw error; await recordFarmEvent({userId,farmId:farm.id,eventType:'crop_update',source:'farmer',payload:{action:'crop_registered',crop_name:cropName,variety:newCropVariety.trim() || null,planting_date:newCropDate || null}}); setCrops(current => [...current,data as CropRow]); setEvents(current => [{id:'local-'+Date.now(),event_type:'crop_update',source:'farmer',occurred_at:new Date().toISOString(),payload:{action:'crop_registered',crop_name:cropName}},...current]); setShowAddCrop(false); setNewCropName(''); setNewCropVariety(''); setNewCropDate(''); } catch(error) { console.error('Could not add crop:',error); setCropSaveError(error instanceof Error ? error.message : 'Could not save this crop. Please try again.'); } finally { setSavingCrop(false); } };
+  const saveNewCrop = async () => { const cropName = newCropName.trim(); if (!cropName) { setCropSaveError('Choose a crop first.'); return; } if (crops.some(c => c.crop_name.toLowerCase() === cropName.toLowerCase())) { setCropSaveError('This crop is already on this farm.'); return; } setSavingCrop(true); setCropSaveError(''); try { const varietyName = newCropVariety.trim() || null; const {data,error} = await supabase.from('farm_crops').insert({user_id:userId,farm_id:farm.id,plot_id:plots[0]?.id ?? null,crop_name:cropName,variety:varietyName,planting_date:newCropDate || null,crop_id:newCropCatalogueId || null,variety_id:newVarietyCatalogueId || null,catalogue_link_status:newCropCatalogueId ? (newVarietyCatalogueId ? 'linked' : 'crop_linked') : 'unknown',is_active:true}).select('id,crop_name,variety,planting_date,growth_stage,plot_id,crop_id,variety_id,catalogue_link_status,created_at').single(); if(error) throw error; await recordFarmEvent({userId,farmId:farm.id,eventType:'crop_update',source:'farmer',payload:{action:'crop_registered',crop_name:cropName,variety:varietyName,planting_date:newCropDate || null}}); setCrops(current => [...current,data as CropRow]); setEvents(current => [{id:'local-'+Date.now(),event_type:'crop_update',source:'farmer',occurred_at:new Date().toISOString(),payload:{action:'crop_registered',crop_name:cropName}},...current]); setShowAddCrop(false); setNewCropName(''); setNewCropCatalogueId(''); setNewVarietyCatalogueId(''); setNewCropVariety(''); setNewCropDate(''); } catch(error) { console.error('Could not add crop:',error); setCropSaveError(error instanceof Error ? error.message : 'Could not save this crop. Please try again.'); } finally { setSavingCrop(false); } };
 
   return <section className="relative mx-auto min-h-screen max-w-[430px] overflow-hidden bg-[#102018] pb-8 text-[#E8F1E9]">
     <header className={`fixed inset-x-0 top-0 z-40 border-b px-4 pb-3 pt-[calc(env(safe-area-inset-top)+12px)] text-white transition-[background-color,border-color,backdrop-filter] duration-300 ${headerScrolled ? 'border-white/[0.08] bg-[#102018]/65 backdrop-blur-xl' : 'border-transparent bg-transparent backdrop-blur-0'}`}>
@@ -241,8 +262,8 @@ export default function MyFarmScreen({ farm, farms, userId, onAddFarm, onEditFar
       <div className="w-full max-w-[430px] rounded-t-[26px] border border-white/10 bg-[#142B20] px-5 pb-8 pt-4" onClick={event => event.stopPropagation()}>
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/20"/>
         <div className="flex items-center justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-wider text-[#A3B899]">CURRENT FARM</p><h3 className="mt-1 text-[18px] font-semibold text-white">Add a crop</h3><p className="mt-1 text-[11px] text-[#A3B899]">Saved directly to {farm.label || 'this farm'}.</p></div><button type="button" onClick={() => setShowAddCrop(false)} className="rounded-full bg-white/10 p-2 text-white"><X className="h-4 w-4"/></button></div>
-        <label className="mt-5 block text-[11px] font-semibold text-[#DCE9DE]">Crop<select value={newCropName} onChange={event => setNewCropName(event.target.value)} className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-white"><option value="">Choose a crop</option>{SUPPORTED_CROP_NAMES.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
-        <label className="mt-3 block text-[11px] font-semibold text-[#DCE9DE]">Variety (optional)<input value={newCropVariety} onChange={event => setNewCropVariety(event.target.value)} placeholder="Variety, if known" className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-white"/></label>
+        <label className="mt-5 block text-[11px] font-semibold text-[#DCE9DE]">Crop<select value={newCropName} onChange={event => { const value = event.target.value; const match = publishedCrops.find(entry => entry.canonical_name === value); setNewCropName(value); setNewCropCatalogueId(match?.id ?? ''); setNewCropVariety(''); setNewVarietyCatalogueId(''); }} className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-white"><option value="">Choose a crop</option>{(publishedCrops.length ? publishedCrops.map(entry => entry.canonical_name) : SUPPORTED_CROP_NAMES).map(name => <option key={name} value={name}>{name}</option>)}</select>{publishedCrops.length === 0 && <span className="mt-1 block text-[10px] font-normal text-[#A3B899]">Using the current crop list while the verified catalogue is being reviewed.</span>}</label>
+        {publishedVarieties.length > 0 ? <label className="mt-3 block text-[11px] font-semibold text-[#DCE9DE]">Variety (optional)<select value={newVarietyCatalogueId} onChange={event => { const value = event.target.value; const match = publishedVarieties.find(entry => entry.id === value); setNewVarietyCatalogueId(value); setNewCropVariety(match?.canonical_name ?? ''); }} className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-white"><option value="">Not sure / not listed</option>{publishedVarieties.map(entry => <option key={entry.id} value={entry.id}>{entry.canonical_name}</option>)}</select>{!newVarietyCatalogueId && <input value={newCropVariety} onChange={event => setNewCropVariety(event.target.value)} placeholder="Enter another variety (optional)" className="mt-2 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-white"/>}</label> : <label className="mt-3 block text-[11px] font-semibold text-[#DCE9DE]">Variety (optional)<input value={newCropVariety} onChange={event => { setNewCropVariety(event.target.value); setNewVarietyCatalogueId(''); }} placeholder="Variety, if known" className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-white"/></label>}
         <label className="mt-3 block text-[11px] font-semibold text-[#DCE9DE]">Planting date (optional)<input type="date" value={newCropDate} onChange={event => setNewCropDate(event.target.value)} className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#1B3A2A] px-3 py-3 text-sm text-white"/></label>
         {cropSaveError && <p role="alert" className="mt-3 rounded-xl bg-[#482A25] px-3 py-2 text-[11px] text-[#F2B1A6]">{cropSaveError}</p>}
         <button type="button" disabled={savingCrop} onClick={() => void saveNewCrop()} className="mt-5 w-full rounded-xl bg-[#34A853] px-4 py-3.5 text-sm font-semibold text-white disabled:opacity-50">{savingCrop ? 'Saving crop…' : 'Save crop to this farm'}</button>
