@@ -30,7 +30,8 @@ async function fetchApplicableIds(
     .in('applicability', allowedValues);
 
   if (error) throw error;
-  return [...new Set((data ?? []).map((row) => row[idColumn]).filter((id): id is string => Boolean(id)))];
+  const rows = (data ?? []) as Array<Record<string, unknown>>;
+  return [...new Set(rows.map((row) => row[idColumn]).filter((id): id is string => typeof id === 'string'))];
 }
 
 /**
@@ -38,12 +39,7 @@ async function fetchApplicableIds(
  * Draft, retired, and unreviewed records are never offered to farmers.
  */
 export async function fetchPublishedCrops(countryCode = COUNTRY_CODE): Promise<CropCatalogueEntry[]> {
-  const ids = await fetchApplicableIds(
-    'agri_crop_applicability',
-    'crop_id',
-    countryCode,
-    ['present', 'cultivated'],
-  );
+  const ids = await fetchApplicableIds('agri_crop_applicability', 'crop_id', countryCode, ['present', 'cultivated']);
   if (ids.length === 0) return [];
 
   const { data, error } = await supabase
@@ -62,12 +58,7 @@ export async function fetchPublishedCropVarieties(
   countryCode = COUNTRY_CODE,
 ): Promise<CatalogueEntity[]> {
   if (!cropId) return [];
-  const ids = await fetchApplicableIds(
-    'agri_variety_applicability',
-    'variety_id',
-    countryCode,
-    ['present', 'cultivated'],
-  );
+  const ids = await fetchApplicableIds('agri_variety_applicability', 'variety_id', countryCode, ['present', 'cultivated']);
   if (ids.length === 0) return [];
 
   const { data, error } = await supabase
@@ -83,12 +74,7 @@ export async function fetchPublishedCropVarieties(
 }
 
 export async function fetchPublishedLivestockSpecies(countryCode = COUNTRY_CODE): Promise<LivestockCatalogueEntry[]> {
-  const ids = await fetchApplicableIds(
-    'agri_species_applicability',
-    'species_id',
-    countryCode,
-    ['present', 'kept'],
-  );
+  const ids = await fetchApplicableIds('agri_species_applicability', 'species_id', countryCode, ['present', 'kept']);
   if (ids.length === 0) return [];
 
   const { data, error } = await supabase
@@ -107,12 +93,7 @@ export async function fetchPublishedLivestockBreeds(
   countryCode = COUNTRY_CODE,
 ): Promise<CatalogueEntity[]> {
   if (!speciesId) return [];
-  const ids = await fetchApplicableIds(
-    'agri_breed_applicability',
-    'breed_id',
-    countryCode,
-    ['present', 'kept'],
-  );
+  const ids = await fetchApplicableIds('agri_breed_applicability', 'breed_id', countryCode, ['present', 'kept']);
   if (ids.length === 0) return [];
 
   const { data, error } = await supabase
